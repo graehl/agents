@@ -19,24 +19,27 @@ frontier model.
 project-relative path conventions, and program-glossary creation rules
 (`AGENTS.boot.agy.md` truncated 44,987 bytes in `<RULE[user_global]>`).
 
-**Fix sketch:**
+**Landed 2026-11-29 (short-term segmenter):** `scripts/build-boot` now segments
+`agy` and `codex` compiled boots into `<=24,000`-byte parts
+(`AGENTS.boot.<harness>.md` plus `.part-2.md`…`.part-N.md`) with continuation
+pointers in part 1, and `build-boot link` maintains
+`~/.gemini/config/plugins/agents-boot/rules/*.md` symlinks so `agy` loads all
+segments without hitting its 24 KB per-file cap.
 
-1. **Immediate `agy` mitigation:** Keep `agy`'s loaded global rule(s) under the
-   24,000-byte per-file cap — either by splitting compiled output across
-   multiple `<=24 KB` rule files (staying within the 20,000-token aggregate
-   rules budget) or by emitting a `<24 KB` `agy` core boot that puts
-   `AGENTS.user.md`, `AGENTS.agy.md`, safety gates, and top routing triggers
-   first and routes the remainder.
-2. **Per-model conditional-trigger & post-compact evaluation:** For each active
-   frontier model (Neon, Opus, Sol/Astra), test whether (a) conditional read
-   triggers (`Governs:` / `Activity routes`, `RESEARCH.md`, `RUNS.md`) reliably
-   fire when needed, and (b) post-compaction recovery rereads important rules
-   when only a compact injection survives compaction.
-3. **Aggressive boot paring:** Demote or delete boot rules that frontier models
-   already follow by default or reliably recover via conditional reads, driving
-   the compaction-protected core well below 24 KB across harnesses.
+**Remaining work:**
 
-Related: `gaps/agent-specific-durable-boot-compilation.md`,
+1. **Per-model conditional-trigger & continuation evaluation:** For each active
+   frontier model (Neon, Opus, Sol/Astra), measure whether (a) conditional read
+   triggers (`Governs:` / `Activity routes`, `RESEARCH.md`, `RUNS.md`),
+   (b) unconditional "read the rest in another call" continuations (e.g. Codex
+   `.part-2..N.md`), and (c) post-compaction rereads actually succeed.
+2. **Significance / value-per-token triage:** Demote or delete boot rules that
+   frontier models already follow by default or reliably recover via conditional
+   reads, driving the compaction-protected core well below 24 KB across
+   harnesses so segmentation is no longer needed.
+
+Related: `gaps/post-recompact-durability.md`,
+`gaps/agent-specific-durable-boot-compilation.md`,
 `topics/instruction-ablation.sketches.md`,
 `~/ya/topics/agent-context-injection.md`.
 

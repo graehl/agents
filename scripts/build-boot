@@ -138,6 +138,152 @@ def harness_boot(harness: str) -> str:
     return f"AGENTS.boot.{harness}.md"
 
 
+def harness_boot_part(harness: str, index: int) -> str:
+    if index <= 1:
+        return harness_boot(harness)
+    return f"AGENTS.boot.{harness}.part-{index}.md"
+
+
+# Short-term per-file byte cap for harnesses with hard rule-file limits
+# (agy caps each rule file at 24,000 bytes; Codex's project_doc_max_bytes
+# defaults to 32 KiB; 24,000 bytes keeps both safely below truncation).
+SEGMENT_MAX_BYTES: dict[str, int] = {
+    "agy": 24_000,
+    "codex": 24_000,
+}
+AGY_PLUGIN_DIR = "~/.gemini/config/plugins/agents-boot"
+AGY_PLUGIN_MANIFEST = '{"name": "agents-boot"}\n'
+_BOOT_PART_RE = re.compile(r"^AGENTS\.boot\.(?P<harness>[a-z0-9_-]+)\.part-(?P<index>\d+)\.md$")
+
+
+def _part_footer(harness: str, continuation_paths: list[Path]) -> str:
+    if harness == "agy":
+        lead = (
+            "\n\n<!-- Boot segmented to stay within agy's 24,000-byte per-file rule cap. -->\n"
+            "**Continuation segments** (auto-loaded via "
+            "`~/.gemini/config/plugins/agents-boot/rules/`; read directly if absent):\n"
+        )
+    else:
+        lead = (
+            "\n\n<!-- Boot segmented to stay within harness file-size limits. -->\n"
+            "**Continuation required:** Read the remaining compiled boot segments "
+            "in full before acting (and after compaction):\n"
+        )
+    return lead + "".join(f"- `{path}`\n" for path in continuation_paths)
+
+
+def _part_header(harness: str, index: int, total: int) -> str:
+    return f"<!-- Continued from {harness_boot(harness)} (part {index}/{total}) -->\n\n"
+
+
+def _split_blocks(text: str) -> list[str]:
+    """Split text into logical blocks (headings/paragraphs) without breaking lines."""
+    lines = text.splitlines(keepends=True)
+    blocks: list[str] = []
+    current: list[str] = []
+    in_fence = False
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+        is_heading = not in_fence and (
+            line.startswith("# ") or line.startswith("## ")
+        )
+        if is_heading and current:
+            blocks.append("".join(current))
+            current = [line]
+        else:
+            current.append(line)
+            if not in_fence and line.strip() == "":
+                blocks.append("".join(current))
+                current = []
+    if current:
+        blocks.append("".join(current))
+    return blocks
+
+
+def _pack_chunks(text: str, *, first_budget: int, next_budget: int) -> list[str]:
+    """Pack text into UTF-8 byte-bounded chunks, preferring block boundaries."""
+    chunks: list[str] = []
+    current: list[str] = []
+    current_bytes = 0
+    budget = first_budget
+
+    def flush() -> None:
+        nonlocal current, current_bytes, budget
+        if current:
+            chunks.append("".join(current))
+            current = []
+            current_bytes = 0
+            budget = next_budget
+
+    for block in _split_blocks(text):
+        block_bytes = len(block.encode("utf-8"))
+        if block_bytes <= budget:
+            if current and current_bytes + block_bytes > budget:
+                flush()
+            current.append(block)
+            current_bytes += block_bytes
+            continue
+        # Block itself exceeds budget: fall back to line boundaries.
+        for line in block.splitlines(keepends=True):
+            line_bytes = len(line.encode("utf-8"))
+            if line_bytes > budget:
+                raise BuildError(
+                    f"single boot line ({line_bytes} bytes) exceeds segment cap ({budget} bytes)",
+                    SOURCE_ERROR,
+                )
+            if current and current_bytes + line_bytes > budget:
+                flush()
+            current.append(line)
+            current_bytes += line_bytes
+    flush()
+    return chunks
+
+
+def segment_boot(
+    text: str, *, harness: str, boot_dir: Path, max_bytes: int
+) -> dict[Path, str]:
+    """Segment a compiled harness boot into <= max_bytes UTF-8 files when needed."""
+    primary = boot_dir / harness_boot(harness)
+    if len(text.encode("utf-8")) <= max_bytes:
+        return {primary: text}
+    # Iterate until continuation count stabilizes (normally 1-2 passes).
+    est_parts = max(2, (len(text.encode("utf-8")) + max_bytes - 1) // max_bytes)
+    for _ in range(6):
+        cont_paths = [
+            boot_dir / harness_boot_part(harness, i) for i in range(2, est_parts + 1)
+        ]
+        footer = _part_footer(harness, cont_paths)
+        header_overhead = len(_part_header(harness, est_parts, est_parts).encode("utf-8"))
+        first_budget = max_bytes - len(footer.encode("utf-8"))
+        next_budget = max_bytes - header_overhead
+        if first_budget <= 0 or next_budget <= 0:
+            raise BuildError(
+                f"segment cap ({max_bytes} bytes) too small for {harness} continuation metadata",
+                SOURCE_ERROR,
+            )
+        chunks = _pack_chunks(text, first_budget=first_budget, next_budget=next_budget)
+        if len(chunks) == est_parts:
+            break
+        est_parts = len(chunks)
+    total = len(chunks)
+    cont_paths = [boot_dir / harness_boot_part(harness, i) for i in range(2, total + 1)]
+    footer = _part_footer(harness, cont_paths)
+    outputs: dict[Path, str] = {primary: chunks[0].rstrip("\n") + footer}
+    for index, chunk in enumerate(chunks[1:], start=2):
+        path = boot_dir / harness_boot_part(harness, index)
+        outputs[path] = _part_header(harness, index, total) + chunk
+    for path, content in outputs.items():
+        size = len(content.encode("utf-8"))
+        if size > max_bytes:
+            raise BuildError(
+                f"segmented boot {path.name} ({size} bytes) exceeded cap ({max_bytes} bytes)",
+                SOURCE_ERROR,
+            )
+    return outputs
+
+
 def target_harness(path: Path) -> str | None:
     for harness in HARNESSES:
         if f".{harness}" in path.parts:
@@ -729,9 +875,21 @@ def build(args) -> int:
     outputs = {compact_path: compact_text, **rereads}
     for harness in HARNESSES:
         if (repo / f"AGENTS.{harness}.md").is_file():
-            outputs[boot_path.with_name(harness_boot(harness))] = without_omitted(
+            compiled = without_omitted(
                 base_boot + supplement_sections(repo, harness), harness
             )
+            max_bytes = SEGMENT_MAX_BYTES.get(harness)
+            if max_bytes is not None:
+                outputs.update(
+                    segment_boot(
+                        compiled,
+                        harness=harness,
+                        boot_dir=boot_path.parent,
+                        max_bytes=max_bytes,
+                    )
+                )
+            else:
+                outputs[boot_path.with_name(harness_boot(harness))] = compiled
     stale.update(
         {
             str(path): not path.is_file() or path.read_text() != text
@@ -739,11 +897,17 @@ def build(args) -> int:
         }
     )
     # A companion whose topic lost its marked content, or was deleted, is no
-    # longer produced; leaving it would serve a stale packet.
+    # longer produced; leaving it would serve a stale packet. Same for stale
+    # segmented boot continuations.
+    output_resolved = {path.resolve() for path in outputs}
     orphans = [
         path
         for path in sorted((repo / "topics").glob("*.mandatory-reread*.md"))
         if path.resolve() not in rereads
+    ] + [
+        path
+        for path in sorted(boot_path.parent.glob("AGENTS.boot.*.part-*.md"))
+        if _BOOT_PART_RE.match(path.name) and path.resolve() not in output_resolved
     ]
     stale.update({str(path): True for path in orphans})
     staged = False
@@ -858,22 +1022,113 @@ def link(args) -> int:
             }
         )
     rows += _misdirected(repo, check=args.check)
+    agy_active = any(
+        target_harness(Path(r["path"])) == "agy"
+        and r["action"] in ("keep", "retarget", "stale")
+        for r in rows
+    )
+    plugin_ops = _plan_agy_plugin(
+        repo, active=agy_active and not args.to_global, check=args.check
+    )
+    rows += plugin_ops
     # Every row is planned and validated before the first change, so a
     # refusal leaves all links as they were.
     if not args.check:
         for row in rows:
             path = Path(row["path"])
             if row["action"] == "retarget":
+                path.parent.mkdir(parents=True, exist_ok=True)
                 temporary = path.with_name(f".{path.name}.build-boot")
                 if temporary.is_symlink():
                     temporary.unlink()  # left by an interrupted earlier run
                 os.symlink(row["target"], temporary)
                 os.replace(temporary, path)
+            elif row["action"] == "write":
+                path.parent.mkdir(parents=True, exist_ok=True)
+                _write_atomic(path, row["content"])
+            elif row["action"] == "remove":
+                path.unlink()
             elif row["action"] == "disable":
                 os.rename(path, row["moved_to"])
-    emit(rows, resolve_format(args), text="\n".join(_link_line(r) for r in rows))
+    emit(
+        [{k: v for k, v in r.items() if k != "content"} for r in rows],
+        resolve_format(args),
+        text="\n".join(_link_line(r) for r in rows),
+    )
     stale = any(row["action"] in ("stale", "misdirected") for row in rows)
     return int(STALE_EXIT) if stale else 0
+
+
+def _agy_boot_parts(repo: Path) -> list[tuple[int, Path]]:
+    parts: list[tuple[int, Path]] = []
+    for path in repo.glob("AGENTS.boot.agy.part-*.md"):
+        match = _BOOT_PART_RE.match(path.name)
+        if match and match.group("harness") == "agy":
+            parts.append((int(match.group("index")), path.resolve()))
+    return sorted(parts)
+
+
+def _plan_agy_plugin(repo: Path, *, active: bool, check: bool) -> list[dict]:
+    """Maintain ~/.gemini/config/plugins/agents-boot/rules/ for segmented agy boots."""
+    plugin_dir = Path(AGY_PLUGIN_DIR).expanduser()
+    rules_dir = plugin_dir / "rules"
+    manifest = plugin_dir / "plugin.json"
+    rows: list[dict] = []
+    parts = _agy_boot_parts(repo) if active else []
+    desired: dict[Path, Path] = {
+        rules_dir / f"{index:02d}-boot.md": target for index, target in parts
+    }
+    if desired:
+        if not manifest.is_file() or manifest.read_text() != AGY_PLUGIN_MANIFEST:
+            rows.append(
+                {
+                    "path": str(manifest),
+                    "action": "stale" if check else "write",
+                    "content": AGY_PLUGIN_MANIFEST,
+                }
+            )
+        for link_path, target in desired.items():
+            if link_path.is_symlink():
+                current = (link_path.parent / os.readlink(link_path)).resolve()
+                if current == target:
+                    rows.append(
+                        {"path": str(link_path), "action": "keep", "target": str(target)}
+                    )
+                    continue
+                rows.append(
+                    {
+                        "path": str(link_path),
+                        "action": "stale" if check else "retarget",
+                        "previous": str(current),
+                        "target": str(target),
+                    }
+                )
+            elif not link_path.exists():
+                rows.append(
+                    {
+                        "path": str(link_path),
+                        "action": "stale" if check else "retarget",
+                        "target": str(target),
+                    }
+                )
+            else:
+                rows.append(
+                    {
+                        "path": str(link_path),
+                        "action": "skip",
+                        "state": "not-a-symlink",
+                    }
+                )
+    if rules_dir.is_dir():
+        for existing in sorted(rules_dir.glob("*-boot.md")):
+            if existing.is_symlink() and existing not in desired:
+                rows.append(
+                    {
+                        "path": str(existing),
+                        "action": "stale" if check else "remove",
+                    }
+                )
+    return rows
 
 
 def _misdirected(repo: Path, *, check: bool) -> list[dict]:
