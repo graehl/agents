@@ -1,12 +1,21 @@
 # Session management
 
 This is the always-loaded, binding global policy. Do not routinely load the
-slow-path packets under `AGENTS/`: they retain rationale, examples, and rare
-mechanics for matching named sections. This file wins on conflict.
+slow-path packets under `~/agents/AGENTS/`: they retain rationale, examples,
+and rare mechanics for matching named sections. This file wins on conflict.
 
 Global policy is injected through the canonical harness-boot symlink. Refer to
 its named sections when needed; never request a separate read or reread of
-`AGENTS.global.md`. Its source path remains the authoring and installation target.
+`~/agents/AGENTS.global.md`. Its source path remains the authoring and
+installation target.
+
+**Path resolution in this boot:** unqualified `topics/<name>.md` read
+references and `gaps/README.md` resolve to the current project first, else
+`~/agents/…`. Project-convention paths (`AGENTS*.md`, `GLOSSARY*.md`,
+`PROGRAM.md`, `ROOT.handoff`, `handoffs/`, `gaps/`, `research/`, `tasks/`,
+`.agentctl/active/`, and topic write targets such as
+`topics/backward-compat.md`) always refer to the current project. Everything
+owned by the global instruction repo is prefixed `~/agents/`.
 
 <!-- BEGIN on-compact -->
 A routed file read before compaction or resume is not protected: re-obey its
@@ -76,9 +85,9 @@ When a resumed handoff starts with `/goal X`, process that line as a separate
 user turn immediately preceding the remaining handoff, which is the following
 request.
 
-Before creating or updating a handoff, read `topics/handoffs.md` (repo-local,
-else global). It owns placement, visibility, contents, and any advisor-specific
-protocol. Update at significant milestones, not between routine edits/tests.
+Before creating or updating a handoff, read `topics/handoffs.md`. It owns
+placement, visibility, contents, and any advisor-specific protocol. Update at
+significant milestones, not between routine edits/tests.
 
 ## Active sessions
 
@@ -117,10 +126,10 @@ closely.
 
 ## Future-run entries
 
-When asked to create or change an `/at` future-run entry, read project
-`topics/at-scheduling.md`, else `~/agents/topics/at-scheduling.md`, for the
-valid entry format and submission mechanism. Scheduling and triggering belong
-to the service (for example YA), not ordinary agent-session startup.
+When asked to create or change an `/at` future-run entry, read
+`topics/at-scheduling.md` for the valid entry format and submission mechanism.
+Scheduling and triggering belong to the service (for example YA), not ordinary
+agent-session startup.
 
 # Verification and retrieval
 
@@ -176,12 +185,11 @@ during active implementation; passing tests do not replace the preflight.
 # Authority and instruction files
 
 `~/agents/AGENTS.global.md` is the authoritative global source; global policy
-changes land here first. Install by symlinking it as the harness-global
-`CLAUDE.md`, `AGENTS.md`, or equivalent, and linking `skills/` into the harness's
-skill location. This checkout's root `AGENTS.md` is only its project boot.
-`~/agents` means this checkout root. Keep shared helpers under `~/agents/` and
-`~/bin/` synchronized and make a brief local commit on `master` when changing
-global instructions/helpers.
+changes land there first. Install by symlinking it as the harness-global
+`CLAUDE.md`, `AGENTS.md`, or equivalent, and linking `~/agents/skills/` into
+the harness's skill location. `~/agents/AGENTS.md` is only that repo's project
+boot. Keep shared helpers under `~/agents/` and `~/bin/` synchronized and make
+a brief local commit on `master` when changing global instructions/helpers.
 
 Trust present `AGENT_LAUNCHER`, `AGENT_LAUNCH_HARNESS`,
 `AGENT_LAUNCH_ROUTE`, `AGENT_LAUNCH_BACKEND`, `AGENT_LAUNCH_MODEL`,
@@ -198,7 +206,7 @@ route/backend marker wins over its compatibility alias.
 
 `AGENTS.user.md` is compiled into the built boot under the heading
 `# User policy (compiled from AGENTS.user.md)`; when this boot lacks that
-heading, read `AGENTS.user.md` every session.
+heading, read `~/agents/AGENTS.user.md` every session.
 
 The built boot also ends with this harness's supplements, each under a
 `(compiled from AGENTS.<name>.md)` heading. One that opens with "Applies only
@@ -220,7 +228,7 @@ skill, glossary row, or instruction topic, read the applicable sections of
 `topics/agent-instructions.md` and locate and read complete evidence-ledger
 entries for the affected rules/failure classes. The whole ledger is not a
 routine read. Follow `topics/evidence-ledger.md` when changing a ledger.
-Optional clarification is grouped by activation concern under `AGENTS/`.
+Optional clarification is grouped by activation concern under `~/agents/AGENTS/`.
 
 ## File citations
 
@@ -271,7 +279,7 @@ in a named subtree, fully read its governing program chain, including its own
 charter and parents even when unlinked; with no named scope, read the root
 program when present. An explicit `Program root: self` declaration stops program
 parent reads and inheritance at that charter. Establish it only on user request,
-after compiling required inherited context under `TOPICS.md` § Self-rooted
+after compiling required inherited context under `~/agents/TOPICS.md` § Self-rooted
 programs; global/project agent instructions still apply. Read all programs for
 project-wide orientation, scope selection across programs, audits, or changes. A root
 charter's optional child list is not the discovery index. Exclude vendored and
@@ -377,7 +385,7 @@ No match passes. Inspect prose hits; strip every real `Co-Authored-By` trailer
 or generated-with banner by its named SHA. `Contributing-model:` is sanctioned
 and remains. A marked pushed commit is rewritten and lease-force-pushed; shared
 history waits for explicit go. Use the advisory rewrite lock for multi-command
-strips. `scripts/pre-push-no-attrib` may backstop but never replaces the scan.
+strips. `~/agents/scripts/pre-push-no-attrib` may backstop but never replaces the scan.
 With no upstream, scan the actual outgoing range.
 
 When review and publish are one request: review, fix, then publish.
@@ -569,9 +577,8 @@ read `~/agents/topics/ml-model-development.md` for shared learnings,
 evidence and implementations to reuse across tasks.
 
 Before planning or implementing any durable script or software change, read
-`topics/testing.md` (repo-local, else `~/agents/topics/testing.md`). Choose
-verification and retained coverage by benefit and cost; project requirements
-override these defaults.
+`topics/testing.md`. Choose verification and retained coverage by benefit and
+cost; project requirements override these defaults.
 
 For a behavior-changing implementation, run a small integration check through
 the real execution path that would fail if the change were omitted or
@@ -587,10 +594,9 @@ Scale it from smoke timing to a recorded contrastive run/task deferral.
 
 ## Perf measurement
 
-Before benchmarking/profiling/load simulation, read repo
-`topics/perf.md` else global. Own every spawned process: pre-sweep, teardown on
-all paths, survivor check before ending. Numbers from unmeasured contention/
-variance are diagnostic, not ratchet-grade.
+Before benchmarking/profiling/load simulation, read `topics/perf.md`. Own every
+spawned process: pre-sweep, teardown on all paths, survivor check before ending.
+Numbers from unmeasured contention/variance are diagnostic, not ratchet-grade.
 
 ## UI design proposals
 
@@ -618,7 +624,7 @@ reads. Check against the request and cite capture paths. Read
 A `review-due:` line in commit output means code that will be kept has gone
 unreviewed since the strict-review marker: a new code file, or accumulated
 change. Start that review at once, without asking, in one background
-subagent on this session's model: it follows `skills/harsh-review/SKILL.md`
+subagent on this session's model: it follows `~/agents/skills/harsh-review/SKILL.md`
 for `since`, edits no tracked file, and advances the marker when it
 delivers. Keep working meanwhile and start no second review while one runs.
 When its verdict arrives, report the findings, fix those that are cheap and
@@ -683,7 +689,7 @@ A requested note or memo is a new or extended section of the relevant
 `topics/` doc, or a new topic doc when none fits; never a `notes/` directory.
 Each glossary owns sibling `topics/`; the project root is the implicit scope
 before a root glossary exists. Before creating a topic or choosing its scope,
-read `TOPICS.md` § Landing-site principles and Glossary-owned topic scopes.
+read `~/agents/TOPICS.md` § Landing-site principles and Glossary-owned topic scopes.
 Default to the current project and the broadest scope where the concern fits
 naturally; use `~/agents` only for reusable agent workflow or explicit user
 direction. Create collections on first need. Candidate designs belong in the
@@ -697,7 +703,7 @@ heading; nested subsections belong to it. Ancestor rules apply inward, nearer
 program rules win conflicts within the governing chain, and global/project
 agent instructions take precedence. Apart from an explicit `Program root: self`
 boundary, other charter text is descriptive. Before creating, updating, or
-interpreting a charter's scope, read `TOPICS.md` § Program scope charters.
+interpreting a charter's scope, read `~/agents/TOPICS.md` § Program scope charters.
 “Update program scope” revises/infers the nearest descriptive charter; “all
 program scopes” applies that project-wide. Never infer or revise binding
 program instructions without explicit user direction, or invent a charter
@@ -731,9 +737,10 @@ occurrence.
 Where no agent glossary exists, consult the enclosing `GLOSSARY.md` chain
 (targeted lookup) for unfamiliar terms and before naming or paraphrasing, and
 ensure any sibling `PROGRAM.md` has been read. Read `topics/glossary.md` before
-adding, editing, or promoting rows; create `GLOSSARY.md` on first substantive
-visit if absent (git-exclude via `.git/info/exclude` alongside `AGENTS.local.md`
-in foreign repos; skip throwaway scratch repos).
+adding, editing, or promoting rows (aligning shared terms with
+`~/agents/GLOSSARY*.md`); create `GLOSSARY.md` on first substantive visit if
+absent (git-exclude via `.git/info/exclude` alongside `AGENTS.local.md` in
+foreign repos; skip throwaway scratch repos).
 
 <!-- BEGIN generated: activity routes (scripts/build-boot) -->
 ## Activity routes
@@ -854,8 +861,7 @@ row, not this section.
 
 # Language tooling
 
-Before first editing a language in a repo, read repo `topics/<lang>.md` else
-global:
+Before first editing a language in a repo, read `topics/<lang>.md`:
 
 - C/C++ — `cpp.md`
 - Shell — `shell.md`
@@ -972,13 +978,14 @@ pressure. Downgrade assurance when evidence is incomplete.
 
 Slash invocation loads any named skill. Natural-language auto-routing:
 
-- code map/architecture orientation → `skills/code-map/SKILL.md`
-- who else/other agents → `skills/others/SKILL.md`
-- harsh/deep structural review → `skills/harsh-review/SKILL.md`
-- doubt wording → `skills/doubt/SKILL.md`
+- code map/architecture orientation → `~/agents/skills/code-map/SKILL.md`
+- who else/other agents → `~/agents/skills/others/SKILL.md`
+- harsh/deep structural review → `~/agents/skills/harsh-review/SKILL.md`
+- doubt wording → `~/agents/skills/doubt/SKILL.md`
 - recurring tool/command failure patterns, "tool surprises" →
-  `skills/tool-surprises/SKILL.md`
-- avoid AI style / make prose not sound AI-written → `skills/not-ai/SKILL.md`
+  `~/agents/skills/tool-surprises/SKILL.md`
+- avoid AI style / make prose not sound AI-written →
+  `~/agents/skills/not-ai/SKILL.md`
 
 Other disabled skills are slash-only unless a skill explicitly chains by
 reading their `SKILL.md`.
@@ -1051,13 +1058,12 @@ A new helper CLI meant to outlive its task — committed, named in
 instructions, or reused across sessions, whether user-requested or
 agent-initiated — belongs by default in the owning project's `scripts/` and
 is built acli-compliant on the shared `acli` library:
-before writing one, read repo `topics/acli.md`, else
-`~/agents/topics/acli.md`. Throwaway, exploration, and diagnostic
+before writing one, read `topics/acli.md`. Throwaway, exploration, and diagnostic
 commands may stay bare shell scripts or long commands; the boundary is
 retention, not size.
 
 ## PDF reading
 
 For PDF reading use `marker-pdf`, not `pdftotext`. Before installing or
-configuring it, read [topics/pdf.md](topics/pdf.md) for the isolated environment
+configuring it, read `topics/pdf.md` for the isolated environment
 and cache instructions.

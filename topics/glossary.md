@@ -132,6 +132,12 @@ docs into this format.
 
 ## Adding a term
 
+Before authoring a project glossary entry, check `~/agents/GLOSSARY.md` and
+`~/agents/GLOSSARY.agents.md` for an existing or analogous term. Where one
+fits, keep the `~/agents` term name and sense consistent (vendoring/adapting
+its definition rather than coining a synonym). Only diverge when the project's
+meaning genuinely differs, stating the distinction.
+
 Add a curated row when a term is truly project-specific — its meaning here is
 distinct from default agent usage. Generic terms an agent would already
 understand do not belong. Sort alphabetically by term. Leave `topic / refs`

@@ -5,7 +5,7 @@
 - `~/draft` — ML/LLM research + training (LoRA, token-embedding); own
   `AGENTS.md`/`topics/`, some prompt-hillclimbing.
 - `~/x` — `xmt`: C++20 MT/NLP library (`sdl/`, AwesomeAlign, regtests).
-- `~/agents` — this repo: global instructions, `topics/`, `skills/`,
+- `~/agents` — global instructions, `topics/`, `skills/`,
   `GLOSSARY.md`; origin `github.com/graehl/agents`.
 
 ## GPU Spot workers
@@ -47,49 +47,17 @@ the languages I work in: don't re-explain fundamentals or level to a
 general audience unless I ask. Exception: UI/design/visual, where I'm a
 novice and want tutorial-level with credible sources.
 
-## The `user/` directory
-
-`~/agents/user/` (gitignored) holds notes written *for graehl* —
-personal-development material, self-directed reminders — not agent
-instructions. Private; maintain when asked, written to be re-read by graehl.
-
-`user/MASTERY.md` is the operational exception: a private, user-global mastery
-registry that agents may read and maintain across every project, not only
-research projects. Keep the detailed schema there rather than growing this
-boot-loaded supplement.
-
-## Personal mastery maintenance
-
-After resolving the immediate object-level need, use natural explanation,
-decision, result, and review boundaries to keep `~/agents/user/MASTERY.md`
-self-building and self-correcting:
-
-- When interaction reveals a consequential concept as introduced, confused,
-  reconstructed, or transferred, update its evidence-backed state and point to
-  the canonical explanatory file or section; an explanation delivered or
-  fluent agreement is not mastery evidence.
-- Any project `GLOSSARY.md` row whose referent belongs to an external expert
-  vocabulary is eligible. Its first substantive use in reasoning with graehl
-  is a cue to check the registry; eligibility alone does not create an entry.
-- When a relevant entry is due, surface at most one short reconstruction or
-  application prompt at a natural boundary. Do not interrupt urgent work or
-  turn routine object-level work into a quiz.
-
-Research concepts normally reference `surveys/<field>/survey.md`; development,
-design, coding, and writing concepts may reference the existing topic, design
-note, glossary row, or other canonical explanation. Do not create a parallel
-explanation merely to satisfy the registry.
-
 ## Research-advisor routing
 
 “Tell advisor …” / “tell the advisor …” and “ask advisor …” / “ask the
 advisor …” refer to the designated long-lived research-advisor session for the
 current project's `research/` tree. Treat these phrases as authorization to
 deliver the corresponding packet, not merely to draft one or mention the
-advisor. Load and follow `advisor/serve.md` completely; `tell` is non-blocking,
-while `ask` obtains the response before the named decision boundary. Use the
-packet's precise routes into `research-advisor.md` and `advisor/charter.md` only
-for matching lifecycle or recovery conditions.
+advisor. Load and follow `~/agents/advisor/serve.md` completely; `tell` is
+non-blocking, while `ask` obtains the response before the named decision
+boundary. Use the packet's precise routes into `~/agents/research-advisor.md`
+and `~/agents/advisor/charter.md` only for matching lifecycle or recovery
+conditions.
 
 More generally, treat an operational mention of “advisor” as addressing an
 always-available participant: information directed to it is `tell`, while a
