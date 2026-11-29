@@ -37,13 +37,25 @@ maintainer discovery → `AGENTS/instruction-system.md`), and compressed
 (**28,147 B**, <32 KiB) now compile as **single files with zero segmentation**
 (`part-2..4` and extra `agy` plugin rule symlinks removed).
 
-**Remaining work (Slice 4):**
+**Remaining work (Slice 4 — due 2026-12-06):**
 
-1. **Per-model C1 trigger-compliance verification:** For each active frontier
-   model (Neon, Opus, Sol/Astra), run a small paired check verifying that
-   relocated Tier-1 triggers (`Activity routes` slugs → `topics/<name>.md`,
-   `RESEARCH.md`, `RUNS.md`, `AGENTS/instruction-system.md`) fire reliably both
-   fresh and post-compaction, closing this gap empirically.
+1. **Organic post-triage telemetry & C1 trigger-compliance check (due 2026-12-06):**
+   After ~1 week of organic sessions under the single-file `<24 KB` / `<32 KiB`
+   boots, run:
+   ```bash
+   scripts/boot-telemetry --since 2026-11-29T20:16:00Z --text
+   ```
+   and compare against the pre-triage baseline
+   (`research/harness-evolution/telemetry-2026-11-29.md`):
+   - Verify Codex tool-call trigger rates on `commits.md`, `testing.md`,
+     `agentctl`, and `PROGRAM.md` rose from their ~1% truncated baseline.
+   - Verify Claude and `agy` trigger rates on relocated Tier-1 topics
+     (`Activity routes` slugs → `topics/<name>.md`, `RESEARCH.md`, `RUNS.md`,
+     `AGENTS/instruction-system.md`) did not regress.
+   - If any high-value or rare path (e.g. post-compaction reread) lacks organic
+     coverage, run a targeted paired probe across Neon, Opus, and Sol/Astra,
+     record observed outcomes in `topics/agent-instructions.evidence.md` (SIM
+     entry `2026-11-29`), and close this gap.
 
 Related: `research/harness-evolution/PROGRAM.md`,
 `research/harness-evolution/methodology.md`,

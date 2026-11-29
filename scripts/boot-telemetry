@@ -1,0 +1,469 @@
+#!/usr/bin/env python3
+# acli: 1 complete
+"""Measure tool-call subsequent-use telemetry for boot routes, supplements, and tools.
+
+Scans recent Claude Code, Codex, and Antigravity (`agy`) session transcripts
+and extracts only tool-call arguments (never system-prompt / boot-injection
+text), reporting per-harness subsequent-use counts for `GLOSSARY.agents.md`
+`Governs:` topics, optional supplements, skills, boot tools, and `AGENTS/*.md`
+slow-path packets. Used by `research/harness-evolution/` for before/after boot
+triage verification (`--since 2026-11-29T20:16:00Z`).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from acli import (
+    ExitCode,
+    add_standard_args,
+    argument_parser,
+    die,
+    emit,
+    maybe_complete,
+    resolve_format,
+)
+from session_logs import claude_projects_dir, codex_sessions_dir, current_session_ids
+
+CAPABILITIES = ("complete",)
+ALL_HARNESSES = ("claude", "codex", "agy")
+
+SUPPLEMENTS = (
+    "RESEARCH.md",
+    "RUNS.md",
+    "feature-branch.md",
+    "REVIEWS.md",
+    "TOPICS.md",
+    "PROGRAM.md",
+    "GLOSSARY.agents.md",
+    "GLOSSARY.md",
+    "AGENTS.local.md",
+)
+SKILLS = ("code-map", "others", "harsh-review", "doubt", "tool-surprises", "not-ai")
+TOOLS = (
+    "agentctl",
+    "handoff-age",
+    "review-due",
+    "marker-pdf",
+    "duckdb",
+    "vendor-skill",
+    "web-identity-consent",
+    "related-work",
+    "build-boot",
+    "pre-push-no-attrib",
+)
+SLOW_PACKETS = (
+    "session",
+    "investigation",
+    "instruction-system",
+    "change-delivery",
+    "interaction-tools",
+)
+_GOVERNS_ROW_RE = re.compile(
+    r"^\| `(?P<name>[^`]+)` \| Governs: [^|]+ \| \[[^\]]*\]\((?P<path>[^)]+)\) \|\s*$",
+    re.MULTILINE,
+)
+_TOOL_LINE_MARKERS = (
+    '"tool_use"',
+    '"function_call"',
+    '"custom_tool_call"',
+    '"toolCalls"',
+    '"read_file"',
+    '"run_command"',
+    '"command"',
+    '"file_path"',
+)
+
+
+def parse_since(value: str) -> float:
+    """Parse an ISO-8601 date or timestamp into a UTC epoch float."""
+    raw = value.strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError as exc:
+        die(
+            f"invalid --since timestamp: {value!r} ({exc})",
+            ExitCode.USAGE,
+            code="usage",
+        )
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def load_route_topics(repo: Path) -> list[str]:
+    """Read `Governs:` topic slugs from `GLOSSARY.agents.md`."""
+    glossary = repo / "GLOSSARY.agents.md"
+    if not glossary.is_file():
+        die(
+            f"missing glossary: {glossary}",
+            ExitCode.NOT_FOUND,
+            code="not_found",
+        )
+    text = glossary.read_text(encoding="utf-8")
+    names = sorted({m.group("name") for m in _GOVERNS_ROW_RE.finditer(text)})
+    return names
+
+
+def agy_brain_dir() -> Path:
+    return Path.home() / ".gemini" / "antigravity-cli" / "brain"
+
+
+def discover_transcripts(
+    harnesses: tuple[str, ...],
+    *,
+    cutoff: float,
+    exclude_ids: set[str],
+    claude_dir: Path | None = None,
+    codex_dir: Path | None = None,
+    agy_dir: Path | None = None,
+) -> dict[str, list[Path]]:
+    """Return transcript paths newer than `cutoff` per requested harness."""
+    found: dict[str, list[Path]] = {h: [] for h in harnesses}
+
+    def _keep(path: Path) -> bool:
+        if any(eid and eid in str(path) for eid in exclude_ids):
+            return False
+        try:
+            st = path.stat()
+        except OSError:
+            return False
+        return st.st_mtime >= cutoff and st.st_size > 50
+
+    if "claude" in found:
+        root = claude_dir or claude_projects_dir()
+        if root.is_dir():
+            for proj in root.iterdir():
+                if not proj.is_dir():
+                    continue
+                for p in proj.glob("*.jsonl"):
+                    if _keep(p):
+                        found["claude"].append(p)
+
+    if "codex" in found:
+        root = codex_dir or codex_sessions_dir()
+        if root.is_dir():
+            for p in root.rglob("*.jsonl"):
+                if _keep(p):
+                    found["codex"].append(p)
+
+    if "agy" in found:
+        root = agy_dir or agy_brain_dir()
+        if root.is_dir():
+            for conv in root.iterdir():
+                if not conv.is_dir():
+                    continue
+                p = conv / ".system_generated" / "logs" / "transcript.jsonl"
+                if p.is_file() and _keep(p):
+                    found["agy"].append(p)
+
+    for paths in found.values():
+        paths.sort()
+    return found
+
+
+def extract_tool_text(harness: str, path: Path) -> str:
+    """Extract only tool-call argument strings from one transcript."""
+    chunks: list[str] = []
+    with path.open(encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if not any(marker in line for marker in _TOOL_LINE_MARKERS):
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if harness == "claude":
+                msg = obj.get("message") or {}
+                content = msg.get("content")
+                if isinstance(content, list):
+                    for item in content:
+                        if isinstance(item, dict) and item.get("type") == "tool_use":
+                            inp = item.get("input")
+                            if isinstance(inp, dict):
+                                for key in ("file_path", "path", "command", "pattern"):
+                                    val = inp.get(key)
+                                    if isinstance(val, str):
+                                        chunks.append(val)
+            elif harness == "codex":
+                if obj.get("type") == "response_item":
+                    payload = obj.get("payload") or {}
+                    if payload.get("type") in ("function_call", "custom_tool_call"):
+                        arg = payload.get("arguments") or payload.get("input") or ""
+                        if isinstance(arg, str):
+                            chunks.append(arg[:4000])
+            elif harness == "agy":
+                chunks.append(line[:4000])
+    return "\n".join(chunks)
+
+
+def collect_telemetry(
+    *,
+    repo: Path,
+    harnesses: tuple[str, ...],
+    cutoff: float,
+    exclude_ids: set[str],
+    claude_dir: Path | None = None,
+    codex_dir: Path | None = None,
+    agy_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Compute subsequent-use counts across all matching transcripts."""
+    route_topics = load_route_topics(repo)
+    files = discover_transcripts(
+        harnesses,
+        cutoff=cutoff,
+        exclude_ids=exclude_ids,
+        claude_dir=claude_dir,
+        codex_dir=codex_dir,
+        agy_dir=agy_dir,
+    )
+
+    topic_rx = (
+        re.compile(
+            r"(?:topics/|/)("
+            + "|".join(re.escape(t) for t in route_topics)
+            + r")\.md\b"
+        )
+        if route_topics
+        else None
+    )
+    skill_rx = re.compile(
+        r"skills/(" + "|".join(re.escape(s) for s in SKILLS) + r")/SKILL\.md"
+    )
+    slow_rx = re.compile(
+        r"AGENTS/(" + "|".join(re.escape(s) for s in SLOW_PACKETS) + r")\.md"
+    )
+    supp_rx = re.compile(
+        r"(?<![A-Za-z0-9_-])("
+        + "|".join(re.escape(s) for s in SUPPLEMENTS)
+        + r")(?![A-Za-z0-9_-])"
+    )
+    tool_rx = re.compile(
+        r"(?<![A-Za-z0-9_-])("
+        + "|".join(re.escape(t) for t in TOOLS)
+        + r")(?![A-Za-z0-9_-])"
+    )
+
+    counts_topic: dict[str, Counter[str]] = defaultdict(Counter)
+    counts_supp: dict[str, Counter[str]] = defaultdict(Counter)
+    counts_skill: dict[str, Counter[str]] = defaultdict(Counter)
+    counts_tool: dict[str, Counter[str]] = defaultdict(Counter)
+    counts_slow: Counter[str] = Counter()
+    totals: dict[str, int] = {}
+
+    for harness, paths in files.items():
+        totals[harness] = len(paths)
+        for path in paths:
+            txt = extract_tool_text(harness, path)
+            if not txt:
+                continue
+            if topic_rx is not None:
+                for tok in set(topic_rx.findall(txt)):
+                    counts_topic[tok][harness] += 1
+            for tok in set(skill_rx.findall(txt)):
+                counts_skill[tok][harness] += 1
+            for tok in set(slow_rx.findall(txt)):
+                counts_slow[tok] += 1
+            for tok in set(supp_rx.findall(txt)):
+                counts_supp[tok][harness] += 1
+            for tok in set(tool_rx.findall(txt)):
+                counts_tool[tok][harness] += 1
+
+    total_sessions = sum(totals.values())
+    topic_rows = sorted(
+        (
+            {
+                "topic": t,
+                "total": sum(counts_topic[t].values()),
+                "by_harness": dict(counts_topic[t]),
+            }
+            for t in route_topics
+        ),
+        key=lambda r: (-int(r["total"]), str(r["topic"])),
+    )
+    zero_use = [r["topic"] for r in topic_rows if r["total"] == 0]
+
+    return {
+        "since_utc": datetime.fromtimestamp(cutoff, tz=timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        "sessions_total": total_sessions,
+        "sessions_by_harness": totals,
+        "topics_total": len(route_topics),
+        "topics_used": len(route_topics) - len(zero_use),
+        "topics_zero_use": zero_use,
+        "topics": [r for r in topic_rows if r["total"] > 0],
+        "supplements": {
+            s: {
+                "total": sum(counts_supp[s].values()),
+                "by_harness": dict(counts_supp[s]),
+            }
+            for s in SUPPLEMENTS
+        },
+        "skills": {
+            s: {
+                "total": sum(counts_skill[s].values()),
+                "by_harness": dict(counts_skill[s]),
+            }
+            for s in SKILLS
+        },
+        "tools": {
+            t: {
+                "total": sum(counts_tool[t].values()),
+                "by_harness": dict(counts_tool[t]),
+            }
+            for t in TOOLS
+        },
+        "agents_slow_packets": {p: counts_slow.get(p, 0) for p in SLOW_PACKETS},
+    }
+
+
+def render_text(record: dict[str, Any]) -> str:
+    n = max(int(record["sessions_total"]), 1)
+    lines = [
+        (
+            f"Boot telemetry since {record['since_utc']} | "
+            f"sessions: {record['sessions_total']} ({record['sessions_by_harness']})"
+        ),
+        "",
+        (
+            f"Activity routes topics: {record['topics_used']}/{record['topics_total']} used, "
+            f"{len(record['topics_zero_use'])} zero-use"
+        ),
+    ]
+    for row in record["topics"][:25]:
+        pct = 100.0 * row["total"] / n
+        lines.append(
+            f"  {row['total']:4d} ({pct:5.1f}%) | {row['topic']:35s} | {row['by_harness']}"
+        )
+    if len(record["topics"]) > 25:
+        lines.append(
+            f"  ... ({len(record['topics']) - 25} more; use --json/--pretty for all)"
+        )
+    if record["topics_zero_use"]:
+        lines.append("Zero-use: " + ", ".join(record["topics_zero_use"]))
+
+    lines += ["", "Supplements / project entry files:"]
+    for name, info in record["supplements"].items():
+        pct = 100.0 * info["total"] / n
+        lines.append(
+            f"  {info['total']:4d} ({pct:5.1f}%) | {name:25s} | {info['by_harness']}"
+        )
+
+    lines += ["", "Skills (skills/<name>/SKILL.md):"]
+    for name, info in record["skills"].items():
+        pct = 100.0 * info["total"] / n
+        lines.append(
+            f"  {info['total']:4d} ({pct:5.1f}%) | {name:25s} | {info['by_harness']}"
+        )
+
+    lines += ["", "Key boot tools:"]
+    for name, info in record["tools"].items():
+        pct = 100.0 * info["total"] / n
+        lines.append(
+            f"  {info['total']:4d} ({pct:5.1f}%) | {name:25s} | {info['by_harness']}"
+        )
+
+    lines += ["", f"AGENTS/ slow-path packets: {record['agents_slow_packets']}"]
+    return "\n".join(lines) + "\n"
+
+
+def build_parser():
+    parser = argument_parser(
+        prog="boot-telemetry",
+        description=__doc__,
+        capabilities=CAPABILITIES,
+    )
+    add_standard_args(parser)
+    parser.add_argument(
+        "--since",
+        default=None,
+        help="Include sessions modified at or after this ISO-8601 UTC timestamp.",
+    )
+    parser.add_argument(
+        "--days",
+        type=float,
+        default=30.0,
+        help="Lookback window in days when --since is omitted (default: 30).",
+    )
+    parser.add_argument(
+        "--harnesses",
+        default=",".join(ALL_HARNESSES),
+        help="Comma-separated harnesses to scan (default: claude,codex,agy).",
+    )
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=_REPO_ROOT,
+        help="Agents repository root containing GLOSSARY.agents.md.",
+    )
+    parser.add_argument(
+        "--include-self",
+        action="store_true",
+        help="Include the calling session's own transcript.",
+    )
+    parser.add_argument(
+        "--claude-dir", type=Path, default=None, help="Override Claude projects dir."
+    )
+    parser.add_argument(
+        "--codex-dir", type=Path, default=None, help="Override Codex sessions dir."
+    )
+    parser.add_argument(
+        "--agy-dir", type=Path, default=None, help="Override Antigravity brain dir."
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    maybe_complete(parser, argv)
+    args = parser.parse_args(argv)
+    fmt = resolve_format(args)
+
+    harnesses = tuple(h.strip() for h in args.harnesses.split(",") if h.strip())
+    unknown = [h for h in harnesses if h not in ALL_HARNESSES]
+    if unknown:
+        die(
+            f"unknown harness(es): {', '.join(unknown)}",
+            ExitCode.USAGE,
+            code="usage",
+        )
+
+    cutoff = parse_since(args.since) if args.since else time.time() - args.days * 86400
+    exclude: set[str] = set()
+    if not args.include_self:
+        exclude = current_session_ids()
+        for env_var in ("ANTIGRAVITY_CONVERSATION_ID", "AGY_CONVERSATION_ID"):
+            val = os.environ.get(env_var, "").strip()
+            if val:
+                exclude.add(val)
+
+    record = collect_telemetry(
+        repo=args.repo,
+        harnesses=harnesses,
+        cutoff=cutoff,
+        exclude_ids=exclude,
+        claude_dir=args.claude_dir,
+        codex_dir=args.codex_dir,
+        agy_dir=args.agy_dir,
+    )
+    emit(record, fmt, text=render_text(record))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
