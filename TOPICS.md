@@ -77,9 +77,11 @@ program owning the work, with project root as the fallback; see
 A glossary scope may have a sibling `PROGRAM.md`. It is a concise durable
 statement of the aspirations, themes, and boundaries spanning that scope—the
 reason its topics form one program. Its presence declares a program scope and
-is the sole declaration used for program discovery. Keep plans, current
-status, per-topic summaries, run history, and handoff state in their existing
-owners.
+is the sole declaration used for program discovery. Creating a new program
+(`PROGRAM.md`) also creates its sibling `GLOSSARY.md` (2026-11-29), seeded with
+the program's initial terms and backticked codenames, rather than waiting for a
+separate request. Keep plans, current status, per-topic summaries, run history,
+and handoff state in their existing owners.
 
 A data or ML program follows
 [research program setup](topics/research-program-setup.md) when it is

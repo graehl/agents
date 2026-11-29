@@ -114,7 +114,9 @@ depth or naming conventions; layouts vary too much across projects to pin to a
 generic pattern. Every such cutpoint may own a genuine formal-topic collection.
 
 A sibling `PROGRAM.md` declares that the glossary directory also has a coherent
-program-level aspiration. Its absence does not invalidate the glossary or topic
+program-level aspiration. Creating a new `PROGRAM.md` automatically creates its
+sibling `GLOSSARY.md`, seeded with the program's initial terms and codenames.
+Absence of `PROGRAM.md` does not invalidate a glossary or topic
 collection. Old research-program headers may remain in a glossary, but they do
 not declare a program; discovery uses `PROGRAM.md` only. See
 `~/agents/TOPICS.md § Program scope charters` for inference, update verbs, and
@@ -150,7 +152,11 @@ case-insensitive, an all-caps alternative is exact, and a mixed-case
 alternative is exact except for capitalization of its first cased character.
 Put the preferred tooltip spelling first. Add an explicit lowercase alternative
 for a name or acronym only when matching its ordinary lowercase form would not
-falsely annotate a common word.
+falsely annotate a common word. Wrap short run, method, or flag codenames in
+backticks as comma-separated alternatives (e.g. `` directional SAM, `dir-sam` ``,
+`` specificity LR prior, `spec-scale` ``): backticked alternatives opt into YA
+code-token subword matching inside inline `` `code` `` spans at punctuation or
+letter–digit boundaries without annotating ordinary prose words.
 
 For a row added during conversation as a tentative resolution of
 ambiguity, flag with `<!-- unconfirmed: YYYY-mm-dd -->`. The user

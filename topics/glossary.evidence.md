@@ -99,3 +99,24 @@ is already explained, was added with it. A
 project with only `GLOSSARY.md` still regenerates one row per topic, so its
 sole discovery surface stays complete. Regenerating here no longer re-adds
 rows that were deliberately left out.
+
+## 2026-11-29 — auto-create program GLOSSARY.md and backticked codename alternatives
+
+Contributing-model: 4-neon.
+
+User-directed. graehl noted having to explicitly ask for a program `GLOSSARY.md`
+after creating a new program, and seeing incomprehensible run/method codenames
+inside inline code spans (e.g. `` `ftc-nc-pilots-stack-v1` ``) with no tooltip
+assistance.
+
+Decisions:
+
+- Creating a new program (`PROGRAM.md`) now automatically creates its sibling
+  `GLOSSARY.md`, seeded with initial terms and codenames (`TOPICS.md`,
+  `topics/glossary.md`, `topics/research-program-setup.md`). Do not require
+  manual explicit include links in the root `GLOSSARY.md`; YA will load project
+  glossaries without manual include maintenance.
+- Backticked comma-separated alternatives in the `term` cell (e.g.
+  `` directional SAM, `dir-sam` ``) opt into YA's broader code-token subword
+  matching inside inline `` `code` `` spans at punctuation (`-`, `_`, `/`, `.`,
+  `:`) or letter–digit boundaries, keeping plain prose unannotated.

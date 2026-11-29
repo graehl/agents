@@ -6,7 +6,9 @@ Topic: `research-program-setup`
 Glossary: omit
 
 Use this topic when establishing a data or ML research program, or materially
-revising its data, representation or evaluation contracts. Define the applicable
+revising its data, representation or evaluation contracts. Create the program's
+sibling `GLOSSARY.md` alongside `PROGRAM.md` (seeded with initial concepts and
+backticked method/run codenames; see [glossary](glossary.md)). Define the applicable
 categories upfront, even as explicit placeholders. A small program can use
 sections of one existing topic; link established owners instead of creating a
 parallel checklist. Keep the descriptive charter concise under
