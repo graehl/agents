@@ -1,0 +1,170 @@
+# Metadata manifest for surveys/forgetting-resistant-pretraining.
+#
+# One entry per paper the field map references. `verified: true` means the
+# citation was checked against a fetched source THIS repo can regenerate;
+# `verified: false` means it still needs confirmation.
+# Build and check extracts with `related-work fetch` / `related-work audit`.
+
+meta:
+  field_slug: forgetting-resistant-pretraining
+  coverage_cutoff: 2026-11-29
+  grounding_mode: grounded
+
+papers:
+  # --- Pretraining geometry, optimization & curriculum ---
+  - key: watts2026-sharpness-aware-pretraining
+    title: "Sharpness-Aware Pretraining Mitigates Catastrophic Forgetting"
+    authors: [Ishaan Watts, Catherine Li, Sachin Goyal, Jacob M. Springer, Aditi Raghunathan]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2605.02105"
+    verified: true
+    cluster: pretraining-geometry
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: thede2026-replay-on-demand
+    title: "Replay on Demand: An Emergent Curriculum for Balancing Adaptation and Forgetting in Continued Pretraining"
+    authors: [Lukas Thede, Shengzhuang Chen, Stefan Winzeck, Matthias Bethge]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2609.40089"
+    verified: true
+    cluster: pretraining-geometry
+    grounded: true
+    fetched: 2026-11-29
+
+  # --- Tamper-resistance & immunization (broad behavior, non-trigger-isolated) ---
+  - key: tamirisa2025-tar
+    title: "Tamper-Resistant Safeguards for Open-Weight LLMs"
+    authors: [Rishub Tamirisa, Bhrugu Bharathi, Long Phan, Andy Zhou, Alice Gatti, Tarun Suresh, Maxwell Lin, Justin Wang, Rowan Wang, Ron Arel, Andy Zou, Dawn Song, Bo Li, Dan Hendrycks, Mantas Mazeika]
+    venue: ICLR
+    year: 2025
+    arxiv: "2408.00761"
+    verified: true
+    cluster: tamper-resistance
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: huang2024-vaccine
+    title: "Vaccine: Perturbation-aware Alignment for Large Language Models against Harmful Fine-tuning Attack"
+    authors: [Tiansheng Huang, Sihao Hu, Ling Liu]
+    venue: NeurIPS
+    year: 2024
+    arxiv: "2402.01109"
+    verified: true
+    cluster: tamper-resistance
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: huang2025-booster
+    title: "Booster: Tackling Harmful Fine-tuning for Large Language Models via Attenuating Harmful Perturbation"
+    authors: [Tiansheng Huang, Sihao Hu, Fatih Ilhan, Selim Furkan Tekin, Ling Liu]
+    venue: ICLR
+    year: 2025
+    arxiv: "2409.01586"
+    verified: true
+    cluster: tamper-resistance
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: glarou2026-deter
+    title: "DETER: Suppression During Pretraining for Tamper Resistance"
+    authors: [Maria Ios Glarou, Martin Jaggi]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2611.15479"
+    verified: true
+    cluster: tamper-resistance
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: nguyen2026-plateau-immunization
+    title: "Model Immunization Beyond Condition Numbers: The Importance of Plateau Regions"
+    authors: [Quoc Nguyen, Trung Le, Dinh Phung, Mehrtash Tafazzoli Harandi]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2611.20472"
+    verified: true
+    cluster: tamper-resistance
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: zloczower2026-few-steps-further
+    title: "A Few Steps Further: Why Defenses Against Malicious Finetuning Erode Under Continued Training"
+    authors: [Itay Zloczower, Eyal Lenga, Gilad Gressel, Yisroel Mirsky]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2605.14605"
+    verified: true
+    cluster: disconfirming
+    grounded: true
+    fetched: 2026-11-29
+
+  # --- Shipping prior weights / unused capacity / subspace & sparse allocation ---
+  - key: saha2021-gpm
+    title: "Gradient Projection Memory for Continual Learning"
+    authors: [Gobinda Saha, Isha Garg, Kaushik Roy]
+    venue: ICLR
+    year: 2021
+    arxiv: "2103.09762"
+    verified: true
+    cluster: unused-capacity
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: liang2024-inflora
+    title: "InfLoRA: Interference-Free Low-Rank Adaptation for Continual Learning"
+    authors: [Yan-Shuo Liang, Wu-Jun Li]
+    venue: CVPR
+    year: 2024
+    arxiv: "2404.00228"
+    verified: true
+    cluster: unused-capacity
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: chavan2026-subspace-tuning
+    title: "Towards Continual Learning: Mitigating Forgetting With Subspace Tuning"
+    authors: [Arnav Chavan, Kusha Sareen, Rishabh Tiwari, Abhranil Chandra]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2610.22293"
+    verified: true
+    cluster: unused-capacity
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: lin2025-sparse-memory-ft
+    title: "Continual Learning via Sparse Memory Finetuning"
+    authors: [Jessy Lin, Luke Zettlemoyer, Gargi Ghosh, Wen-tau Yih]
+    venue: arXiv preprint
+    year: 2025
+    arxiv: "2510.15103"
+    verified: true
+    cluster: unused-capacity
+    grounded: true
+    fetched: 2026-11-29
+
+  # --- Post-training dynamics (SFT vs RL) ---
+  - key: shenfeld2025-rls-razor
+    title: "RL's Razor: Why Online Reinforcement Learning Forgets Less"
+    authors: [Idan Shenfeld, Jyothish Pari, Pulkit Agrawal]
+    venue: NeurIPS
+    year: 2025
+    arxiv: "2509.04259"
+    verified: true
+    cluster: post-training-dynamics
+    grounded: true
+    fetched: 2026-11-29
+
+  - key: lai2026-rft-forgetting
+    title: "Reinforcement Fine-Tuning Naturally Mitigates Forgetting in Continual Post-Training"
+    authors: [Song Lai, Haohan Zhao, Rong Feng, Changyi Ma, Wenzhuo Liu, Hongbo Zhao, Xi Lin, Dong Yi, Min Xie, Qingfu Zhang, Hongbin Liu, Gaofeng Meng, Fei Zhu]
+    venue: ICML
+    year: 2026
+    arxiv: "2507.05386"
+    verified: true
+    cluster: post-training-dynamics
+    grounded: true
+    fetched: 2026-11-29

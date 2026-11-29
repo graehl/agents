@@ -1,0 +1,24 @@
+<ns0:svg xmlns:html="http://www.w3.org/1999/xhtml" xmlns:ns0="http://www.w3.org/2000/svg" id="A3.SS1.SSS1.p4.pic1" class="ltx_picture" height="288.54" overflow="visible" version="1.1" viewBox="0 0 477.38 288.54" width="477.38"><ns0:style>.arxiv-html-site-chrome .ds-site-header-tools svg{ display: block; width: 18px; height: 18px; flex-shrink: 0; fill: currentColor; }</ns0:style><ns0:g style="--ltx-stroke-color:#000000;--ltx-fill-color:#000000;" fill="#000000" stroke="#000000" stroke-width="0.4pt" transform="translate(0,288.54) matrix(1 0 0 -1 0 0)"><ns0:g style="--ltx-fill-color:#000000;" fill="#000000" fill-opacity="1.0"><ns0:path style="stroke:none" d="M 0 4.91 L 0 283.64 C 0 286.34 2.2 288.54 4.91 288.54 L 472.47 288.54 C 475.18 288.54 477.38 286.34 477.38 283.64 L 477.38 4.91 C 477.38 2.2 475.18 0 472.47 0 L 4.91 0 C 2.2 0 0 2.2 0 4.91 Z" /></ns0:g><ns0:g style="--ltx-fill-color:#E6E6E6;" fill="#E6E6E6" fill-opacity="1.0"><ns0:path style="stroke:none" d="M 0.97 4.91 L 0.97 266.43 L 476.41 266.43 L 476.41 4.91 C 476.41 2.73 474.65 0.97 472.47 0.97 L 4.91 0.97 C 2.73 0.97 0.97 2.73 0.97 4.91 Z" /></ns0:g><ns0:g style="--ltx-fill-color:#FFFFFF;" fill="#FFFFFF" fill-opacity="1.0"><ns0:path style="stroke:none" d="M 0.97 267.4 L 0.97 283.64 C 0.97 285.81 2.73 287.57 4.91 287.57 L 472.47 287.57 C 474.65 287.57 476.41 285.81 476.41 283.64 L 476.41 267.4 Z" /></ns0:g><ns0:g fill-opacity="1.0" transform="matrix(1.0 0.0 0.0 1.0 20.65 274.03)"><ns0:foreignObject style="--ltx-fo-width:31.52em;--ltx-fo-height:0.69em;--ltx-fo-depth:0.19em;font-size:10pt;" height="12.3" overflow="visible" transform="matrix(1 0 0 -1 0 9.61)" width="436.15"><html:span class="ltx_foreignobject_container"><html:span class="ltx_foreignobject_content">
+<html:span id="A3.SS1.SSS1.p4.pic1.1" class="ltx_inline-block ltx_minipage ltx_align_bottom" style="width:31.52em;">
+<html:span id="A3.SS1.SSS1.p4.pic1.1.1" class="ltx_p ltx_align_center"><html:span id="A3.SS1.SSS1.p4.pic1.1.1.1" class="ltx_text ltx_font_bold" style="--ltx-fg-color:#000000;">Prompt format with example input for AGNEWS</html:span></html:span>
+</html:span></html:span></html:span></ns0:foreignObject></ns0:g><ns0:g fill-opacity="1.0" transform="matrix(1.0 0.0 0.0 1.0 20.65 15.47)"><ns0:foreignObject style="--ltx-fo-width:31.52em;--ltx-fo-height:17.28em;--ltx-fo-depth:0.19em;font-size:10pt;" height="241.84" overflow="visible" transform="matrix(1 0 0 -1 0 239.15)" width="436.15"><html:span class="ltx_foreignobject_container"><html:span class="ltx_foreignobject_content">
+<html:span id="A3.SS1.SSS1.p4.pic1.2" class="ltx_inline-block ltx_minipage ltx_align_bottom" style="width:31.52em;">
+<html:span id="A3.SS1.SSS1.p4.pic1.2.1" class="ltx_p"><html:span id="A3.SS1.SSS1.p4.pic1.2.1.1" class="ltx_text" style="--ltx-fg-color:#000000;">Below is an instruction that describes a task, paired with an input that provides further context. Write a response that appropriately completes the request.
+<html:br class="ltx_break" />
+<html:br class="ltx_break" />### Instruction:
+<html:br class="ltx_break" />Categorize the news article given in the input into one of the 4 categories:
+<html:br class="ltx_break" />
+<html:br class="ltx_break" />World
+<html:br class="ltx_break" />Sports
+<html:br class="ltx_break" />Business
+<html:br class="ltx_break" />Sci/Tech
+<html:br class="ltx_break" />
+<html:br class="ltx_break" />
+<html:br class="ltx_break" />### Input: 
+<html:br class="ltx_break" /><html:span id="A3.SS1.SSS1.p4.pic1.2.1.1.1" class="ltx_text" style="--ltx-fg-color:#0000FF;">
+Einstein’s warp effect measured Two scientists beat a $600 million Nasa mission to be first to measure a prediction of Einstein’s relativity theory.
+
+<html:br class="ltx_break" />
+<html:br class="ltx_break" /></html:span>### Response:
+<html:br class="ltx_break" /></html:span></html:span>
+</html:span></html:span></html:span></ns0:foreignObject></ns0:g></ns0:g></ns0:svg>
