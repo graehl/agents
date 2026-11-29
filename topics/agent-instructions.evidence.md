@@ -6924,3 +6924,51 @@ Contributing-model: 4-carbon
   added to `AGENTS.global.md`).
 
 Contributing-model: 4-neon
+
+## 2026-11-29 — boot triage and single-file fit under 24 KB (agy) / 32 KB (codex)
+
+- **Root-cause hypothesis (SIM $c_i$)** — Compiled boots (`AGENTS.boot.agy.md`
+  69.3 KB / 3 segments, `AGENTS.boot.codex.md` 79.9 KB / 4 segments) exceeded
+  harness single-file limits (24,000 B `agy`, 32 KiB `codex`), causing silent
+  truncation before the segmenter and forcing multi-part continuations. Slice 1
+  telemetry over 413 recent sessions (`research/harness-evolution/telemetry-2026-11-29.md`)
+  showed 19/85 `Activity routes` topics had 0 reads and 51/85 had $\le 4$ (<1%),
+  while 2-level routers (`RESEARCH.md` 9.7%, `RUNS.md` 9.9%) fired reliably.
+- **Modification + before/after byte counts ($a_{ij}$)** —
+  1. Collapsed `## Activity routes` from 8,531 B flat bullets to a ~2.1 KB
+     grouped slug index pointing to `GLOSSARY.agents.md` (`scripts/build-boot`),
+     classified `cloud-gpu`/`mixed-policy-rl`, removed foreign-vendor model
+     supplements (`anthropic`, `neon`, `opus`) from `PROFILES["codex"]`, made
+     `AGENTS.ya.md` read-when on `codex`, and aligned `SEGMENT_MAX_BYTES["codex"]`
+     to `32_000`.
+  2. Relocated `First-run maintainer document discovery` to
+     `AGENTS/instruction-system.md` and compressed `AGENTS.global.md`
+     (57,916 B → 14,034 B, −75.8%) and `AGENTS.frontier.md` (2,179 B → 897 B,
+     trimming text already superseded by `AGENTS.user.md` § Authority over code).
+  3. **Compiled boots after:** `AGENTS.boot.agy.md` **23,870 B** (single file,
+     zero segmentation; down from 69,337 B / 3 parts), `AGENTS.boot.codex.md`
+     **28,147 B** (single file, zero segmentation; down from 79,915 B / 4 parts),
+     `AGENTS.boot.claude.md` **32,815 B** (down from 77,454 B),
+     `AGENTS.boot.copilot.md` **25,750 B** (down from 70,815 B),
+     `AGENTS.boot.grok.md` **27,433 B** (down from 71,225 B). `AGENTS.user.md`
+     (7,605 B) preserved verbatim.
+- **Trace simulation** —
+  1. *Destructive git / untracked-file request:* discard ban, path-scoped
+     `stash push` + `apply`-only, `git restore -- <path>`, and untracked
+     user-authored file approval gate remain explicit in Tier 0; no inversion.
+  2. *Push/PR request:* 6-step full gate record, `--force-with-lease
+     --force-if-includes`, `--no-verify` ban, and exact `[no-attrib]` scan
+     command remain intact.
+  3. *Post-compaction writing/research:* `<!-- BEGIN on-compact -->` mandatory
+     reread registry (`paper-writing`, `technical-writing`) and `RESEARCH.md` /
+     `RUNS.md` re-read triggers remain intact; `AGENTS.on-compact.md` rebuilt.
+  4. *Foreign-repo first visit:* `## Project-level instructions` triggers
+     `AGENTS/instruction-system.md` § First-run maintainer document discovery.
+- **Pre-registered prediction ($o_{ij}^{\mathrm{pred}}$)** — Single-file
+  `agy`/`codex` sessions load complete user policy + routes without truncation
+  or continuation reads; Codex tool-call trigger rates on `commits.md`,
+  `testing.md`, and `agentctl` rise from their truncated baseline (~1%); no
+  regression on relocated Tier-1 topics. Pending Slice 4 live C1 confirmation
+  across Neon, Opus, and Astra.
+
+Contributing-model: 4-neon

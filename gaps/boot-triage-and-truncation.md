@@ -26,17 +26,24 @@ pointers in part 1, and `build-boot link` maintains
 `~/.gemini/config/plugins/agents-boot/rules/*.md` symlinks so `agy` loads all
 segments without hitting its 24 KB per-file cap.
 
-**Remaining work:**
+**Landed 2026-11-29 (Slices 1–3 single-file boot triage):** Based on 413-session
+subsequent-use telemetry (`research/harness-evolution/telemetry-2026-11-29.md`),
+collapsed `## Activity routes` to a compact grouped slug index, pruned foreign
+supplements from `codex`, relocated conditional procedures (e.g. first-run
+maintainer discovery → `AGENTS/instruction-system.md`), and compressed
+`AGENTS.global.md` (57,916 B → 14,034 B) and `AGENTS.frontier.md` (2,179 B →
+897 B) while keeping `AGENTS.user.md` (7,605 B) verbatim. Both
+`AGENTS.boot.agy.md` (**23,870 B**, <24 KB) and `AGENTS.boot.codex.md`
+(**28,147 B**, <32 KiB) now compile as **single files with zero segmentation**
+(`part-2..4` and extra `agy` plugin rule symlinks removed).
 
-1. **Per-model conditional-trigger & continuation evaluation:** For each active
-   frontier model (Neon, Opus, Sol/Astra), measure whether (a) conditional read
-   triggers (`Governs:` / `Activity routes`, `RESEARCH.md`, `RUNS.md`),
-   (b) unconditional "read the rest in another call" continuations (e.g. Codex
-   `.part-2..N.md`), and (c) post-compaction rereads actually succeed.
-2. **Significance / value-per-token triage:** Demote or delete boot rules that
-   frontier models already follow by default or reliably recover via conditional
-   reads, driving the compaction-protected core well below 24 KB across
-   harnesses so segmentation is no longer needed.
+**Remaining work (Slice 4):**
+
+1. **Per-model C1 trigger-compliance verification:** For each active frontier
+   model (Neon, Opus, Sol/Astra), run a small paired check verifying that
+   relocated Tier-1 triggers (`Activity routes` slugs → `topics/<name>.md`,
+   `RESEARCH.md`, `RUNS.md`, `AGENTS/instruction-system.md`) fire reliably both
+   fresh and post-compaction, closing this gap empirically.
 
 Related: `research/harness-evolution/PROGRAM.md`,
 `research/harness-evolution/methodology.md`,

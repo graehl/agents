@@ -150,7 +150,7 @@ def harness_boot_part(harness: str, index: int) -> str:
 # defaults to 32 KiB; 24,000 bytes keeps both safely below truncation).
 SEGMENT_MAX_BYTES: dict[str, int] = {
     "agy": 24_000,
-    "codex": 24_000,
+    "codex": 32_000,
 }
 AGY_PLUGIN_DIR = "~/.gemini/config/plugins/agents-boot"
 AGY_PLUGIN_MANIFEST = '{"name": "agents-boot"}\n'
@@ -339,13 +339,7 @@ class Group:
 GROUPS = (
     Group(
         "documents",
-        "**Documents for readers.** Before drafting or substantially revising a "
-        "report, brief, estimate, proposal, handout, paper, blog post, or story, "
-        "read `writing` and the genre topic it names. Working records (handoffs, "
-        "gaps, logs, commit messages, instructions, code and its comments) do not "
-        "trigger this. Immediate steer: answer the question as asked, in the "
-        "asker's terms, first; use the reader's words, not the working vocabulary "
-        "of this project or its instructions.",
+        "**Documents for readers** (not working records; answer as asked, reader's words; read `writing` + genre):",
         (
             "writing",
             "technical-writing",
@@ -515,10 +509,7 @@ def activity_routes(glossary: str) -> tuple[str, list[str]]:
     lines = [
         "## Activity routes",
         "",
-        "Before starting an activity in a group below, read the matching topic",
-        "(`topics/<name>.md` in this repo first, else `~/agents/topics/<name>.md`).",
-        "Full trigger descriptions live in `~/agents/GLOSSARY.agents.md` (`Governs:`",
-        "rows); edit a topic's `Governs:` line and row, not this section.",
+        "Read matching `topics/<name>.md` (repo first, else `~/agents/topics/`) before starting an activity; full `Governs:` triggers live in `~/agents/GLOSSARY.agents.md`.",
     ]
     for group in GROUPS:
         members = sorted(by_group[group.key], key=lambda r: order.get(r[0], 1 << 30))

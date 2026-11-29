@@ -166,7 +166,7 @@ def test_build_generates_grouped_routes_and_boot() -> None:
         assert record["unclassified_topics"] == ["brand-new"]
         text = (repo / "AGENTS.global.md").read_text()
         section = text[text.index(BEGIN) : text.index(END)]
-        assert "**Documents for readers.**" in section
+        assert "**Documents for readers**" in section
         assert "`writing`" in section
         assert "GLOSSARY.agents.md" in section
         assert "**Other activities.**" in section
@@ -446,13 +446,13 @@ def test_segmented_boots_and_agy_plugin_links() -> None:
         (repo / "AGENTS.codex.md").write_text("Codex supplement.\n")
         assert _run(repo, "build").returncode == 0
         assert _run(repo, "build", "--check").returncode == 0
-        for harness in ("agy", "codex"):
+        for harness, cap in (("agy", 24_000), ("codex", 32_000)):
             primary = repo / f"AGENTS.boot.{harness}.md"
             part2 = repo / f"AGENTS.boot.{harness}.part-2.md"
             assert primary.is_file() and part2.is_file()
             parts = [primary] + sorted(repo.glob(f"AGENTS.boot.{harness}.part-*.md"))
             for part in parts:
-                assert len(part.read_bytes()) <= 24_000, f"{part.name} exceeded 24KB"
+                assert len(part.read_bytes()) <= cap, f"{part.name} exceeded {cap}B"
             assert str(part2) in primary.read_text()
             combined = "\n".join(p.read_text() for p in parts)
             assert "end-0." in combined and "end-39." in combined
