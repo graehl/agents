@@ -95,20 +95,37 @@ def test_tool_call_only_ignores_system_prompt_and_counts_reads() -> None:
             encoding="utf-8",
         )
 
-        # Agy fixture: compact transcript reads AGENTS/instruction-system.md.
+        # Agy fixture: real PLANNER_RESPONSE/tool_calls schema; thinking,
+        # GENERIC tool output, and SYSTEM_MESSAGE lines must be ignored.
         agy_log = base / "agy" / "conv-1" / ".system_generated" / "logs"
         agy_log.mkdir(parents=True)
         (agy_log / "transcript.jsonl").write_text(
             json.dumps(
                 {
-                    "toolCalls": [
+                    "type": "SYSTEM_MESSAGE",
+                    "content": "topics/unused-topic.md agentctl",
+                }
+            )
+            + "\n"
+            + json.dumps(
+                {
+                    "type": "GENERIC",
+                    "output": "file content mentioning topics/unused-topic.md",
+                }
+            )
+            + "\n"
+            + json.dumps(
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "thinking": "thinking about topics/unused-topic.md " * 200,
+                    "tool_calls": [
                         {
                             "name": "read_file",
                             "args": {
                                 "Path": "/home/u/agents/AGENTS/instruction-system.md"
                             },
                         }
-                    ]
+                    ],
                 }
             )
             + "\n",

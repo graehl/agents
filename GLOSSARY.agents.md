@@ -45,7 +45,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `design-thinking` | Governs: creating a file of code that will be kept, or reviewing a design | [design-thinking](topics/design-thinking.md) |
 | director, steward (on-deck) | Director owns priority, guards, and launch commands for ratified on-deck entries; steward services eligible work and may launch preemptible speculative runs. | [on-deck](topics/on-deck.md) |
 | divergence point | An intentional duplication whose copies are expected to evolve independently; not a consolidation target. | [harsh-review](skills/harsh-review/SKILL.md) |
-| `document-annotation` | Governs: building or running fixed-prompt segmented-document annotation | [document-annotation](topics/document-annotation.md) |
+| `document-annotation` | Governs: building or running fixed-prompt segmented-document annotation, or any model annotation/judging step (including refusal detection) | [document-annotation](topics/document-annotation.md) |
 | `document-writing` | Governs: choosing the source of truth and renderer for a research document | [document-writing](topics/document-writing.md) |
 | `document-writing-browser-interactive` | Governs: rendering a research document as interactive static HTML | [document-writing-browser-interactive](topics/document-writing-browser-interactive.md) |
 | `document-writing-figures` | Governs: a paper, handout, report, or blog asks for a graph, diagram, or rich table | [document-writing-figures](topics/document-writing-figures.md) |

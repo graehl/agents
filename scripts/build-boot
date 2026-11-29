@@ -147,7 +147,7 @@ def harness_boot_part(harness: str, index: int) -> str:
 
 # Short-term per-file byte cap for harnesses with hard rule-file limits
 # (agy caps each rule file at 24,000 bytes; Codex's project_doc_max_bytes
-# defaults to 32 KiB; 24,000 bytes keeps both safely below truncation).
+# defaults to 32 KiB).
 SEGMENT_MAX_BYTES: dict[str, int] = {
     "agy": 24_000,
     "codex": 32_000,

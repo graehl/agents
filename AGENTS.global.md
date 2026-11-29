@@ -1,6 +1,6 @@
 # Session management
 
-Always-loaded binding policy (wins over optional `~/agents/AGENTS/*.md`). Never request a separate read of `~/agents/AGENTS.global.md`. Unqualified `topics/<name>.md` and `gaps/README.md` resolve project-first, else `~/agents/…`; project paths (`AGENTS*.md`, `GLOSSARY*.md`, `PROGRAM.md`, `ROOT.handoff`, `handoffs/`, `gaps/`, `research/`, `tasks/`, `.agentctl/active/`) are project-local.
+Always-loaded binding policy (wins over optional `~/agents/AGENTS/*.md`). Never request a separate read of `~/agents/AGENTS.global.md`. Unqualified `<name>.md` / `topics/<name>.md` and `gaps/README.md` resolve project-first, else `~/agents/…`; project paths (`AGENTS*.md`, `GLOSSARY*.md`, `PROGRAM.md`, `ROOT.handoff`, `handoffs/`, `gaps/`, `research/`, `tasks/`, `.agentctl/active/`) are project-local.
 
 <!-- BEGIN on-compact -->
 Routed files read before compaction/resume are unprotected: re-obey triggers at the next governed boundary (skip only if a boot supplement sets a cadence or the harness verifiably reconstructs the exact packet). Retain `Mandatory-reread:` paths/triggers across compaction; after compaction/resume, tool-read the full compiled `<topic>.mandatory-reread.recursive.md` (or base + essentials if missing/stale) before the next matching action.
@@ -59,9 +59,11 @@ Never delete, move, truncate, or overwrite untracked/git-ignored user-authored f
 
 Never scope commands to `/` (`find /`, `grep -r /`, `du /`) without permission. Put ancillary worktrees on durable storage (never `/tmp`), commit/narrow-stash before transfer. Keep live-watcher intermediate writes valid or pause the watcher.
 
+<!-- omit:begin claude -->
 # Pre-edit re-Read and parallel-worker noticing
 
 Re-read before editing if content left context (always after compaction) or peers/user could have edited it. Run `agentctl others` (`--expect <id>` for coordinated peers): if peers present, reread immediately or `agentctl take <paths>` (exit 0 only; release via `clear --drop`). On dirty/anchor surprise, recheck peers; never clobber same-goal peer work.
+<!-- omit:end -->
 
 # Edit mechanism discipline
 

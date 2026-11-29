@@ -79,11 +79,7 @@ _TOOL_LINE_MARKERS = (
     '"tool_use"',
     '"function_call"',
     '"custom_tool_call"',
-    '"toolCalls"',
-    '"read_file"',
-    '"run_command"',
-    '"command"',
-    '"file_path"',
+    '"tool_calls"',
 )
 
 
@@ -206,8 +202,19 @@ def extract_tool_text(harness: str, path: Path) -> str:
                         arg = payload.get("arguments") or payload.get("input") or ""
                         if isinstance(arg, str):
                             chunks.append(arg[:4000])
-            elif harness == "agy":
-                chunks.append(line[:4000])
+            elif harness == "agy" and obj.get("type") == "PLANNER_RESPONSE":
+                calls = obj.get("tool_calls")
+                if isinstance(calls, list):
+                    for call in calls:
+                        if not isinstance(call, dict):
+                            continue
+                        call_args = call.get("args")
+                        if isinstance(call_args, dict):
+                            for val in call_args.values():
+                                if isinstance(val, str):
+                                    chunks.append(val[:4000])
+                        elif isinstance(call_args, str):
+                            chunks.append(call_args[:4000])
     return "\n".join(chunks)
 
 
@@ -435,6 +442,8 @@ def main(argv: list[str] | None = None) -> int:
     fmt = resolve_format(args)
 
     harnesses = tuple(h.strip() for h in args.harnesses.split(",") if h.strip())
+    if not harnesses:
+        die("--harnesses must name at least one harness", ExitCode.USAGE, code="usage")
     unknown = [h for h in harnesses if h not in ALL_HARNESSES]
     if unknown:
         die(
