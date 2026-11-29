@@ -188,6 +188,34 @@ Focused full read 2026-10-14, including appendices A–J;
   control would change the assessment. Check again 2027-01-15 if planning
   the deferred experiment; unscheduled reminder.
 
+### Oct–Nov 2026 stats + rollout-review + evaluation-free cluster (2026-11-29)
+
+Grounded full-text reads of seven papers (`xia2026transharness`,
+`zhang2026rsitax`, `treude2026retro`, `tam2026autoresearchharness`,
+`ren2026elite`, `chen2026auditingrsi`, `yu2026sim`) plus abstract-read
+`zhang2026guard`; see `survey.md` §J5 and individual digests in `concepts/`.
+
+- Claim cluster: replacing live evaluate-and-select loops with archived-trace
+  replay gating (TransHarness), evaluation-free mechanism integration +
+  deterministic checks (ELITE), usage-based skill deletion + context folding
+  (Autoresearch Harness), and root-cause-grouped optimizer memory (SIM) yields
+  higher OOD transfer at a fraction of the RSI Tax (which is 75–94% candidate
+  verification in Meta-Harness/EvoSkill/RRSI).
+- Bounds & open checks: TransHarness's headline paired 95% CIs straddle zero on
+  DeepSWE/TB2.1 and source sets <75 tasks regress; ELITE trajectories are
+  non-monotonic and untested on heavy behavioral instruction corpora; RSI Tax
+  uses single-order short streams; GUARD is PDF-only (deferred OCR).
+- Protocol consequences adopted into `research/harness-evolution/`:
+  (1) gate boot/instruction triggers via archived session-log replay selectivity
+  and subsequent-use tracking before spending live benchmark rollouts;
+  (2) use ELITE-style same-parent exploration + mechanism integration +
+  deterministic structural checks for expensive-to-verify domains (instruction
+  revision, ML, UI); (3) maintain SIM-style root-cause memory with
+  pre-registered predicted vs observed outcomes; (4) index all claims under
+  Auditing RSI's C1–C5 standard.
+- Revisit: 2027-02 for independent replications of TransHarness, ELITE, and
+  GUARD (unscheduled reminder).
+
 ## Void map
 
 Axes as in `survey.md` (object × mechanism × signal), decision-relevant

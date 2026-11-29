@@ -11,23 +11,28 @@ three of those (Meta-Harness, RHSI, delta attribution) were read from
 saved source HTML because their Markdown failed the fidelity gate; the
 first two now have marker-pdf extracts, and the blog has none
 (20 manifested / 20 verified / 19 grounded / 19 extracted; 15 concept
-digests, `related-work status` 2026-09-26). A focused grounded update
-(2026-10-14, §J4) reads MASS v1 including all appendices; counts are now
-21 manifested / 21 verified / 20 grounded / 20 extracted, with 16 concept
-digests. Effectiveness grades
+digests, `related-work status` 2026-09-26). A focused grounded update (2026-10-14, §J4) reads MASS v1 including all
+appendices. A third grounded slice (2026-11-29, §J5) forward-snowballed
+Meta-Harness, HarnessFix, HarnessBank, RRSI, and ModularRSI via Semantic Scholar
+and arXiv through 2026-11-29 and read seven Oct–Nov 2026 papers in full
+(TransHarness, The RSI Tax, Retrospective Adaptation, Autoresearch Harness,
+ELITE, Auditing RSI, and SIM), plus GUARD at abstract depth; counts from
+`related-work status` (2026-11-29) are now 33 manifested / 33 verified / 27
+grounded / 27 extracted, with 23 concept digests. Effectiveness grades
 remain capped at
 `single-source` (each claim still rests on its own paper); `folklore`
 where honest.
 
 Coverage cutoff: literature as represented in pretraining through
 2026-01, plus web search 2026-08-15 (no venue-scoped sweep). §J adds a
-grounded slice through 2026-09-25: RRSI (arXiv 2609.24972) as anchor,
-backward snowball over its reference list, nine further full reads; its
-forward citers do not exist yet. The 2026-10-14 update uses MASS
-(2610.12176) as a new anchor and checks RHI, the matched-budget critique,
-and the contract-based subagent neighbor against the existing corpus;
-exact-id/title searches check for critiques and released code. It does
-not refresh the whole field or citation graph.
+grounded slice through 2026-09-25 (RRSI anchor + backward snowball), a
+2026-10-14 update (MASS anchor), and a 2026-11-29 grounded update (Semantic
+Scholar forward citations of Meta-Harness, HarnessFix, HarnessBank, RRSI, and
+ModularRSI plus arXiv title/abstract queries for harness evolution and rollout
+review through 2026-11-29). Saturation was reached for the Oct–Nov 2026
+coding/autoresearch harness-evolution methodology cluster; domain-specific
+robotics/multimodal RSI papers (NavRSI, MedicalRSI, RoboEvo², etc.) were
+intentionally excluded.
 
 Created for placement of the `research/differential-instruction-diagnosis`
 program (`~/agents`); see *Placement* at the end. Introspection-faithfulness
@@ -361,16 +366,89 @@ J searches from scores).
   measure frozen instruction value separately from lucky-output selection,
   generic prompting, training-data composition, and changed weights.
 
+- **J5 Stats + rollout-review + evaluation-free wave (Oct–Nov 2026, grounded
+  2026-11-29).** Seven full-text reads converge on a far cheaper, higher-transfer
+  methodology than evaluate-and-select harness sweeps:
+  - **TransHarness** ([digest](concepts/transharness.md); `xia2026transharness`,
+    arXiv 2611.33757): derives execution-context-triggered diagnostic policies
+    $u = (s, g, c)$ from same-task success–failure rollout contrasts
+    $(\tau^+, \tau^-)$, then screens candidates via **archived-history replay**
+    ($G(\mathbf{n}) = \mathbb{I}[n_\pm/N < 0.9]\mathbb{I}[n_- \ge n_+]$, zero
+    fresh rollouts) plus independent semantic selection ($v_d, v_s, v_a$).
+    Formalizes why always-on rules fail strong models: $\Delta = (1-p_0)r - p_0 q$
+    forces $q < \frac{1-p_0}{p_0}r$. Reaches 76.4% DeepSWE v1.1 (+3.2 over base,
+    vs Meta-Harness −4.1, RRSI +0.3) and 95.5% Terminal-Bench 2.1 at lowest
+    evolution cost (132.7M tokens). Removing learned triggers costs −3.8 pp
+    (regressions 9.7→13.3%); replacing diagnostic reassessment with rigid
+    prescribed fixes costs **−10.9 pp** (regressions →16.5%).
+  - **The RSI Tax** ([digest](concepts/rsi-tax.md); `zhang2026rsitax`, arXiv
+    2611.13524): end-to-end streaming accounting over 2,328 task pairs shows
+    Meta-Harness, EvoSkill, and RRSI incur **109–393% RSI Tax**, of which
+    **74.8–93.6% is candidate verification** and **23.7–63.6%** is spent on
+    artifacts never used later. A 2,048-token bounded note updated every 4 tasks
+    from failure excerpts (**SRN**, <0.4% RSI Tax) matches or beats all three
+    while saving **65.6–71.0% total tokens**.
+  - **Retrospective Adaptation** ([digest](concepts/retro-adaptation.md);
+    `treude2026retro`, arXiv 2610.34938): empirical study of `/retro` on Claude
+    Code Opus 5.5 (30 SWE-bench issues, 125 proposals, 12 evaluated one-at-a-time).
+    18/43 lint proposals were prior-driven bloat; of 7 informative transfer
+    events, only 2 eliminated repeated work, 1 reduced it, 4 had zero effect,
+    and an incomplete known-failures file *added* baseline checks on 4/5
+    unrelated control sessions (median time 82s→245s).
+  - **Autoresearch Harness / MLEvolver** ([digest](concepts/autoresearch-harness.md);
+    `tam2026autoresearchharness`, arXiv 2611.28244): controlled ablation on
+    MLE-Bench & KernelBench across `gpt-oss-120b`, `gpt-6-luna`, `gpt-6-sol`.
+    **Context folding** (individually addressable attempt digests + on-demand
+    unfold) beats rolling compaction across all 6 settings (+18–24% late-stage
+    new-best rate); **usage-based skill deletion** (+4.1%) beats always-on
+    promotion (+3.0%) and merging (+2.2%). Combined (`MLEvolver`) hits 72.7%
+    MLE-Bench Lite medals and 94% KernelBench L3 $\mathrm{fast}_1$.
+  - **ELITE** ([digest](concepts/elite.md); `ren2026elite`, arXiv 2611.21056):
+    **evaluation-free** Explore-then-Integrate — $K=7$ independent same-parent
+    exploratory implementations filtered by deterministic structural/smoke gates
+    ($G_{\mathrm{exp}}, G_{\mathrm{acc}}$) and synthesized at the *mechanism*
+    level (complementary/redundant/conflicting). Zero downstream task rollouts
+    inside the loop; 85.6% SWE-bench Pro (vs 60.0% seed) and best zero-shot
+    transfer (73.3% Verified, 69.3% Polyglot) at 3.2–8.8× lower wall-clock than
+    DGM/HGM; lifts `mini-swe-agent` + Opus 5.5 by +6 to +11.7 pp. Dropping
+    deterministic gates collapses avg score 76.1→52.0%.
+  - **Auditing the Product, Not the Recursion** ([digest](concepts/auditing-rsi.md);
+    `chen2026auditingrsi`, arXiv 2610.27610): full-text census of 114 studies
+    (90 RSI) + 3 formal barriers (null-loop winner's curse, coupled-audit judge
+    bias, diagonal non-identification of co-evolving improvers). Only 45%
+    (human-coded) test on tasks unused for selection, 14% audit $\ge 2$ loop
+    reruns, and 4/26 improver claimants run same-start swap tests. Supplies a
+    claim-indexed reporting standard (C1–C5).
+  - **Self-Improvement Memory (SIM)** ([digest](concepts/sim.md); `yu2026sim`,
+    arXiv 2611.18856): optimizer-side memory grouped by root-cause hypothesis
+    (storing rationale, pre-registered predicted vs observed outcomes including
+    regressions, and model/domain provenance) beats harness-only continuation
+    across all 6 dataset transitions (+2.43 to +4.35 pp) and 9/10 paired coding
+    continuations (mean +2.36 pp, $p=0.003$).
+  - **GUARD** (`zhang2026guard`, arXiv 2611.23476; abstract-read `[R]`):
+    grader-free continual harness evolution via pre-execution self-checks,
+    directional regret, and a Soft-HURT non-regression gate with scoped fixes.
+  Grade: `single-source` each; cross-study convergence is strong on three design
+  consequences: (1) **avoid live candidate re-execution inside the inner loop**
+  (replace with archived-trace replay gating as in TransHarness, or
+  explore-then-integrate + deterministic checks as in ELITE); (2) **enforce a
+  strict boot/note budget + usage-based pruning + triggered relocation** (RSI
+  Tax, Autoresearch Harness, TransHarness, Retrospective Adaptation); and
+  (3) **keep root-cause-grouped optimizer memory with predicted vs observed
+  outcomes** (SIM) and claim-indexed audits (Auditing RSI).
+
 What actually prevents memorization, ordered by evidence: (1) **split
 design** — evolve/select/confirm on disjoint, preferably out-of-source
-suites (Evo-Bench, ModularRSI, RSEA) makes memorization unable to inflate
-the reported number, though it does not stop it happening; (2) **compute
-matching and neutralization** (delta attribution) to measure O and T;
-(3) **noise floors** calibrated from identical reruns (RRSI, Evo-Bench,
-HarnessBank); (4) **content screens** on diffs (RRSI critic, HarnessCompass
-gate, ModularRSI self-review, Meta-Harness regex) — unablated everywhere,
-catching only explicit leakage; soft behavioral fitting and judge-style
-fitting pass them by construction.
+suites (Evo-Bench, ModularRSI, RSEA, TransHarness) makes memorization unable
+to inflate the reported number, though it does not stop it happening; (2)
+**compute matching, RSI-Tax accounting, and neutralization** (delta
+attribution, RSI Tax) to measure O, T, and verification overhead; (3) **replay
+selectivity and noise floors** calibrated from archived histories and identical
+reruns (TransHarness replay gate, RRSI, Evo-Bench, HarnessBank, Auditing RSI);
+(4) **content screens** on diffs (RRSI critic, HarnessCompass gate, ModularRSI
+self-review, Meta-Harness regex) — unablated everywhere, catching only
+explicit leakage; soft behavioral fitting and judge-style fitting pass them by
+construction.
 
 ## Contested results
 

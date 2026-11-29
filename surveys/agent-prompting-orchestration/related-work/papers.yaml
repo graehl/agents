@@ -21,7 +21,7 @@
 
 meta:
   field_slug: agent-prompting-orchestration
-  coverage_cutoff: 2026-09-25
+  coverage_cutoff: 2026-11-29
   grounding_mode: grounded-in-progress
   model_training_cutoff: 2026-01
 
@@ -428,4 +428,113 @@ papers:
     grounded: false
     verified: true
     source: "Neon review pass 2026-11-26 (arXiv API abstract read)"
+    cluster: J
+  - key: xia2026transharness
+    short: transharness
+    concept_page: concepts/transharness.md
+    title: "TransHarness: From Benchmark Overfitting to Transferable Harness Evolution"
+    authors: ["Tianze Xia", "Zimo Wang", "Heng Tong", "Zhaoxiang Liu", "Shiguo Lian", "Fan Huang", "Wenyu Liu", "Yunchao Wei", "Xinggang Wang"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2611.33757"
+    url: "https://arxiv.org/html/2611.33757v1"
+    grounded: true
+    verified: true
+    fetched: 2026-11-29
+    source: "arXiv HTML full-text extract + read 2026-11-29"
+    cluster: J
+  - key: zhang2026rsitax
+    short: rsi-tax
+    concept_page: concepts/rsi-tax.md
+    title: "The RSI Tax: When Recursive Self-Improvement Is Not Worth the Cost"
+    authors: ["Yitong Zhang", "Ang Li", "Yisen Wang"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2611.13524"
+    url: "https://arxiv.org/html/2611.13524v1"
+    grounded: true
+    verified: true
+    fetched: 2026-11-29
+    source: "arXiv HTML full-text extract + read 2026-11-29"
+    cluster: J
+  - key: treude2026retro
+    short: retro-adaptation
+    concept_page: concepts/retro-adaptation.md
+    title: "How Do Coding-Agent Harnesses Self-Evolve? An Empirical Study of Retrospective Adaptation"
+    authors: ["Christoph Treude", "Sebastian Baltes"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2610.34938"
+    url: "https://arxiv.org/html/2610.34938v1"
+    grounded: true
+    verified: true
+    fetched: 2026-11-29
+    source: "arXiv HTML full-text extract + read 2026-11-29"
+    cluster: J
+  - key: tam2026autoresearchharness
+    short: autoresearch-harness
+    concept_page: concepts/autoresearch-harness.md
+    title: "Demystifying the Autoresearch Harness: How Context and Skills Shape Self-Evolving Agents"
+    authors: ["Kelvin Kiu-Wai Tam", "Newt Hue-Nam K. Nguyen", "Tianshi Zheng", "Yunxiang Mo", "Weihan Li", "Zhongwei Xie", "Chiu Yeung Tang", "Jui-Yu Ho", "Yangqiu Song", "Ginny Y. Wong", "Simon See"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2611.28244"
+    url: "https://arxiv.org/html/2611.28244v1"
+    grounded: true
+    verified: true
+    fetched: 2026-11-29
+    source: "arXiv HTML full-text extract + read 2026-11-29"
+    cluster: J
+  - key: ren2026elite
+    short: elite
+    concept_page: concepts/elite.md
+    title: "Evaluation-Free Recursive Self-Improvement for Coding Agents"
+    authors: ["Zhe Ren", "Guowei Rong", "Yimeng Chen", "Nanbo Li", "Piotr Piękos", "Mateusz Ostaszewski", "Dandan Guo", "Jürgen Schmidhuber"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2611.21056"
+    url: "https://arxiv.org/html/2611.21056v1"
+    grounded: true
+    verified: true
+    fetched: 2026-11-29
+    source: "arXiv HTML full-text extract + read 2026-11-29"
+    cluster: J
+  - key: zhang2026guard
+    title: "GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance"
+    authors: ["Minghe Zhang", "Xuetao Kang", "Yifei Ming", "Yanfei Chen", "Han Yu", "Yufan Zhuang", "Chen-Yu Lee"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2611.23476"
+    url: "https://arxiv.org/pdf/2611.23476"
+    grounded: false
+    verified: true
+    source: "arXiv API abstract read 2026-11-29 (PDF-only; deferred OCR)"
+    cluster: J
+  - key: chen2026auditingrsi
+    short: auditing-rsi
+    concept_page: concepts/auditing-rsi.md
+    title: "Auditing the Product, Not the Recursion: The Evaluation Evidence Behind Recursive Self-Improvement Claims"
+    authors: ["Zihan Chen", "Di Zhu", "Lei Nico Zheng"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2610.27610"
+    url: "https://arxiv.org/html/2610.27610v1"
+    grounded: true
+    verified: true
+    fetched: 2026-11-29
+    source: "arXiv HTML full-text extract + read 2026-11-29"
+    cluster: J
+  - key: yu2026sim
+    short: sim
+    concept_page: concepts/sim.md
+    title: "Self-Improvement Memory Enables Continual Recursive Self-Improvement"
+    authors: ["Xin Yu", "Fei Xia", "Jiaqi Pan", "Youbao Tang", "Chengzhi Liu", "Adams Yu", "Sicong Jiang", "Yanfei Chen", "Lingzhou Xue", "Ting Yu"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2611.18856"
+    url: "https://arxiv.org/html/2611.18856v1"
+    grounded: true
+    verified: true
+    fetched: 2026-11-29
+    source: "arXiv HTML full-text extract + read 2026-11-29"
     cluster: J
