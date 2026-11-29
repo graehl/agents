@@ -1,0 +1,321 @@
+# Metadata manifest for surveys/model-lineage-detection-obfuscation.
+# Build and check extracts with `related-work fetch` / `related-work audit`.
+
+meta:
+  field_slug: model-lineage-detection-obfuscation
+  coverage_cutoff: '2026-11-29'
+  grounding_mode: grounded
+papers:
+- key: zeng2024-huref
+  title: 'HuRef: HUman-REadable Fingerprint for Large Language Models'
+  authors:
+  - Boyi Zeng
+  - Lizheng Wang
+  - Yuncong Hu
+  - Yi Xu
+  - Chenghu Zhou
+  - Xinbing Wang
+  - Yu Yu
+  - Zhouhan Lin
+  venue: NeurIPS
+  year: 2024
+  arxiv: '2312.04828'
+  verified: true
+  cluster: weight-lineage
+  short: weight-invariants
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: yoon2025-intrinsic-fingerprint
+  title: 'Intrinsic Fingerprint of LLMs: Continue Training is NOT All You Need to Steal A Model!'
+  authors:
+  - Do-hyeon Yoon
+  - Minsoo Chun
+  - Thomas Allen
+  - Hans Müller
+  - Min Wang
+  - Rajesh Sharma
+  venue: arXiv preprint
+  year: 2025
+  arxiv: '2507.03014'
+  verified: true
+  cluster: weight-lineage
+  short: weight-invariants
+  tier: 1
+  grounded: false
+  status: withdrawn
+  note: Confirmed HTTP 404 (Paper 2507.03014 withdrawn) on 2026-11-29
+  source: https://arxiv.org/abs/2507.03014
+- key: zeng2025-awm
+  title: 'AWM: Accurate Weight-Matrix Fingerprint for Large Language Models'
+  authors:
+  - Boyi Zeng
+  - Lin Chen
+  - Ziwei He
+  - Xinbing Wang
+  - Zhouhan Lin
+  venue: arXiv preprint
+  year: 2025
+  arxiv: '2510.06738'
+  verified: false
+  cluster: weight-lineage
+  short: weight-invariants
+  tier: 2
+- key: wang2025-ghost-transformer
+  title: 'Ghost in the Transformer: Detecting Model Reuse with Invariant Spectral Signatures'
+  authors:
+  - Suqing Wang
+  - Ziyang Ma
+  - Li Xinyi
+  - Zuchao Li
+  venue: AAAI
+  year: 2026
+  arxiv: '2511.06390'
+  verified: true
+  cluster: weight-lineage
+  short: spectral-fingerprints
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: chen2026-spectral-lineage
+  title: Who Built This Model? Tracing LLM Lineage via Spectral Fingerprints in Weight Space
+  authors:
+  - Yiwei Chen
+  - Bingqi Shang
+  - Sijia Liu
+  venue: COLM
+  year: 2026
+  arxiv: '2608.07786'
+  verified: true
+  cluster: weight-lineage
+  short: spectral-fingerprints
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: li2026-witness-overlap
+  title: 'Witness Overlap: Directional Provenance Inside Open-Weight Model Families'
+  authors:
+  - Siyuan Li
+  - Haoxuan Zeng
+  - Xin Luo
+  - Fernando Jia
+  - Florence Li
+  - Zhengyang Geng
+  - Zico Kolter
+  - Tai Sing Lee
+  - Tianqin Li
+  venue: arXiv preprint
+  year: 2026
+  arxiv: '2609.31784'
+  verified: true
+  cluster: weight-lineage
+  short: directional-provenance
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: he2026-gate-spectral
+  title: Model-intrinsic, Weight-level, and Training-free Spectral Fingerprinting for Large Language Models
+  authors:
+  - Yanan He
+  - Yanli Chen
+  - Ling Xiong
+  - Gejian Zhao
+  - Hanzhou Wu
+  venue: arXiv preprint
+  year: 2026
+  arxiv: '2610.30626'
+  verified: false
+  cluster: weight-lineage
+  short: spectral-fingerprints
+  tier: 2
+- key: ogawa2026-lineage-trees
+  title: Reconstructing LLM Lineage Trees via Fine-Tuning Path Inference
+  authors:
+  - Sota Ogawa
+  - Shojiro Yamabe
+  - Daiki Nishiyama
+  - Jun Sakuma
+  venue: arXiv preprint
+  year: 2026
+  arxiv: '2611.08866'
+  verified: false
+  cluster: weight-lineage
+  short: directional-provenance
+  tier: 2
+- key: wu2025-tensorguard
+  title: Gradient-Based Model Fingerprinting for LLM Similarity Detection and Family Classification
+  authors:
+  - Zehao Wu
+  - Yanjie Zhao
+  - Haoyu Wang
+  venue: ASE
+  year: 2025
+  arxiv: '2506.01631'
+  verified: false
+  cluster: weight-lineage
+  short: weight-invariants
+  tier: 2
+- key: zhang2025-reef
+  title: 'REEF: Representation Encoding Fingerprints for Large Language Models'
+  authors:
+  - Jie Zhang
+  - Dongrui Liu
+  - Chen Qian
+  - Linfeng Zhang
+  - Yong Liu
+  - Yu Qiao
+  - Jing Shao
+  venue: ICLR
+  year: 2025
+  arxiv: '2410.14273'
+  verified: true
+  cluster: representation-behavioral
+  short: representation-fingerprints
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: pasquini2024-llmmap
+  title: 'LLMmap: Fingerprinting For Large Language Models'
+  authors:
+  - Dario Pasquini
+  - Evgenios M. Kornaropoulos
+  - Giuseppe Ateniese
+  venue: USENIX Security
+  year: 2025
+  arxiv: '2407.15847'
+  verified: true
+  cluster: representation-behavioral
+  short: blackbox-fingerprints
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: cai2024-utf
+  title: UTF:Undertrained Tokens as Fingerprints A Novel Approach to LLM Identification
+  authors:
+  - Jiacheng Cai
+  - Jiahao Yu
+  - Yangguang Shao
+  - Yuhang Wu
+  venue: arXiv preprint
+  year: 2024
+  arxiv: '2410.12318'
+  verified: true
+  cluster: representation-behavioral
+  short: blackbox-fingerprints
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: tian2026-contagious-fingerprints
+  title: 'Contagious Fingerprints: When LLMs Inherit Another Model''s Identity'
+  authors:
+  - Zailong Tian
+  venue: arXiv preprint
+  year: 2026
+  arxiv: '2611.18104'
+  verified: true
+  cluster: representation-behavioral
+  short: blackbox-fingerprints
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: rawat2026-ref-distillation
+  title: Reference-Based Distillation Detection in LLMs
+  authors:
+  - Rajat Rawat
+  - Sizhe Chen
+  - Akshay Anand
+  - Michael Duan
+  - Bob Rotsted
+  - Sewon Min
+  venue: arXiv preprint
+  year: 2026
+  arxiv: '2607.09692'
+  verified: true
+  cluster: teacher-distillation
+  short: teacher-attribution
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: jang2026-scout
+  title: Retrospective Distillation Attribution via Normalized Response Similarity
+  authors:
+  - Minwoo Jang
+  - Jaechang Kim
+  - Minhyeon Oh
+  - Jeongyeon Hwang
+  - Jungseul Ok
+  venue: arXiv preprint
+  year: 2026
+  arxiv: '2609.32749'
+  verified: true
+  cluster: teacher-distillation
+  short: teacher-attribution
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: hwang2026-watermark-teachers
+  title: Language Model Fingerprinting Requires Rethinking Watermark Teachers
+  authors:
+  - Jeongyeon Hwang
+  - Anshul Nasery
+  - Sewoong Oh
+  - Jungseul Ok
+  venue: arXiv preprint
+  year: 2026
+  arxiv: '2610.04169'
+  verified: false
+  cluster: teacher-distillation
+  short: teacher-attribution
+  tier: 2
+- key: zhang2025-meraser
+  title: 'MEraser: An Effective Fingerprint Erasure Approach for Large Language Models'
+  authors:
+  - Jingxuan Zhang
+  - Zhenhua Xu
+  - Rui Hu
+  - Wenpeng Xing
+  - Xuhong Zhang
+  - Meng Han
+  venue: ACL
+  year: 2025
+  arxiv: '2506.12551'
+  verified: true
+  cluster: obfuscation-evasion
+  short: obfuscation-laundering
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
+- key: li2026-data-laundering
+  title: Combating Data Laundering in LLM Training
+  authors:
+  - Muxing Li
+  - Zesheng Ye
+  - Sharon Li
+  - Feng Liu
+  venue: ICLR Workshop
+  year: 2026
+  arxiv: '2604.01904'
+  verified: false
+  cluster: obfuscation-evasion
+  short: obfuscation-laundering
+  tier: 2
+- key: hu2026-logit-laundering
+  title: 'Logit Laundering: Evading Data-Use Auditing in Large Language Models'
+  authors:
+  - Ruihan Hu
+  - Wei Luo
+  - Yu-Ming Shang
+  - Jiakai Wang
+  - Chuxuan Zhang
+  - Mei Li
+  - Xi Zhang
+  - Meikang Qiu
+  venue: ACM CCS
+  year: 2026
+  arxiv: '2611.09446'
+  verified: true
+  cluster: obfuscation-evasion
+  short: obfuscation-laundering
+  tier: 1
+  grounded: true
+  fetched: '2026-11-29'
