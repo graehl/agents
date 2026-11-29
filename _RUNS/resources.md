@@ -157,6 +157,11 @@ running; readiness is not a requirement to idle during development:
   and VRAM leases.
 - When a run finishes, promptly report its headline result, key metrics, and
   one or two useful output comparisons.
+- **Free-credit cloud overflow (graehl, 2026-11-29):** when local GPUs are
+  heavily queued, **GCP `g4`** (via `sky`, ~$40/month free credit) and
+  **Colab 80 GB A100** (via `colab`) may be used freely until monthly free
+  credits are consumed; always configure auto-stop/teardown (`autostop: down`)
+  so no worker bills idle.
 
 #### On-deck GPU fillers
 
