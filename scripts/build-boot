@@ -115,8 +115,9 @@ PROFILES: dict[str | None, tuple[Supplement, ...]] = {
     "codex": (
         Supplement("codex", "Harness"),
         Supplement("frontier", "Model", "the recorded model is GPT-5.5 or later"),
-        Supplement("ya", "Launcher", _YA),
-        *_MODEL_FAMILIES,
+        Supplement("ya", "Launcher", _YA, inline=False),
+        Supplement("sol", "Model", _SOL),
+        Supplement("astra", "Model", _ASTRA),
     ),
     "grok": (Supplement("grok", "Harness"), Supplement("ya", "Launcher", _YA)),
     "copilot": (
@@ -382,6 +383,8 @@ GROUPS = (
             "runs-ledger",
             "verified-provenance",
             "fine-tuning",
+            "mixed-policy-rl",
+            "cloud-gpu",
             "document-annotation",
             "on-deck",
             "almanac",
@@ -512,21 +515,17 @@ def activity_routes(glossary: str) -> tuple[str, list[str]]:
     lines = [
         "## Activity routes",
         "",
-        "Before starting an activity listed below, read the named topic. A",
-        "bare topic name means the repo's own `topics/<name>.md` first, else",
-        "`~/agents/topics/<name>.md`. The trigger is the activity, never an",
-        "occurrence of the word. Generated from the Governs rows of",
-        "`~/agents/GLOSSARY.agents.md`; edit a topic's `Governs:` line and its",
-        "row, not this section.",
+        "Before starting an activity in a group below, read the matching topic",
+        "(`topics/<name>.md` in this repo first, else `~/agents/topics/<name>.md`).",
+        "Full trigger descriptions live in `~/agents/GLOSSARY.agents.md` (`Governs:`",
+        "rows); edit a topic's `Governs:` line and row, not this section.",
     ]
     for group in GROUPS:
         members = sorted(by_group[group.key], key=lambda r: order.get(r[0], 1 << 30))
         if not members:
             continue
-        lines += ["", group.condition, ""]
-        lines += [
-            f"- {activity} → `{route_path(path)}`" for _, activity, path in members
-        ]
+        slugs = ", ".join(f"`{route_path(path)}`" for _, _, path in members)
+        lines += ["", f"- {group.condition} {slugs}."]
     return "\n".join(lines) + "\n", unclassified
 
 

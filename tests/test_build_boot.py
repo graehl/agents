@@ -167,8 +167,10 @@ def test_build_generates_grouped_routes_and_boot() -> None:
         text = (repo / "AGENTS.global.md").read_text()
         section = text[text.index(BEGIN) : text.index(END)]
         assert "**Documents for readers.**" in section
-        assert "- drafting a document for readers → `writing`" in section
+        assert "`writing`" in section
+        assert "GLOSSARY.agents.md" in section
         assert "**Other activities.**" in section
+        assert "`brand-new`" in section
         assert "a sense row" not in section
         assert text.endswith("# Tail\n")
         boot = (repo / "AGENTS.boot.md").read_text()
@@ -293,7 +295,7 @@ def test_index_mode_stages_only_the_generated_section() -> None:
         _git(repo, "add", "AGENTS.global.md")
         glossary = repo / "GLOSSARY.agents.md"
         glossary.write_text(
-            GLOSSARY.replace("doing a new thing", "doing a newer thing")
+            GLOSSARY.replace("brand-new", "brand-newer")
         )
         _git(repo, "add", "GLOSSARY.agents.md")
         with (repo / "AGENTS.global.md").open("a") as stream:
@@ -301,10 +303,10 @@ def test_index_mode_stages_only_the_generated_section() -> None:
         result = _run(repo, "build", "--index")
         assert result.returncode == 0, result.stderr
         staged = _git(repo, "show", ":AGENTS.global.md")
-        assert "doing a newer thing" in staged
+        assert "`brand-newer`" in staged
         assert "unstaged edit" not in staged
         worktree = (repo / "AGENTS.global.md").read_text()
-        assert "doing a newer thing" in worktree and "unstaged edit" in worktree
+        assert "`brand-newer`" in worktree and "unstaged edit" in worktree
 
 
 def test_link_retargets_only_links_to_this_policy() -> None:
