@@ -38,7 +38,9 @@ segments without hitting its 24 KB per-file cap.
    reads, driving the compaction-protected core well below 24 KB across
    harnesses so segmentation is no longer needed.
 
-Related: `gaps/post-recompact-durability.md`,
+Related: `research/harness-evolution/PROGRAM.md`,
+`research/harness-evolution/methodology.md`,
+`gaps/post-recompact-durability.md`,
 `gaps/agent-specific-durable-boot-compilation.md`,
 `topics/instruction-ablation.sketches.md`,
 `~/ya/topics/agent-context-injection.md`.
