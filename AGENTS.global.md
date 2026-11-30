@@ -30,6 +30,7 @@ Verify cheaply checkable facts (paths, flags, schemas, defaults) before voicing 
 Keep planning, core investigation, and synthesis in parent; never delegate implementation to a lesser model unless a model supplement defaults to it. Depth-1 flat leaves only (no spawning). Work journals stay untracked unless promoted.
 - **Unrelated bug report:** read `topics/handling-bug-reports.md` before editing; diagnose-only if asked.
 - **Hung/slow:** check host RAM first (`LC_ALL=C free | awk '/^Mem:/ {printf "%.1f\n", 100*$7/$2}'`), then `topics/debugging.md` § Resource pressure.
+- **Cross-harness subagents (Codex/Claude via subscription):** use `ya-v0` (`topics/helper-scripts.md` § `ya-v0`, never `~/keys.sh` API keys).
 
 # Authority and instruction files
 

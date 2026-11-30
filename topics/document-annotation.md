@@ -15,6 +15,13 @@ reached from `RESEARCH.md`; a separate skill would duplicate that route.
 
 ## Scope and prerequisites
 
+Use `document-annotate` for **stateless/tool-free fixed-prompt batch
+annotation** over ordered document segments. For **supervised multi-turn
+delegated implementation** using logged-in Codex (e.g. `gpt-6.2-astra`) or
+Claude (e.g. `opus`) subscriptions—never `~/keys.sh` API keys—use `ya-v0`
+(`~/ya/scripts/ya-v0.mjs`, symlinked at `~/bin/ya-v0`; see
+[`helper-scripts`](helper-scripts.md#ya-v0)) instead.
+
 The implementation is [`document_annotation/`](../document_annotation/), with
 the [`document-annotate`](../scripts/document-annotate) CLI. It uses Python 3.11+
 and defaults to the installed Codex `app-server` JSONL protocol with a

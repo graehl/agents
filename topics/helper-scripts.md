@@ -6,7 +6,7 @@
 > recognizes broken output without guesswork.
 
 Topic: `helper-scripts`
-Governs: adding a helper to ~/bin or scripts/, or using queued-anchor or session-turn
+Governs: adding a helper to ~/bin or scripts/, or using queued-anchor, session-turn, or ya-v0
 
 ## When to add a helper
 
@@ -419,6 +419,79 @@ session can remain busy until that already accepted turn reaches terminal.
 
 **Canonical source**: `scripts/session-turn` (in this repo).
 **Install target**: `~/bin/session-turn` (symlink by default).
+
+### ya-v0
+
+Thin `acli: 1` Node driver over Yep Anywhere's HTTP API v0 for creating,
+supervising, and controlling Codex (`gpt-6.2-astra`, etc.), Claude (`opus`,
+etc.), and Antigravity sessions on the operator's logged-in subscriptions
+(never `~/keys.sh` API keys). Works over `AGENT_YA_V0_SOCKET` (Unix HTTP),
+`AGENT_YA_V0_URL`, or `AGENT_SERVER_URL` (`X-Yep-Anywhere: true`), and
+addresses remote peer YA servers via `--server <serverId>`.
+
+Use `ya-v0` for **supervised delegated implementation** across harnesses (in
+contrast to `document-annotate`, which is for tool-free fixed-prompt batch
+annotation). Requires `agentApiEnabled` and `agentApiManagementEnabled` on
+the target YA server (`ya-v0 status --text` reports `management=true`).
+
+**CLI** (global flags: `--server <id>`, `--socket <path>`, `--url <url>`,
+`--token <tok>`, `--json` [default], `--pretty`, `--text`, `--acli-quiet`):
+
+- Discovery: `status`, `servers`, `projects [--match <path>]`,
+  `models --provider <codex|claude|antigravity> [--routing direct|aar]`,
+  `sessions [--project <id>|--cwd <path>] [--api-client <name>] [--limit N]`.
+- Lifecycle & turns (prompt from `--prompt <text>` or stdin):
+  - `new --provider <p> [--cwd <path>|--project <id>] [--model <id>]
+    [--thinking <lvl>] [--permission-mode <default|acceptEdits|plan|bypassPermissions|auto>]
+    [--routing direct] [--api-client <name>]
+    [--boot-none|--boot-text <str>|--boot-file <abs-path>]
+    [--idempotency-key <key>] [--detach] [--wait-timeout <s>] [--no-block-exit]`
+  - `send <sessionId> [--prompt <text>|--compact [--instructions <text>]]
+    [--idempotency-key <key>] [--detach] [--wait-timeout <s>] [--no-block-exit]`
+  - `follow <sessionId> [--after <cursor>] [--timeout <s>] [--no-block-exit]`
+  - `read <sessionId> [--limit N] [--tail-compactions N]`
+  - `receipt <receiptId> [--follow] [--timeout <s>]`
+- Control: `requests <sessionId>`,
+  `respond <sessionId> <requestId> --allow|--deny`, `inputs <sessionId>`,
+  `cancel-input <sessionId> <inputId>`, `cancel <sessionId>`,
+  `stop <sessionId>`.
+
+**Exit codes** (aligned with `session-turn`): `0` completed; `2` usage; `4`
+not found/unauthorized/management disabled; `10` provider/launch failure; `11`
+transport failure before acceptance; `12` uncertain after acceptance (inspect
+via `ya-v0 receipt <id>`); `13` observer `--wait-timeout`/`--timeout` expired
+while turn continues (emits exact `ya-v0 follow ...` resume command); `14`
+blocked on pending permission request or Claude `AskUserQuestion` (inspect via
+`ya-v0 requests <id>`, then `respond` or `cancel`).
+
+**Examples**:
+```bash
+# Discover live model IDs and verify v0 management is enabled
+ya-v0 status --text
+ya-v0 models --provider codex --text
+ya-v0 models --provider claude --text
+
+# Supervised Claude Opus impl session (virgin boot, direct subscription)
+ya-v0 new --provider claude --cwd ~/agents --model opus --thinking high \
+  --routing direct --permission-mode bypassPermissions \
+  --api-client neon-subagent --boot-none --wait-timeout 600 \
+  --prompt "Implement X and run tests."
+
+# Supervised Codex 6.2-Astra impl session (direct subscription)
+# Note: omit --boot-none on Codex until YA's codex boot-home launch_uncertain
+# timeout (~32s) is resolved; Claude --boot-none works cleanly.
+ya-v0 new --provider codex --cwd ~/agents --model gpt-6.2-astra --thinking high \
+  --routing direct --permission-mode bypassPermissions \
+  --api-client neon-subagent --wait-timeout 600 \
+  --prompt "Implement Y and run tests."
+
+# Follow-up turn and clean teardown
+ya-v0 send <sessionId> --wait-timeout 600 --prompt "Address review feedback."
+ya-v0 stop <sessionId> --text
+```
+
+**Canonical source**: `~/ya/scripts/ya-v0.mjs` (tests: `~/ya/scripts/ya-v0.test.mjs`).
+**Install target**: `~/bin/ya-v0` (symlink).
 
 ### web-identity-consent
 

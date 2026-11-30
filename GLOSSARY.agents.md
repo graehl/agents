@@ -63,7 +63,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `handling-bug-reports` | Governs: a new or unrelated defect report arrives | [handling-bug-reports](topics/handling-bug-reports.md) |
 | `handoffs` | Governs: creating or updating a handoff | [handoffs](topics/handoffs.md) |
 | `handout-writing` | Governs: writing or revising a research handout | [handout-writing](topics/handout-writing.md) |
-| `helper-scripts` | Governs: adding a helper to ~/bin or scripts/, or using queued-anchor or session-turn | [helper-scripts](topics/helper-scripts.md) |
+| `helper-scripts` | Governs: adding a helper to ~/bin or scripts/, or using queued-anchor, session-turn, or ya-v0 | [helper-scripts](topics/helper-scripts.md) |
 | `instruction-ablation` | Governs: measuring whether an instruction change helps | [instruction-ablation](topics/instruction-ablation.md) |
 | interruptible checkpoint | A brief visible statement of the current interpretation or branch choice that invites correction only if wrong and continues without waiting. | |
 | `intervention-needles` | Governs: mining session logs for user corrections or interventions | [intervention-needles](topics/intervention-needles.md) |
