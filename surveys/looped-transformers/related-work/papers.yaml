@@ -1,0 +1,196 @@
+# Metadata manifest for surveys/looped-transformers.
+#
+# One entry per paper the field map references. `verified: true` means the
+# citation was checked against a fetched source THIS repo can regenerate;
+# `verified: false` means it is pretrained-recall reconstruction and the
+# arxiv/venue/year/authors must be confirmed on a grounded pass. Do not cite
+# a verified:false entry as authoritative.
+#
+# Fields: key, title, authors, venue, year, arxiv/url, grounded (source
+# fetched?), verified (citation checked?), source (where a verified but
+# ungrounded citation was checked), fetched (date or null), short + concept_page
+# (once the paper earns a digest), cluster (survey.md section).
+#
+# Extracts are keyed by `key`, never by `short`: a short handle is assigned
+# later, and rekeying would orphan every extract a concept page cites.
+# Build and check them with `related-work fetch` / `related-work audit`.
+
+meta:
+  field_slug: looped-transformers
+  coverage_cutoff: 2026-11-30
+  grounding_mode: grounded
+
+papers:
+  - key: gong2026-loop-behind
+    title: "Loop Behind: Rethinking Where Extra Loops Pay Off in Looped Language Models"
+    authors: [Xijie Gong, Tonghan Wang]
+    venue: Author-hosted preprint
+    year: 2026
+    url: https://xijiegong.com/blog/loop-behind/
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/cross-token.md
+    cluster: cross-token
+  - key: wu2024-lckv
+    title: Layer-Condensed KV Cache for Efficient Inference of Large Language Models
+    authors: [Haoyi Wu, Kewei Tu]
+    venue: ACL
+    year: 2024
+    url: https://aclanthology.org/2024.acl-long.602/
+    verified: true
+    source: https://aclanthology.org/2024.acl-long.602/
+    cluster: cache
+  - key: schwethelm2026-depth-batching
+    title: Depth-adaptive Inference of Looped Language Models via Continuous Depth Batching
+    authors: [Kristian Schwethelm, Daniel Rueckert, Georgios Kaissis]
+    venue: arXiv
+    year: 2026
+    arxiv: "2608.09444"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    cluster: stopping
+  - key: dehghani2018-universal
+    title: "Universal Transformers"
+    authors: ["Dehghani, Mostafa","Gouws, Stephan","Vinyals, Oriol","Uszkoreit, Jakob","Kaiser, Łukasz"]
+    venue: arXiv
+    year: 2018
+    arxiv: "1807.03819"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/depth.md
+    cluster: depth
+  - key: fan2020-feedback
+    title: "Addressing Some Limitations of Transformers with Feedback Memory"
+    authors: ["Fan, Angela","Lavril, Thibaut","Grave, Edouard","Joulin, Armand","Sukhbaatar, Sainbayar"]
+    venue: arXiv
+    year: 2020
+    arxiv: "2002.09402"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/cross-token.md
+    cluster: cross-token
+  - key: banino2021-pondernet
+    title: "PonderNet: Learning to Ponder"
+    authors: ["Banino, Andrea","Balaguer, Jan","Blundell, Charles"]
+    venue: arXiv
+    year: 2021
+    arxiv: "2107.05407"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/stopping.md
+    cluster: stopping
+  - key: geiping2025-huginn
+    title: "Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach"
+    authors: ["Geiping, Jonas","McLeish, Sean","Jain, Neel","Kirchenbauer, John","Singh, Siddharth","Bartoldson, Brian R.","Kailkhura, Bhavya","Bhatele, Abhinav","Goldstein, Tom"]
+    venue: arXiv
+    year: 2025
+    arxiv: "2502.05171"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/depth.md
+    cluster: depth
+  - key: zhu2025-ouro
+    title: "Scaling Latent Reasoning via Looped Language Models"
+    authors: ["Zhu, Rui-Jie","Wang, Zixuan","Hua, Kai","Zhang, Tianyu","Li, Ziniu","Que, Haoran","Wei, Boyi","Wen, Zixin","Yin, Fan","Xing, He","Li, Lu","Shi, Jiajun","Ma, Kaijing","Li, Shanda","Kergan, Taylor","Smith, Andrew","Qu, Xingwei","Hui, Mude","Wu, Bohong","Min, Qiyang","Huang, Hongzhi","Zhou, Xun","Ye, Wei","Liu, Jiaheng","Yang, Jian","Shi, Yunfeng","Lin, Chenghua","Zhao, Enduo","Cai, Tianle","Zhang, Ge","Huang, Wenhao","Bengio, Yoshua","Eshraghian, Jason"]
+    venue: arXiv
+    year: 2025
+    arxiv: "2510.25741"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/stopping.md
+    cluster: stopping
+  - key: song2026-adaponderlm
+    title: "AdaPonderLM: Gated Pondering Language Models with Token-Wise Adaptive Depth"
+    authors: ["Song, Shixiang","Li, He","Wang, Zitong","Zeng, Boyi","Song, Feichen","Wang, Yixuan","Xu, Zhiqin John","He, Ziwei","Lin, Zhouhan"]
+    venue: arXiv
+    year: 2026
+    arxiv: "2603.01914"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/stopping.md
+    cluster: stopping
+  - key: prairie2026-parcae
+    title: "Parcae: Scaling Laws For Stable Looped Language Models"
+    authors: ["Prairie, Hayden","Novack, Zachary","Berg-Kirkpatrick, Taylor","Fu, Daniel Y."]
+    venue: arXiv
+    year: 2026
+    arxiv: "2604.12946"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/depth.md
+    cluster: depth
+  - key: vendrell2026-melt
+    title: "Memory-Efficient Looped Transformer: Decoupling Compute from Memory in Looped Language Models"
+    authors: ["Vendrell, Victor Conchello","Masdemont, Arnau Padres","Grillo, Niccolò","Ros-Giralt, Jordi","Behboodi, Arash","Massoli, Fabio Valerio"]
+    venue: arXiv
+    year: 2026
+    arxiv: "2605.07721"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/cache.md
+    cluster: cache
+  - key: popescu2026-halting
+    title: "Adaptive Depth in Looped Transformers: Diagnosing Learned Halting Gates and Trajectory Readouts"
+    authors: ["Popescu, Andrei Cristian","Borde, Haitz Sáez de Ocáriz","Liò, Pietro"]
+    venue: arXiv
+    year: 2026
+    arxiv: "2607.20519"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/stopping.md
+    cluster: stopping
+  - key: yang2026-loom
+    title: "LooM: Loop-Invariant Memory for Causal Encoder-Decoder Language Models"
+    authors: ["Yang, Lele","Diao, Muxi","Yan, Zhonghao","Chen, Jiankang","Wen, Bin","Gao, Tingting","Zhang, Wentao","Liang, Kongming","Ma, Zhanyu","Xu, Weiran"]
+    venue: arXiv
+    year: 2026
+    arxiv: "2611.06835"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/cache.md
+    cluster: cache
+  - key: leng2026-looped-ced
+    title: "Looping Deeper Without Growing the KV Cache: Recurrent Depth for Causal Encoder-Decoders"
+    authors: ["Leng, Jiaqi","Zhang, Minshen","Sun, Zhaofeng","Qian, Yu-Yang","Zhao, Peng","Zhang, Hao"]
+    venue: arXiv
+    year: 2026
+    arxiv: "2611.13378"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/cache.md
+    cluster: cache
+  - key: licakova2026-kv-replay
+    title: "Architectures and KV Replay for Depth-Recurrent Language Models"
+    authors: ["Licakova, Lucia","Schmidinger, Niklas","Hauzenberger, Lukas","Böck, Sebastian","Hochreiter, Sepp"]
+    venue: arXiv
+    year: 2026
+    arxiv: "2611.19446"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/cache.md
+    cluster: cache
+  - key: zhu2026-molt
+    title: "Mixture-of-Loops Transformer"
+    authors: ["Zhu, Lianghui","Wang, Shijie","Wang, Xinggang","Bai, Jinze","Wang, Bo","Bai, Xiang"]
+    venue: arXiv
+    year: 2026
+    arxiv: "2611.34923"
+    verified: true
+    grounded: true
+    fetched: 2026-11-30
+    concept_page: concepts/cross-token.md
+    cluster: cross-token
