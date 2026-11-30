@@ -353,6 +353,17 @@ class Program:
         self.files: list[
             str
         ] = []  # repository-relative, owned by this program and no nearer one
+        # Directories whose own Markdown and `ROOT.md` are this program's:
+        # its directory, and for the root an undeclared `research/` too.
+        self.homes = [rel or "."]
+
+    def home_file(self, name: str) -> Path | None:
+        """The first `name` directly in one of the program's home directories."""
+        for home in self.homes:
+            path = self.project.root / home / name
+            if path.is_file():
+                return path
+        return None
 
     def owned(self, predicate) -> list[str]:
         return [f for f in self.files if predicate(f)]
@@ -369,6 +380,8 @@ def build_programs(project: Project) -> list[Program]:
         if f.rpartition("/")[2] == "PROGRAM.md"
     }
     programs = {rel: Program(project, rel) for rel in sorted({"", *rels})}
+    if "research" not in programs and (project.root / "research").is_dir():
+        programs[""].homes.append("research")
     for f in project.files:
         owner = f.rpartition("/")[0]
         while owner not in programs:
@@ -630,7 +643,7 @@ class Dashboard:
         """Markdown directly in the program directory that no other block shows."""
         return program.owned(
             lambda f: (
-                str(Path(f).parent) == (program.rel or ".")
+                str(Path(f).parent) in program.homes
                 and f.endswith(".md")
                 and not NOT_DOCUMENTS.search(Path(f).name)
                 and not is_handout(f)
@@ -756,7 +769,7 @@ class Dashboard:
         )
         for files in (handouts, documents, gaps, sketches):
             files.sort(key=lambda r: (dates.get(r, ""), r), reverse=True)
-        root_md = program.dir / "ROOT.md"
+        root_md = program.home_file("ROOT.md")
         return {
             "program": program,
             "depth": len(Path(program.rel).parts),
@@ -773,8 +786,8 @@ class Dashboard:
             "sketch_titles": {r: heading(self.root / r) for r in sketches},
             "documents": documents,
             "dates": dates,
-            "root_md": root_md if root_md.is_file() else None,
-            "focus": focus_heading(root_md) if root_md.is_file() else "",
+            "root_md": root_md,
+            "focus": focus_heading(root_md) if root_md else "",
             "glossary": program.dir / "GLOSSARY.md"
             if (program.dir / "GLOSSARY.md").is_file()
             else None,

@@ -127,6 +127,14 @@ class ProgramViewTest(unittest.TestCase):
         self.assertEqual(records["research"]["documents"], ["research/thread.md"])
         self.assertEqual(records["research"]["focus"], "(2026-10-15): speech")
 
+    def test_undeclared_research_dir_belongs_to_the_root(self) -> None:
+        self.git("rm", "-q", "research/PROGRAM.md")
+        records = self.records()
+        self.assertEqual(sorted(records), ["", "research/mt"])
+        root = records[""]
+        self.assertEqual(set(root["documents"]), {"notes.md", "research/thread.md"})
+        self.assertEqual(root["focus"], "(2026-10-15): speech")
+
     def test_special_character_paths_keep_their_identity(self) -> None:
         odd = 'research/mt/dé "quoted".md'
         (self.repo / odd).write_text("# Odd\n", encoding="utf-8")

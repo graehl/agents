@@ -22,7 +22,10 @@ The repository root is the root program, whether or not it has a
 directory; [TOPICS.md § Program scope charters](../TOPICS.md#program-scope-charters)
 owns what a charter says and how programs inherit. A file belongs to the
 nearest enclosing program, so a child program's files are not its parent's.
-Discovery reads only files Git does not ignore, except private handoffs.
+A `research/` directory without its own `PROGRAM.md` extends the root
+program's directory: its Markdown documents and `ROOT.md` are the root's, so
+research programs need no wrapper charter. Discovery reads only files Git
+does not ignore, except private handoffs.
 
 ## Where each kind of document lives
 
