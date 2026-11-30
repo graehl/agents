@@ -433,6 +433,10 @@ Use `ya-v0` for **supervised delegated implementation** across harnesses (in
 contrast to `document-annotate`, which is for tool-free fixed-prompt batch
 annotation). Requires `agentApiEnabled` and `agentApiManagementEnabled` on
 the target YA server (`ya-v0 status --text` reports `management=true`).
+Generally pass `--api-client <name>` named for the supervisor identity and/or
+topic (e.g. `neon-subagent`, `neon-<topic>`) so YA groups delegated sessions
+into their own collapsed sidebar section instead of mixing them with
+hand-started sessions.
 
 **CLI** (global flags: `--server <id>`, `--socket <path>`, `--url <url>`,
 `--token <tok>`, `--json` [default], `--pretty`, `--text`, `--acli-quiet`):
