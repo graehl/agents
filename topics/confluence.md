@@ -1,0 +1,61 @@
+# Publishing and updating Confluence Cloud pages
+
+> Recipe for reading and updating Confluence Cloud pages via `~/bin/confluence`
+> without losing existing content or collapsing wide tables.
+
+Topic: `confluence`
+Governs: reading, editing, or publishing Confluence Cloud pages and tables
+
+## CLI workflow (`~/bin/confluence`)
+
+`~/bin/confluence` (`~/agents/scripts/confluence`) authenticates via
+`CONFLUENCE_SITE` / `CONFLUENCE_EMAIL` / token (defaulting to `~/keys.sh`) and
+speaks Confluence Cloud XHTML storage format.
+
+1. **Fetch current page and version:**
+   ```bash
+   ~/bin/confluence --acli-quiet --json get <PAGE_ID>
+   ```
+   Read `version` and `body` from the returned JSON.
+2. **Edit by splicing, not rewriting:** To prepend a new section/table at the
+   top of a page, concatenate `new_section + "<hr />" + old_body` (preserving
+   all existing `local-id` attributes and tables verbatim).
+3. **Dry-run, then publish with optimistic locking:**
+   ```bash
+   ~/bin/confluence put <PAGE_ID> --expect-version <V> --body-file /path/to/new.html --dry-run
+   ~/bin/confluence put <PAGE_ID> --expect-version <V> --body-file /path/to/new.html \
+     --message "Short description of update"
+   ```
+   `put` aborts on version mismatch and writes a pre-write backup to
+   `~/.cache/confluence-backups/<PAGE_ID>/`; recover via `confluence restore`.
+
+## Wide and multi-column tables
+
+A bare `<table>` in Confluence Cloud storage format renders inside the narrow
+default page column (~760 px), crushing column 1 to 1–2 characters once a table
+exceeds ~6 columns. Always emit:
+
+1. **Full-width layout and explicit total width:**
+   ```html
+   <table data-table-width="1336" data-layout="full-width">
+   ```
+   Set `data-table-width` to the sum of the column pixel widths (typically
+   `1100–1800` for wide result tables).
+2. **Explicit `<colgroup>` pixel widths for every column:**
+   ```html
+   <colgroup>
+     <col style="width: 320.0px;" />
+     <col style="width: 64.0px;" />
+     ...
+   </colgroup>
+   ```
+   Give text/model-name column 1 **`280–340px`** and numeric/metric columns
+   **`60–96px`**.
+3. **Storage-format cell markup:** Wrap cell text in `<p>...</p>` inside every
+   `<th>` and `<td>`, inside `<tbody>`.
+4. **Short headers + glossed lead paragraph:** Keep table headers to 1–2 short
+   words (`ER3`, `CER3`, `GPU RTF`, `P11 CPU/TPU`) and define abbreviations,
+   scoring view, and clip counts in the `<p>` immediately above the table.
+5. **Confirm visually:** Agents without an authenticated Confluence browser
+   session cannot verify rendered column widths directly; ask the user to
+   refresh the page after a wide-table publish.
