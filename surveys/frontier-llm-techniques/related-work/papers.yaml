@@ -1,0 +1,329 @@
+# Metadata manifest for surveys/frontier-llm-techniques.
+#
+# Grounded survey of frontier LLM architectural & training techniques (through 2026-12-01).
+# Looped transformers are cross-linked directly to ../looped-transformers/survey.md
+# rather than duplicated here; RL/rollout training systems are cross-linked to
+# ../training-efficiency/survey.md.
+
+meta:
+  field_slug: frontier-llm-techniques
+  coverage_cutoff: 2026-12-01
+  grounding_mode: grounded
+
+papers:
+  # --- MoE Load Balancing (Loss-Free & Quantile Balancing) ---
+  - key: wang2024-lossfree
+    title: "Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts"
+    authors: ["Lean Wang", "Huazuo Gao", "Chenggang Zhao", "Xu Sun", "Damai Dai"]
+    venue: arXiv
+    year: 2024
+    arxiv: "2408.15664"
+    url: "https://arxiv.org/html/2408.15664"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: loss-free-balancing
+    concept_page: concepts/moe-load-balancing.md
+    cluster: moe-load-balancing
+
+  - key: neitemeier2026-eqb
+    title: "Exact Quantile Balancing and Load-Error Injection for Mixture-of-Experts"
+    authors: ["Pit Neitemeier", "Jiaze Li", "Alessio Serra", "et al."]
+    venue: arXiv
+    year: 2026
+    arxiv: "2609.28053"
+    url: "https://arxiv.org/html/2609.28053"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: exact-quantile-balancing
+    concept_page: concepts/moe-load-balancing.md
+    cluster: moe-load-balancing
+
+  # --- Fine-Grained MoE Experts ---
+  - key: dai2024-deepseekmoe
+    title: "DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models"
+    authors: ["Damai Dai", "Chengqi Deng", "Chenggang Zhao", "et al."]
+    venue: ACL
+    year: 2024
+    arxiv: "2401.06066"
+    url: "https://arxiv.org/html/2401.06066"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: deepseek-moe
+    concept_page: concepts/fine-grained-moe.md
+    cluster: fine-grained-moe
+
+  - key: krajewski2024-fgmoe-scaling
+    title: "Scaling Laws for Fine-Grained Mixture of Experts"
+    authors: ["Jakub Krajewski", "Jan Ludziejewski", "Kamil Adamczewski", "et al."]
+    venue: ICML
+    year: 2024
+    arxiv: "2402.07871"
+    url: "https://arxiv.org/html/2402.07871"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: fgmoe-scaling
+    concept_page: concepts/fine-grained-moe.md
+    cluster: fine-grained-moe
+
+  - key: muennighoff2024-olmoe
+    title: "OLMoE: Open Mixture-of-Experts Language Models"
+    authors: ["Niklas Muennighoff", "Luca Soldaini", "Dirk Groeneveld", "et al."]
+    venue: ICLR
+    year: 2025
+    arxiv: "2409.02060"
+    url: "https://arxiv.org/html/2409.02060"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: olmoe
+    concept_page: concepts/fine-grained-moe.md
+    cluster: fine-grained-moe
+
+  # --- Gated Attention ---
+  - key: qiu2025-gated-attention
+    title: "Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free"
+    authors: ["Zihan Qiu", "Zekun Wang", "Bo Zheng", "et al."]
+    venue: NeurIPS
+    year: 2025
+    arxiv: "2505.06708"
+    url: "https://arxiv.org/html/2505.06708"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: gated-attention
+    concept_page: concepts/gated-attention.md
+    cluster: gated-attention
+
+  # --- Multi-Head Latent Attention (MLA) ---
+  - key: deepseek2024-v2
+    title: "DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model"
+    authors: ["DeepSeek-AI", "Aixin Liu", "Bei Feng", "et al."]
+    venue: arXiv
+    year: 2024
+    arxiv: "2405.04434"
+    url: "https://arxiv.org/html/2405.04434"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: mla
+    concept_page: concepts/mla.md
+    cluster: mla
+
+  - key: meng2025-transmla
+    title: "TransMLA: Multi-Head Latent Attention Is All You Need"
+    authors: ["Fanxu Meng", "Pingzhi Tang", "Xiaojuan Tang", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2502.07864"
+    url: "https://arxiv.org/html/2502.07864"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: transmla
+    concept_page: concepts/mla.md
+    cluster: mla
+
+  - key: geens2025-mla-hardware
+    title: "Hardware-Centric Analysis of DeepSeek's Multi-Head Latent Attention"
+    authors: ["Robin Geens", "Marian Verhelst"]
+    venue: arXiv
+    year: 2025
+    arxiv: "2506.02523"
+    url: "https://arxiv.org/html/2506.02523"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: mla-hardware
+    concept_page: concepts/mla.md
+    cluster: mla
+
+  # --- Sparse & Hybrid Linear Attention ---
+  - key: yuan2025-nsa
+    title: "Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention"
+    authors: ["Jingyang Yuan", "Huazuo Gao", "Damai Dai", "et al."]
+    venue: ACL
+    year: 2025
+    arxiv: "2502.11089"
+    url: "https://arxiv.org/html/2502.11089"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: nsa
+    concept_page: concepts/sparse-and-hybrid-attention.md
+    cluster: sparse-and-hybrid-attention
+
+  - key: lu2025-moba
+    title: "MoBA: Mixture of Block Attention for Long-Context LLMs"
+    authors: ["Enzhe Lu", "Zhejun Jiang", "Jingyuan Liu", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2502.13189"
+    url: "https://arxiv.org/html/2502.13189"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: moba
+    concept_page: concepts/sparse-and-hybrid-attention.md
+    cluster: sparse-and-hybrid-attention
+
+  - key: deepseek2025-v32
+    title: "DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models"
+    authors: ["DeepSeek-AI", "Aixin Liu", "Aoxue Mei", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2512.02556"
+    url: "https://arxiv.org/html/2512.02556"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: dsa
+    concept_page: concepts/sparse-and-hybrid-attention.md
+    cluster: sparse-and-hybrid-attention
+
+  - key: yang2024-gated-deltanet
+    title: "Gated Delta Networks: Improving Mamba2 with Delta Rule"
+    authors: ["Songlin Yang", "Jan Kautz", "Ali Hatamizadeh"]
+    venue: ICLR
+    year: 2025
+    arxiv: "2412.06464"
+    url: "https://arxiv.org/html/2412.06464"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: gated-deltanet
+    concept_page: concepts/sparse-and-hybrid-attention.md
+    cluster: sparse-and-hybrid-attention
+
+  - key: kimi2025-linear
+    title: "Kimi Linear: An Expressive, Efficient Attention Architecture"
+    authors: ["Kimi Team", "Yu Zhang", "Zongyu Lin", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2510.26692"
+    url: "https://arxiv.org/html/2510.26692"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: kimi-linear
+    concept_page: concepts/sparse-and-hybrid-attention.md
+    cluster: sparse-and-hybrid-attention
+
+  # --- Residual-Stream Topology (mHC, AttnRes) ---
+  - key: xie2025-mhc
+    title: "mHC: Manifold-Constrained Hyper-Connections"
+    authors: ["Zhenda Xie", "Yixuan Wei", "Huanqi Cao", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2512.24880"
+    url: "https://arxiv.org/html/2512.24880"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: mhc
+    concept_page: concepts/residual-topology.md
+    cluster: residual-topology
+
+  - key: kimi2026-attnres
+    title: "Attention Residuals"
+    authors: ["Kimi Team", "Guangyu Chen", "Yu Zhang", "et al."]
+    venue: arXiv
+    year: 2026
+    arxiv: "2603.15031"
+    url: "https://arxiv.org/pdf/2603.15031"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: attnres
+    concept_page: concepts/residual-topology.md
+    cluster: residual-topology
+
+  # --- Conditional Memory (Engram) ---
+  - key: cheng2026-engram
+    title: "Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models"
+    authors: ["Xin Cheng", "Rui Tian", "Wangding Zeng", "et al."]
+    venue: arXiv
+    year: 2026
+    arxiv: "2601.07372"
+    url: "https://arxiv.org/html/2601.07372"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: engram
+    concept_page: concepts/conditional-memory.md
+    cluster: conditional-memory
+
+  # --- Multi-Token Prediction & Frontier Integration ---
+  - key: gloeckle2024-mtp
+    title: "Better & Faster Large Language Models via Multi-token Prediction"
+    authors: ["Fabian Gloeckle", "Badr Youbi Idrissi", "Baptiste Rozière", "et al."]
+    venue: ICML
+    year: 2024
+    arxiv: "2404.19737"
+    url: "https://arxiv.org/html/2404.19737"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: mtp
+    concept_page: concepts/mtp-and-recipes.md
+    cluster: mtp-and-recipes
+
+  - key: deepseek2024-v3
+    title: "DeepSeek-V3 Technical Report"
+    authors: ["DeepSeek-AI", "Aixin Liu", "Bei Feng", "et al."]
+    venue: arXiv
+    year: 2024
+    arxiv: "2412.19437"
+    url: "https://arxiv.org/html/2412.19437"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: deepseek-v3
+    concept_page: concepts/mtp-and-recipes.md
+    cluster: mtp-and-recipes
+
+  # --- Matrix-Orthogonalized Optimizers (Muon, MuonClip, Disconfirming) ---
+  - key: liu2025-moonlight-muon
+    title: "Muon is Scalable for LLM Training"
+    authors: ["Jingyuan Liu", "Jianlin Su", "Xingcheng Yao", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2502.16982"
+    url: "https://arxiv.org/html/2502.16982"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: muon
+    concept_page: concepts/optimizers.md
+    cluster: optimizers
+
+  - key: kimi2025-k2
+    title: "Kimi K2: Open Agentic Intelligence"
+    authors: ["Kimi Team", "Yifan Bai", "Yiping Bao", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2507.20534"
+    url: "https://arxiv.org/html/2507.20534"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: muonclip
+    concept_page: concepts/optimizers.md
+    cluster: optimizers
+
+  - key: li2026-muon-adamw-reversal
+    title: "Pretraining Data Scale Reverses the Muon-AdamW Fine-Tuning Gap"
+    authors: ["Catherine Li", "Jingchu Gai", "Andrej Risteski", "et al."]
+    venue: arXiv
+    year: 2026
+    arxiv: "2611.03633"
+    url: "https://arxiv.org/html/2611.03633"
+    verified: true
+    grounded: true
+    fetched: 2026-12-01
+    short: muon-reversal
+    concept_page: concepts/optimizers.md
+    cluster: optimizers
