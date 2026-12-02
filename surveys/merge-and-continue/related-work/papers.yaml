@@ -15,6 +15,7 @@ papers:
     report_url: "https://github.com/hanxiao/embedding-compatibility-adapters/blob/main/report.pdf"
     grounded: true
     verified: true
+    fetched: 2026-11-26
     source: "Neon read README.md 2026-11-26"
     cluster: layer-transfer
   - key: cheng2026-platos-key
@@ -23,8 +24,9 @@ papers:
     venue: "Hazy Research Blog"
     year: 2026
     url: "https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key"
-    grounded: false
+    grounded: true
     verified: true
+    fetched: 2026-11-26
     source: "Neon read full blog HTML 2026-11-26"
     cluster: layer-transfer
   - key: unicon-iclr
@@ -36,6 +38,7 @@ papers:
     url: "https://arxiv.org/html/2604.16678"
     grounded: false
     verified: true
+    fetched: null
     source: "arXiv API metadata 2026-11-26"
     cluster: contrastive-alignment
   - key: bansal2021-stitching
@@ -47,6 +50,7 @@ papers:
     url: "https://arxiv.org/html/2106.07682"
     grounded: true
     verified: true
+    fetched: 2026-11-26
     source: "arXiv API metadata 2026-11-26"
     cluster: layer-transfer
   - key: ainsworth2023-gitrebasin
@@ -58,6 +62,7 @@ papers:
     url: "https://arxiv.org/html/2209.04836"
     grounded: true
     verified: true
+    fetched: 2026-11-26
     source: "arXiv API metadata 2026-11-26"
     cluster: model-merging
   - key: stoica2024-zipit
@@ -69,5 +74,6 @@ papers:
     url: "https://arxiv.org/html/2305.03053"
     grounded: true
     verified: true
+    fetched: 2026-11-26
     source: "arXiv API metadata 2026-11-26"
     cluster: model-merging
