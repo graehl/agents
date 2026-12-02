@@ -1,0 +1,38 @@
+**Source:** *Hearing to Translate: The Effectiveness of Speech Modality Integration into LLMs* — [PDF](https://arxiv.org/pdf/2512.16378) · [arXiv](https://arxiv.org/abs/2512.16378)
+
+## 2026-12-02 — 4-neon (medium)
+
+**Purpose:** Large-scale 2025–2026 head-to-head benchmark of SpeechLLMs vs SFM+LLM cascades vs standalone SFMs across 9 real-world speech phenomena, including a same-LLM-backbone controlled comparison.  
+**Read:** Abstract, §1–§7, Appendices B–F (`extract/papi2026-hearing/papi2026-hearing.md:1-420,583-690`; Table 2 cells cross-verified against `extract/papi2026-hearing/papi2026-hearing.html` due to PDF-to-MD table misalignment in `:175-247`).
+
+### Claims and evidence
+- **Evaluation scope** (`:17`, `:51-112`, `:149-154`, Table 9 `:605-621`): 22 open-weight systems (<32B params): 4 SFMs (Whisper large-v3 1.6B, SeamlessM4T v2-large 2.3B, Canary-1b-v2 1B, OWSM-CTC v4 1B), 12 cascades (4 SFMs × 3 LLMs: Aya Expanse 32B, Gemma 3 12B, Tower+ 9B), and 6 SpeechLLMs (DeSTA2 8B, Qwen2-Audio 7B, Phi-4-Multimodal 5.6B, Voxtral-Small 24B, SpireFull 7B, Qwen3-Omni-30B-A3B). Evaluated on 16 benchmarks, 13 language pairs (6 X→En, 7 En→X), and 9 phenomena using off-target-penalized $\text{xCOMET}_S^{\text{QE}}$ and $\text{METRICX}_S^{\text{QE}}$ (validated against reference-based variants at global $r \ge 0.998$, Table 8 `:387-404`).
+- **Generic ST: cascades remain most reliable overall, but top native-pretrained SpeechLLMs close or overturn the gap** (`:163`, Table 2 `:175-202`): On FLEURS en-x / x-en, Voxtral (94.7 / 91.8) and Qwen3-Omni (94.4 / 93.5) match or exceed top cascades (Canary+Aya 93.6 / –, Whisper+Aya 93.2 / 92.6, Seamless+Aya 93.2 / 91.1). On WMT speech en-x, Qwen3-Omni (66.3), Whisper+Aya (66.2), Canary+Aya (66.1), and Voxtral (65.2) lead, whereas Seamless SFM (26.6) and Seamless+Aya (36.6) lag sharply. Older adapter-only/small SpeechLLMs trail strong cascades and SFMs badly (CoVoST2 en-x / x-en: DeSTA2 65.2 / 59.4, Phi-4-Multimodal 61.0 / 66.0, Qwen2-Audio 77.9 / 74.1 vs Seamless+Aya 88.9 / 85.4 and Qwen3-Omni 87.7 / 85.2). Standalone SFMs lag both paradigms (OWSM 51.7 / 44.4 on FLEURS recovers to 91.8 / 90.0 when paired with Aya).
+- **Same-LLM-backbone controlled comparison favors SpeechLLM** (Table 7, `:368-381`): Fixing the LLM backbone to Qwen3-30B-A3B, Qwen3-Omni beats all four Qwen3 cascades (Whisper/Seamless/Canary/OWSM + Qwen3) on FLEURS (94.4 / 93.5 vs best cascade 93.1 / 92.1), CoVoST2 x-en (85.2 vs 84.8), EuroParl-ST en-x (91.8 vs 91.7), and WMT (66.3 vs 65.0), trailing only Seamless+Qwen3 on CoVoST2 en-x (87.7 vs 88.3) and Canary+Qwen3 on EuroParl-ST x-en (87.4 vs 87.9).
+- **Phenomenon-dependent robustness — no universal winner** (`:165-167`, `:234-260`):
+  - **Noise** (NoisyFLEURS babble / ambient $\Delta_{\text{noise}}$, lower better): SpeechLLMs (except Spire) outperform cascades and SFMs—Qwen3-Omni (36.5 / 47.3 babble; 3.7 / 7.5 ambient) and Voxtral (38.0 / 45.7; 5.4 / 7.8) vs Whisper+Aya (51.3 / 53.1; 8.1 / 11.8)—because cascade ASR components hallucinate under noise and LLMs amplify those errors (`:240-242`).
+  - **Code-switching**: Voxtral (79.1 CS-Dialogue, 91.9 CS-FLEURS) and Qwen3-Omni (70.3 / 94.0) lead alongside Whisper+Aya (78.8 / 90.2), while standalone Whisper lags (69.7 / 76.0) (`:234`).
+  - **Disfluencies** (LibriStutter $\Delta_{\text{disfluency}}$): Voxtral (3.9), Whisper+Aya (5.9), Qwen3-Omni (9.5), and DeSTA2 (10.6) are most robust, whereas Qwen2-Audio (21.6), Phi-4-Multimodal (26.5), and Seamless SFM (44.7) degrade heavily. Notably, DeSTA2, Voxtral, and Qwen2-Audio all use Whisper encoders yet differ by up to 5×, showing integration strategy matters beyond the encoder (`:236`).
+  - **Long-form** ($\Delta_{\text{length}}$ on ACL6060 / MCIF): DeSTA2 (93.8 / 92.3) and Qwen2-Audio (94.2 / 91.7) collapse; Canary/OWSM cascades (-1.8 to +1.9) and Voxtral (0.3 / 0.5, which chunks audio for Whisper then re-concatenates all chunk features for the LLM) remain stable (`:246`).
+  - **Emotion** (mExpresso / EmotionTalk): Cascades (Whisper+Aya 87.4 / 78.1) match or beat SpeechLLMs except Qwen3-Omni (86.8 / 78.5), contradicting prior claims that direct models better preserve prosodic/emotional cues (`:244`).
+  - **Accents**: Encoder-driven; Seamless+Aya leads CommonAccent (91.7 / 86.3), Qwen3-Omni 88.5 / 88.0; SpeechLLMs show higher cross-accent variance on CommonAccent while cascades show larger standard-vs-dialect gaps on ManDi (`:167`, `:269`).
+  - **Named entities & Gender bias**: Decoder-driven. Qwen3-Omni leads NEuRoparl-ST `%_NE` (74.5%, `%_term` 80.9%), followed by Tower+ cascades (67.6–67.7% `%_NE`, 81.1–81.2% `%_term`, `:238`). On WinoST $\Delta\text{F1}_{\text{♀♂}}$, Tower+ cascades are near zero (-3.1 to -4.2) while Gemma3 cascades (25.2–26.5), Qwen2-Audio (48.1), and Phi-4-Multimodal (65.8) show severe bias (`:165`, `:263`).
+- **Human evaluation & error profile** (Tables 3–5, `:275-330`, 60 items × 8 CoVoST2 pairs): Canary+Aya (81.66) > Voxtral (80.41) > Seamless (78.33), mirroring QE rankings (global Pearson $r = 0.460$ xCOMET, $0.574$ MetricX; low item-level Spearman $0.134\text{--}0.152$). Voxtral has ~2× the omissions (6.5% vs 3.8% cascade, 3.0% SFM) and more undertranslation (5.8% vs 2.5% cascade), while both LLM-based paradigms roughly double overtranslation vs SFM (8.9% cascade, 7.7% SpeechLLM vs 4.2% SFM).
+- **Proprietary comparison & compute tradeoff** (Table 6 `:334-352`, Fig. 3 `:354-360`): Top open SpeechLLMs match or beat Gemini-2.5-flash on GENERIC and `%_NE` (74.5 vs 65.8). However, Aya cascades and Qwen3-Omni require 27–34× the latency and 6–14× the VRAM of standalone SFMs; Voxtral is up to 33× faster than Aya cascades / Qwen3-Omni while still using up to +52 GB VRAM over SFMs/Tower+ cascades.
+
+### What it means for our survey
+- Refutes any simplistic "direct SpeechLLM beats cascade" or "cascade always wins" narrative: the gap has closed specifically for **early/pretraining-integrated SpeechLLMs** (Voxtral, Qwen3-Omni), whereas lightweight post-hoc adapter SpeechLLMs (DeSTA2, Qwen2-Audio, Phi-4-Multimodal) still trail cascades on clean, long-form, and named-entity ST.
+- Establishes a concrete **decision matrix by deployment regime**: SpeechLLMs are strictly preferred under acoustic noise and code-switching (where ASR hallucinations poison cascades), while cascades remain stronger or safer for long-form (unless chunk-reconcatenation is built in like Voxtral), emotional speech, and controllable bias/terminology via specialized MT LLMs like Tower+.
+- The same-backbone Qwen3 table provides the cleanest evidence to date that speech-modality integration into an LLM adds real quality over cascading the same LLM, at the cost of multimodal pretraining.
+
+### What it does not show
+- English-centric only (13 pairs, all X↔En); no non-English-to-non-English pairs (`:679`).
+- No traditional NMT cascade baselines and no toxicity/safety evaluation (`:679`).
+- Except for the Qwen3 subset (Table 7), paradigm comparisons confound architecture with training data scale, model size (5.6B–32B), and post-training recipes (`:362-366`).
+- Uses default off-the-shelf prompts and decoding without task-specific prompt/CoT tuning (`:383-385`).
+
+### Leads worth fetching
+- **Spire** (Ambilduke et al., 2025) — discrete-unit (HuBERT k-means) SpeechLLM on Tower; useful contrast to continuous adapters.
+- **DeSTA2** (Lu et al., 2024) — hybrid direct+cascade SpeechLLM passing both Whisper transcript and audio features.
+- **Qwen3-Omni** (Xu et al., 2025b) — 30B-A3B MoE omni model with 0.6B speech encoder trained on 20M hours; current open SOTA in this benchmark.
+- **Tsiamas et al. (2024)** — prior claim on direct ST prosody/emotion superiority directly contested here (`:244`).

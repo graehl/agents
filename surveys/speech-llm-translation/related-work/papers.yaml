@@ -1,0 +1,218 @@
+# Metadata manifest for surveys/speech-llm-translation.
+#
+# One entry per paper the field map references. `verified: true` means the
+# citation was checked against a fetched source THIS repo can regenerate;
+# `verified: false` means metadata awaits confirmation against the extract.
+#
+# Extracts are keyed by `key`, never by `short`.
+# Build and check them with `related-work fetch` / `related-work audit`.
+
+meta:
+  field_slug: speech-llm-translation
+  coverage_cutoff: 2026-12-02
+  grounding_mode: grounded
+
+papers:
+  - key: gaido2024-sfm-llm-st
+    title: "Speech Translation with Speech Foundation Models and Large Language Models: What is There and What is Missing?"
+    authors: ["Marco Gaido", "Sara Papi", "Matteo Negri", "Luisa Bentivogli"]
+    venue: "ACL"
+    year: 2024
+    arxiv: "2402.12025"
+    doi: "10.18653/v1/2024.acl-long.789"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: speech-to-llm-connectors
+    concept_page: concepts/speech-to-llm-connectors.md
+    cluster: landscape-and-taxonomy
+
+  - key: papi2026-hearing
+    title: "Hearing to Translate: The Effectiveness of Speech Modality Integration into LLMs"
+    authors: ["Sara Papi", "Javier Garcia Gilabert", "Zachary Hopton", "Vilém Zouhar", "Carlos Escolano", "Gerard I. Gállego", "Jorge Iranzo-Sánchez", "Ahrii Kim", "Dominik Macháček", "Patricia Schmidtova", "Maike Züfle"]
+    venue: "TACL"
+    year: 2026
+    arxiv: "2512.16378"
+    doi: "10.1162/tacl.a.787"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: cascade-vs-speechllm
+    concept_page: concepts/cascade-vs-speechllm.md
+    cluster: direct-vs-cascade
+
+  - key: wu2023-speechllama
+    title: "On Decoder-Only Architecture For Speech-to-Text and Large Language Model Integration"
+    authors: ["Jian Wu", "Yashesh Gaur", "Zhuo Chen", "Long Zhou", "Yimeng Zhu", "Tianrui Wang", "Jinyu Li", "Shujie Liu", "Bo Ren", "Linquan Liu", "Yu Wu"]
+    venue: "IEEE ASRU"
+    year: 2023
+    arxiv: "2307.03917"
+    doi: "10.1109/ASRU57964.2023.10389705"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: speech-to-llm-connectors
+    concept_page: concepts/speech-to-llm-connectors.md
+    cluster: modality-adapters
+
+  - key: verdini2025-connect
+    title: "How to Connect Speech Foundation Models and Large Language Models? What Matters and What Does Not"
+    authors: ["Francesco Verdini", "Pierfrancesco Melucci", "Stefano Perna", "Francesco Cariaggi", "Marco Gaido", "Sara Papi", "Szymon Mazurek", "Marek Kasztelnik", "Luisa Bentivogli", "Sébastien Bratières", "Paolo Merialdo", "Simone Scardapane"]
+    venue: "Interspeech"
+    year: 2025
+    arxiv: "2409.17044"
+    doi: "10.21437/Interspeech.2025-2245"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: speech-to-llm-connectors
+    concept_page: concepts/speech-to-llm-connectors.md
+    cluster: modality-adapters
+
+  - key: ma2025-legoslm
+    title: "LegoSLM: Connecting LLM with Speech Encoder using CTC Posteriors"
+    authors: ["Rao Ma", "Tongzhou Chen", "Kartik Audhkhasi", "Bhuvana Ramabhadran"]
+    venue: "Findings of EMNLP"
+    year: 2025
+    arxiv: "2505.11352"
+    doi: "10.18653/v1/2025.findings-emnlp.985"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: speech-to-llm-connectors
+    concept_page: concepts/speech-to-llm-connectors.md
+    cluster: modality-adapters
+
+  - key: wang2023-blsp
+    title: "BLSP: Bootstrapping Language-Speech Pre-training via Behavior Alignment of Continuation Writing"
+    authors: ["Chen Wang", "Minpeng Liao", "Zhongqiang Huang", "Jinliang Lu", "Junhong Wu", "Yuchen Liu", "Chengqing Zong", "Jiajun Zhang"]
+    venue: "arXiv"
+    year: 2023
+    arxiv: "2309.00916"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: modality-gap-and-forgetting
+    concept_page: concepts/modality-gap-and-forgetting.md
+    cluster: alignment-and-forgetting
+
+  - key: huang2023-industrial
+    title: "Speech Translation with Large Language Models: An Industrial Practice"
+    authors: ["Zhichao Huang", "Rong Ye", "Tom Ko", "Qianqian Dong", "Shanbo Cheng", "Mingxuan Wang", "Hang Li"]
+    venue: "arXiv"
+    year: 2023
+    arxiv: "2312.13585"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: cot-vs-direct-decoding
+    concept_page: concepts/cot-vs-direct-decoding.md
+    cluster: decoding-and-cot
+
+  - key: hu2025-cot-st
+    title: "Chain-of-Thought Prompting for Speech Translation"
+    authors: ["Ke Hu", "Zhehuai Chen", "Chao-Han Huck Yang", "Piotr Żelasko", "Oleksii Hrinchuk", "Vitaly Lavrukhin", "Jagadeesh Balam", "Boris Ginsburg"]
+    venue: "IEEE ICASSP"
+    year: 2025
+    arxiv: "2409.11538"
+    doi: "10.1109/ICASSP49660.2025.10890560"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: cot-vs-direct-decoding
+    concept_page: concepts/cot-vs-direct-decoding.md
+    cluster: decoding-and-cot
+
+  - key: pareras2026-revisiting-direct
+    title: "Revisiting Direct Speech-to-Text Translation with Speech LLMs: Better Scaling than CoT Prompting?"
+    authors: ["Oriol Pareras", "Gerard I. Gállego", "Federico Costa", "Cristina España-Bonet", "Javier Hernando"]
+    venue: "IEEE ICASSP"
+    year: 2026
+    arxiv: "2510.03093"
+    doi: "10.1109/ICASSP55912.2026.11464161"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: cot-vs-direct-decoding
+    concept_page: concepts/cot-vs-direct-decoding.md
+    cluster: decoding-and-cot
+
+  - key: romerodiaz2026-listening
+    title: "Listening or Reading? Evaluating Speech Awareness in Chain-of-Thought Speech-to-Text Translation"
+    authors: ["Jacobo Romero-Díaz", "Gerard I. Gállego", "Oriol Pareras", "Federico Costa", "Javier Hernando", "Cristina España-Bonet"]
+    venue: "Interspeech"
+    year: 2026
+    url: "https://www.isca-archive.org/interspeech_2026/romerodiaz26_interspeech.pdf"
+    doi: "10.21437/Interspeech.2026-800"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: cot-vs-direct-decoding
+    concept_page: concepts/cot-vs-direct-decoding.md
+    cluster: decoding-and-cot
+
+  - key: cuervo2026-closing-gap
+    title: "Closing the Gap Between Text and Speech Understanding in LLMs"
+    authors: ["Santiago Cuervo", "Skyler Seto", "Maureen de Seyssel", "Richard He Bai", "Zijin Gu", "Tatiana Likhomanenko", "Navdeep Jaitly", "Zakaria Aldeneh"]
+    venue: "ICLR"
+    year: 2026
+    arxiv: "2510.13632"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: modality-gap-and-forgetting
+    concept_page: concepts/modality-gap-and-forgetting.md
+    cluster: alignment-and-forgetting
+
+  - key: chu2024-qwen2audio
+    title: "Qwen2-Audio Technical Report"
+    authors: ["Yunfei Chu", "Jin Xu", "Qian Yang", "Haojie Wei", "Xipin Wei", "Zhifang Guo", "Yichong Leng", "Yuanjun Lv", "Jinzheng He", "Junyang Lin", "Chang Zhou", "Jingren Zhou"]
+    venue: "arXiv"
+    year: 2024
+    arxiv: "2407.10759"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: multilingual-speech-llm-scaling
+    concept_page: concepts/multilingual-speech-llm-scaling.md
+    cluster: multimodal-speech-llms
+
+  - key: abouelenin2025-phi4mini
+    title: "Phi-4-Mini Technical Report: Compact yet Powerful Multimodal Language Models via Mixture-of-LoRAs"
+    authors: ["Abdelrahman Abouelenin", "Atabak Ashfaq", "Adam Atkinson", "Hany Awadalla", "et al."]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2503.01743"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: modality-gap-and-forgetting
+    concept_page: concepts/modality-gap-and-forgetting.md
+    cluster: multimodal-speech-llms
+
+  - key: liu2025-voxtral
+    title: "Voxtral"
+    authors: ["Alexander H. Liu", "Andy Ehrenberg", "Andy Lo", "Clément Denoix", "et al."]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2507.13264"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: multilingual-speech-llm-scaling
+    concept_page: concepts/multilingual-speech-llm-scaling.md
+    cluster: multimodal-speech-llms
+
+  - key: du2026-mcat
+    title: "MCAT: Scaling Many-to-Many Speech-to-Text Translation with MLLMs to 70 Languages"
+    authors: ["Yexing Du", "Kaiyuan Liu", "Youcheng Pan", "Bo Yang", "Keqi Deng", "Xie Chen", "Yang Xiang", "Ming Liu", "Bing Qin", "Yaowei Wang"]
+    venue: "IEEE TASLP"
+    year: 2026
+    arxiv: "2512.01512"
+    doi: "10.1109/TASLPRO.2026.3684396"
+    grounded: true
+    verified: true
+    fetched: 2026-12-02
+    short: multilingual-speech-llm-scaling
+    concept_page: concepts/multilingual-speech-llm-scaling.md
+    cluster: multimodal-speech-llms
