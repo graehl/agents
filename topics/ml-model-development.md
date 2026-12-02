@@ -36,8 +36,12 @@ controls. Start from the applicable established subset and add techniques in
 a measured order. At useful result or implementation milestones, update the
 existing shared owner with transferable findings, negative evidence and
 applicability limits; leave task-specific measurements with their producing
-program and link them. Extend this entry point when a new reusable owner
-needs discovery, rather than copying recipes or accumulating every run here.
+program and link them. **Whenever work discovers a reproducible improvement,
+record it as a suggested/tentative standard practice with its expected impact
+stated** — in the controlling `PROGRAM.md` and, when of general-ML importance,
+here (or in the relevant `~/agents` topic owner). Extend this entry point when
+a new reusable owner needs discovery, rather than copying recipes or
+accumulating every run here.
 
 ## Quality, experiment order and execution
 
