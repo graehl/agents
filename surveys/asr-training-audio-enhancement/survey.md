@@ -132,6 +132,7 @@ is a probe, not an intervention.
 | Recognizer-loss-trained front end | helps for packet loss; helps small more than large | [enhancement](concepts/inference-time-enhancement.md) |
 | WPE dereverberation | harm test-side in one Thai Whisper study; no Whisper-class WPE controlled test found | [other operations](concepts/other-input-operations.md) |
 | Beamforming, two channels | jointly trained front end helps a proprietary recognizer; no handset or open-model evidence | [other operations](concepts/other-input-operations.md) |
+| Learned alignment across microphones | Candidate front end. HilbNets tested edge-wise transport on traffic sensors. The corresponding speech experiment would compare against delay-and-sum on held-out arrays. | [ASR hypothesis](concepts/other-input-operations.md#transport-between-microphones) · [paper extract](related-work/extract/tandon2026-hilbnets/html/2605.06395.md) |
 | Separation / target-speaker extraction | conditioning Whisper's encoder far outperforms masking the audio | [side information](concepts/condition-side-information.md) |
 | Bandwidth extension, band-limiting | 800 to 2000 Hz extension helped Whisper (figures only); no 8 kHz result | [other operations](concepts/other-input-operations.md) |
 | Codec restoration | packet-loss only; no codec-artifact test | [enhancement](concepts/inference-time-enhancement.md) |

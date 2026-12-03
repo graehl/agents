@@ -29,3 +29,15 @@ for it and at a scale a phone project will not have. Gain, clipping,
 codec restoration, speaking-rate normalization and mid-bandwidth
 (8 kHz) extension have no located controlled evidence on large recognizers
 in this survey.
+
+## Transport between microphones
+
+Two microphones hear the same direct-path speech with a relative delay.
+A HilbNet could represent each microphone as a node and its short-time
+spectrum as the signal there. An edge would rotate phase before the
+channels are combined. A single delay per edge gives the steering operation
+in delay-and-sum beamforming. Learning a residual phase correction would
+test whether a more flexible transport helps recognition. Compare WER on
+held-out array layouts with the same recognizer and the same steering
+estimate. Tandon et al. tested learned phase transport on traffic histories;
+the speech application is a hypothesis. [Reading and experiment details](../related-work/readings/tandon2026-hilbnets.md)

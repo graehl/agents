@@ -586,3 +586,14 @@ papers:
     fetched: '2026-11-21'
     short: condition-input-vs-augmentation
     concept_page: concepts/condition-input-vs-augmentation.md
+  - key: tandon2026-hilbnets
+    title: Consistent Geometric Deep Learning via Hilbert Bundles and Cellular Sheaves
+    authors: ['Kartik Tandon', 'Julian Gould', 'Tanishq Bhatia', 'Francesca Dominici', 'Alejandro Ribeiro', 'Claudio Battiloro']
+    venue: NeurIPS
+    year: 2026
+    arxiv: '2605.06395'
+    verified: true
+    grounded: true
+    fetched: '2026-12-03'
+    short: other-input-operations
+    concept_page: concepts/other-input-operations.md
