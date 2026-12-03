@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,6 +13,7 @@ MAX_EVENT_TEXT_CHARS = 32_768
 MAX_TITLE_CHARS = 200
 _DATA_URI_RE = re.compile(r"data:[a-zA-Z0-9.+/-]+;base64,[A-Za-z0-9+/=\s]{256,}")
 _USER_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
+_NONZERO_EXIT_RE = re.compile(r"(?m)^Command exited with code ([1-9]\d*)\b")
 
 
 @dataclass
@@ -29,6 +31,11 @@ class ParseState:
     seq: int = 0
     turn_id: int = 0
     indexed_bytes: int = 0
+    dev: str = ""
+    ino: str = ""
+    mtime_ns: int = 0
+    size_bytes: int = 0
+    replaced: bool = False
     events: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -96,7 +103,10 @@ def _record_event(
     model: str | None = None,
 ) -> None:
     cleaned, truncated = sanitize_event_text(text)
-    if not cleaned and kind not in ("tool_use", "compaction", "error"):
+    keep_empty = kind in ("tool_use", "compaction") or (
+        kind == "tool_result" and (is_error or bool(tool_call_id))
+    )
+    if not cleaned and not keep_empty:
         return
     state.seq += 1
     if ts:
@@ -317,7 +327,7 @@ def _parse_codex_line(
 
     if rec_type == "session_meta":
         sid = payload.get("id") or payload.get("session_id")
-        if isinstance(sid, str) and sid and not state.session_id:
+        if isinstance(sid, str) and sid:
             state.session_id = sid
         cwd = payload.get("cwd")
         if isinstance(cwd, str) and cwd and not state.project_path:
@@ -392,9 +402,7 @@ def _parse_codex_line(
         )
     elif ptype in ("custom_tool_call_output", "function_call_output"):
         out_text = _extract_content_text(payload.get("output"))
-        is_err = False
-        if "Command exited with code " in out_text:
-            is_err = "Command exited with code 0" not in out_text
+        is_err = bool(_NONZERO_EXIT_RE.search(out_text))
         _record_event(
             state,
             ts=ts,
@@ -482,9 +490,7 @@ def _parse_antigravity_line(
     if rec_type == "GENERIC":
         content = obj.get("content")
         if isinstance(content, str) and content.strip():
-            is_err = "Command exited with code " in content and (
-                "Command exited with code 0" not in content
-            )
+            is_err = bool(_NONZERO_EXIT_RE.search(content))
             _record_event(
                 state,
                 ts=ts,
@@ -499,7 +505,6 @@ def _parse_antigravity_line(
 
 def _default_session_id(harness: str, path: Path) -> str:
     if harness == "antigravity":
-        # .../<brain>/<conv-id>/.system_generated/logs/transcript.jsonl
         return path.parents[2].name
     return path.stem
 
@@ -509,20 +514,20 @@ def parse_transcript_tail(
     path: Path,
     *,
     start_offset: int = 0,
+    expected_ino: str | None = None,
     initial_state: ParseState | None = None,
 ) -> ParseState:
     """Parse newline-terminated JSONL records starting at `start_offset`.
 
-    Leaves any incomplete trailing line unconsumed so live actively-written
-    transcripts are safe to tail mid-session.
+    Uses `os.fstat` on the opened file descriptor to prevent TOCTOU inode races
+    and leaves any incomplete trailing line unconsumed so live transcripts are
+    safe to tail mid-session.
     """
     state = initial_state or ParseState(
-        session_id=_default_session_id(harness, path),
+        session_id="",
         harness=harness,
         provider=harness,
     )
-    if not state.session_id:
-        state.session_id = _default_session_id(harness, path)
     state.harness = harness
     if not state.provider:
         state.provider = harness
@@ -535,8 +540,24 @@ def parse_transcript_tail(
     if dispatch is None:
         raise ValueError(f"Unsupported transcript harness: {harness!r}")
 
-    offset = start_offset
     with path.open("rb") as fh:
+        st = os.fstat(fh.fileno())
+        state.dev = str(st.st_dev)
+        state.ino = str(st.st_ino)
+        state.mtime_ns = st.st_mtime_ns
+        state.size_bytes = st.st_size
+
+        if (expected_ino and state.ino != expected_ino) or st.st_size < start_offset:
+            # File was replaced or truncated between discovery and open.
+            start_offset = 0
+            state.seq = 0
+            state.turn_id = 0
+            state.session_id = ""
+            state.started_at = ""
+            state.ended_at = ""
+            state.replaced = True
+
+        offset = start_offset
         if start_offset > 0:
             fh.seek(start_offset)
         while True:
@@ -544,7 +565,6 @@ def parse_transcript_tail(
             if not raw_line:
                 break
             if not raw_line.endswith(b"\n"):
-                # Incomplete trailing line being written by a live process.
                 break
             line_len = len(raw_line)
             line_offset = offset
@@ -559,6 +579,17 @@ def parse_transcript_tail(
             if not isinstance(obj, dict):
                 continue
             dispatch(obj, state, line_offset, line_len)
+
+        # Refresh size if live writer appended while reading so size_bytes >= indexed_bytes.
+        st_end = os.fstat(fh.fileno())
+        state.mtime_ns = st_end.st_mtime_ns
+        state.size_bytes = max(st_end.st_size, offset)
+
+    if not state.session_id:
+        state.session_id = _default_session_id(harness, path)
+    for ev in state.events:
+        if not ev["session_id"]:
+            ev["session_id"] = state.session_id
 
     state.indexed_bytes = offset
     return state

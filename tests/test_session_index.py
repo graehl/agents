@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from session_index.indexer import compact_index, sync_index
 from session_index.query import (
     describe_schema,
@@ -293,11 +295,13 @@ def test_end_to_end_multi_harness_incremental_and_compaction(tmp_path: Path) -> 
     assert rep1.events_added == 10
     assert not rep1.warnings
 
-    # List includes all 3 parsed sessions + 1 YA catalog-only grok session.
+    # List includes all 3 parsed sessions + 1 YA catalog-only grok session (no duplicate Codex row).
     sessions, _ = list_sessions(paths, no_sync=True)
+    assert len(sessions) == 4
     harnesses = {s["harness"] for s in sessions}
     assert harnesses == {"claude", "codex", "antigravity", "grok"}
     codex_row = next(s for s in sessions if s["harness"] == "codex")
+    assert codex_row["session_id"] == "codex-s1"
     assert codex_row["title"] == "Custom Codex Title"
     assert codex_row["ya_session_id"] == "ya-uuid-codex-1"
 
@@ -306,6 +310,10 @@ def test_end_to_end_multi_harness_incremental_and_compaction(tmp_path: Path) -> 
     assert len(hits) == 1
     assert hits[0]["is_error"] is True
     assert hits[0]["harness"] == "codex"
+
+    # Literal underscore/percent search does not act as SQL LIKE wildcards.
+    no_hits, _ = search_events(paths, "sparse_tensor", no_sync=True)
+    assert len(no_hits) == 0
 
     # Read excludes thinking by default and includes it on request.
     ev_no_think, _ = read_session(paths, "agy-conv-1", no_sync=True)
@@ -316,9 +324,13 @@ def test_end_to_end_multi_harness_incremental_and_compaction(tmp_path: Path) -> 
     assert len(ev_with_think) == 3
     assert "PLANNER_RESPONSE" in ev_with_think[1]["raw_record"]
 
-    # Tree walks YA fork edge.
-    tree, _ = session_tree(paths, "ya-uuid-codex-1", no_sync=True)
-    assert any(n["sid"] == "ya-uuid-parent" and n["dir"] == "ancestor" for n in tree)
+    # Tree walks YA fork edge whether given YA UUID or native session_id.
+    tree_ya, _ = session_tree(paths, "ya-uuid-codex-1", no_sync=True)
+    assert any(n["sid"] == "ya-uuid-parent" and n["dir"] == "ancestor" for n in tree_ya)
+    tree_native, _ = session_tree(paths, "codex-s1", no_sync=True)
+    assert any(
+        n["sid"] == "ya-uuid-parent" and n["dir"] == "ancestor" for n in tree_native
+    )
 
     # Append a new complete line to claude_file (completing the trailing partial line too).
     with claude_file.open("rb+") as fh:
@@ -425,3 +437,71 @@ def test_cli_smoke_help_and_schema(tmp_path: Path) -> None:
     payload = json.loads(proc.stdout.strip())
     assert "tables" in payload
     assert "events" in payload["tables"]
+
+
+def test_truncation_dedup_and_sql_guardrails(tmp_path: Path) -> None:
+    claude_dir = tmp_path / "claude"
+    index_dir = tmp_path / "index"
+    f = claude_dir / "-proj" / "s1.jsonl"
+    _write_jsonl(
+        f,
+        [
+            {
+                "type": "user",
+                "timestamp": "2026-12-02T01:00:00Z",
+                "cwd": "/proj",
+                "message": {"role": "user", "content": "first_version_alpha"},
+            },
+            {
+                "type": "user",
+                "timestamp": "2026-12-02T01:01:00Z",
+                "cwd": "/proj",
+                "message": {"role": "user", "content": "second_message_beta"},
+            },
+        ],
+    )
+    paths = resolve_index_paths(index_dir, ya_discovery_db=tmp_path / "none.sqlite")
+    sync_index(
+        paths,
+        force=True,
+        claude_dir=claude_dir,
+        codex_dir=tmp_path / "c",
+        antigravity_dir=tmp_path / "a",
+        max_workers=1,
+    )
+    # Truncate and rewrite with 1 event -> file_gen bumps to 2.
+    _write_jsonl(
+        f,
+        [
+            {
+                "type": "user",
+                "timestamp": "2026-12-02T02:00:00Z",
+                "cwd": "/proj",
+                "message": {"role": "user", "content": "rewritten_only_one"},
+            }
+        ],
+    )
+    sync_index(
+        paths,
+        force=True,
+        claude_dir=claude_dir,
+        codex_dir=tmp_path / "c",
+        antigravity_dir=tmp_path / "a",
+        max_workers=1,
+    )
+    schema_info, _ = describe_schema(paths, no_sync=True)
+    assert schema_info["counts"]["event_count"] == 1
+    assert len(search_events(paths, "first_version_alpha", no_sync=True)[0]) == 0
+    assert len(search_events(paths, "rewritten_only_one", no_sync=True)[0]) == 1
+
+    # SQL trailing comment and DESCRIBE work; write / multi-statement SQL rejected.
+    rows, _ = run_sql(
+        paths, "SELECT count(*) AS n FROM events -- trailing comment", no_sync=True
+    )
+    assert rows[0]["n"] == 1
+    desc, _ = run_sql(paths, "DESCRIBE events", no_sync=True)
+    assert any(r["column_name"] == "session_id" for r in desc)
+    with pytest.raises(ValueError):
+        run_sql(paths, "SELECT 1; DROP TABLE events", no_sync=True)
+    with pytest.raises(ValueError):
+        run_sql(paths, "COPY (SELECT 1) TO '/tmp/evil.csv'", no_sync=True)

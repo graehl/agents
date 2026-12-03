@@ -140,7 +140,7 @@ def load_ya_enrichment(
         except sqlite3.Error as exc:
             result.warnings.append(f"ya_relationship_edges_skipped: {exc}")
 
-        # Add fork edges from session_metadata if not already in edges
+        # Add fork and parent/subagent edges from session_metadata if not already in edges
         seen_edges = {
             (e["parent_session_id"], e["child_session_id"], e["kind"])
             for e in result.edges
@@ -154,6 +154,18 @@ def load_ya_enrichment(
                         "parent_session_id": str(fork_from),
                         "child_session_id": sid,
                         "kind": "fork",
+                        "active": True,
+                    }
+                )
+            parent_sid = meta.get("parent_session_id")
+            parent_kind = str(meta.get("parent_session_kind") or "subagent")
+            if parent_sid and (str(parent_sid), sid, parent_kind) not in seen_edges:
+                seen_edges.add((str(parent_sid), sid, parent_kind))
+                result.edges.append(
+                    {
+                        "parent_session_id": str(parent_sid),
+                        "child_session_id": sid,
+                        "kind": parent_kind,
                         "active": True,
                     }
                 )
