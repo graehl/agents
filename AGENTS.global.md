@@ -23,7 +23,7 @@ In shared workdirs, register on first planning-to-act step and refresh at milest
 
 # Verification and retrieval
 
-Verify cheaply checkable facts (paths, flags, schemas, defaults) before voicing them. State why when reversing a decision/plan. Run a concrete verification pass before finalizing non-trivial deliverables.
+Verify cheaply checkable facts (paths, flags, schemas, defaults) before voicing them. State why when reversing a decision/plan. Run a concrete verification pass before finalizing non-trivial deliverables. For work done in another session (a peer, earlier thread, or elsewhere), query `sessions` (`search`, `list`, `read --around-seq`, `sql`, `schema`; `topics/helper-scripts.md` § `sessions`) instead of `rg` over raw rollout dirs.
 
 ## Delegation
 

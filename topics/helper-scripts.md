@@ -6,7 +6,7 @@
 > recognizes broken output without guesswork.
 
 Topic: `helper-scripts`
-Governs: adding a helper to ~/bin or scripts/, or using queued-anchor, session-turn, or ya-v0
+Governs: adding a helper to ~/bin or scripts/, or using sessions, queued-anchor, session-turn, or ya-v0
 
 ## When to add a helper
 
@@ -1156,3 +1156,53 @@ with it; `gaps/README.md` § Reading covers gaps.
 **Canonical source**: `scripts/handoff-age` (in this repo); tests in
 `tests/test_handoff_age.py`.
 **Install target**: `~/bin/handoff-age` (symlink by default).
+
+### sessions
+
+Locates and reads activity from other agent sessions (a peer, earlier
+thread, or work done elsewhere) across Claude, Codex, and Antigravity
+transcripts—plus opportunistic read-only Yep Anywhere metadata for
+custom titles, fork/subagent edges, and catalog-only providers (`pi`,
+`grok`, `copilot`). Replaces ad-hoc `rg` over multi-gigabyte raw rollout
+JSONLs with a DuckDB + ZSTD Parquet index (~24× smaller, bounded
+snippets, cross-harness schema).
+
+**CLI**: `sessions [--index-dir DIR] [--ya-db PATH] <verb>` with standard
+acli JSONL/pretty/text/TOON/CSV/MD output (`acli: 1 complete +toon
++tables`):
+- `list [--project SUBSTR | --here] [--harness H] [--model M] [--since 7d|ISO] [--q TITLE] [--events-only] [--limit 30]`
+- `search <pattern> [--regex] [--project SUBSTR | --here] [--harness H] [--model M] [--role user|assistant|tool|system] [--kind message|thinking|tool_use|tool_result|compaction] [--tool NAME] [--since 7d|ISO] [--session ID] [--limit 20] [--snippet-chars 240]`
+- `read <session_id> [--from-seq N] [--to-seq M] [--around-seq N --context 5] [--include-thinking] [--max-chars 8000] [--full] [--follow-fork]`
+- `tree <session_id>` — fork/subagent lineage around a session.
+- `sql "<SELECT ...>" [--limit 200]` — read-only DuckDB SQL over `sessions`, `events`, `session_edges`, and `session_lineage(sid)`.
+- `schema` — table schemas, counts, freshness lag, and example queries.
+- `sync [--force] [--workers N]` / `compact` — explicit incremental catch-up or monthly ZSTD Parquet compaction.
+
+All read verbs accept `--no-sync` (skip TTL catch-up) and `--fresh`
+(force catch-up before querying). Default freshness TTL is 30s with
+`flock` serialization; when another sync holds the lock, readers fall
+back to the active Parquet snapshot with a stderr warning.
+
+**Post-conditions**:
+- Read-only against native transcripts and YA `discovery.sqlite`. Never
+  hard-fails or blocks on missing/locked/schema-drifted YA DB (warns on
+  stderr and serves native index).
+- Byte-offset tailing stops at the last complete `\n` so live sessions
+  are safe mid-write; `--full` on `read` retrieves the verbatim native
+  JSONL record by `(source_path, source_byte_offset, source_byte_len)`.
+- Requires only Python 3.10+ stdlib and the `duckdb` CLI on `PATH` (or
+  `DUCKDB_BIN`). Index defaults to `/local/$USER/agent-sessions` when
+  writable, else `${XDG_DATA_HOME:-~/.local/share}/agent-sessions` (or
+  `AGENT_SESSIONS_INDEX_DIR`).
+
+**Examples**:
+1. `sessions search "parquet" --here --since 7d --text` → bounded
+   snippets with `session_id#seq`, timestamp, harness, and role/kind.
+2. `sessions read <id> --around-seq 42 --context 5 --text` → readable
+   window around hit `seq=42` (excluding thinking by default).
+3. `sessions sql "SELECT harness, count(*) FROM events GROUP BY 1" --md`
+   → Markdown aggregation table across all indexed harnesses.
+
+**Canonical source**: `scripts/sessions` and `session_index/` (in this
+repo); tests in `tests/test_session_index.py`.
+**Install target**: `~/bin/sessions` (symlink by default).

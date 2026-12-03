@@ -6972,3 +6972,20 @@ Contributing-model: 4-neon
   across Neon, Opus, and Astra.
 
 Contributing-model: 4-neon
+
+## 2026-12-03 — Route cross-session lookup to `sessions` helper
+
+- **Change** — Added one routing sentence to `AGENTS.global.md` § Verification
+  and retrieval steering cross-session / peer-work lookups to `sessions`
+  (`scripts/sessions`, spec in `topics/helper-scripts.md` § `sessions`) instead
+  of `rg` over raw rollout directories.
+- **Failure mode prevented** — Without a boot pointer, agents asked about work
+  done by a peer or in another session default to `rg` over ~15 GB of raw
+  multi-harness JSONLs (`~/.codex/sessions`, `~/.claude/projects`,
+  `~/.gemini/antigravity-cli/brain`), dumping 200+ KB escaped JSON lines into
+  context and missing project/harness normalization or YA fork/title metadata.
+- **Trace simulation** — Prompt "check what your peer changed in another
+  session" triggers `sessions search` / `sessions list` / `sessions read
+  --around-seq` with bounded snippets (~0.2–0.3s scoped).
+
+Contributing-model: 4-neon
