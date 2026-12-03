@@ -144,6 +144,10 @@ is a published paper or preprint becomes a bibliography citation, which then
 needs its own record entry. A link to a dataset, model, or tool may remain as an
 access pointer, but when a paper describes that resource, the paper is also
 cited where the resource is used.
+
+Before choosing a venue, configuring a venue PDF build, or uploading a
+submission, read [`paper-venues`](paper-venues.md) for current deadlines, page
+limits, font/style desk-reject rules, and multi-build compliance checks.
 <!-- reread:end -->
 
 ## Produce browser and submission artifacts
@@ -155,8 +159,9 @@ static HTML plus working PDF, while MyST or direct Pandoc may better expose a
 future TeX handoff. Direct TeX becomes canonical only through an explicit
 source promotion when a venue template cannot be represented repeatably.
 
-Use [`document-writing-printable`](document-writing-printable.md) for the venue
-and arXiv package. A browser companion follows
+Use [`document-writing-printable`](document-writing-printable.md) and
+[`paper-venues`](paper-venues.md) for the venue and arXiv package. A browser
+companion follows
 [`document-writing-browser-interactive`](document-writing-browser-interactive.md)
 and supplies a static printable equivalent for every interactive claim.
 

@@ -77,6 +77,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `paper-drafting` | Governs: turning program evidence into paper proposals or promoting one to a draft | [paper-drafting](topics/paper-drafting.md) |
 | `paper-projects` | Governs: starting a new paper project or setting up its build | [paper-projects](topics/paper-projects.md) |
 | `paper-reviewer` | Governs: reviewing a proposed or drafted paper against program evidence | [paper-reviewer](topics/paper-reviewer.md) |
+| `paper-venues` | Governs: choosing a target conference/journal, configuring a venue build, or checking submission compliance | [paper-venues](topics/paper-venues.md) |
 | `paper-writing` | Governs: writing a selected research paper | [paper-writing](topics/paper-writing.md) |
 | `pareto-figures` | Governs: making a quality-versus-cost Pareto figure | [pareto-figures](topics/pareto-figures.md) |
 | path-trace | Attach provenance from this session's tool output to a claim about project code, or mark the claim unverified; no third register. | |

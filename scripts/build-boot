@@ -346,6 +346,7 @@ GROUPS = (
             "research-writing",
             "paper-drafting",
             "paper-projects",
+            "paper-venues",
             "paper-writing",
             "paper-reviewer",
             "paper-attractiveness",
