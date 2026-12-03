@@ -212,7 +212,22 @@ def build_parser() -> argparse.ArgumentParser:
         "pattern", help="Substring (default) or regex (with --regex) to match"
     )
     p_search.add_argument(
-        "--regex", action="store_true", help="Treat pattern as a case-insensitive regex"
+        "--regex",
+        action="store_true",
+        help="Treat pattern as a regex (smart-case by default)",
+    )
+    search_case = p_search.add_mutually_exclusive_group()
+    search_case.add_argument(
+        "-i",
+        "--ignore-case",
+        action="store_true",
+        help="Force case-insensitive matching even when pattern has uppercase",
+    )
+    search_case.add_argument(
+        "-s",
+        "--case-sensitive",
+        action="store_true",
+        help="Force case-sensitive matching even when pattern is all-lowercase",
     )
     search_proj = p_search.add_mutually_exclusive_group()
     search_proj.add_argument(
@@ -400,10 +415,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "search":
             proj = _current_project_filter() if args.here else args.project
             exclude = None if args.include_self else current_session_ids()
+            case_mode = (
+                "ignore"
+                if args.ignore_case
+                else "sensitive"
+                if args.case_sensitive
+                else "smart"
+            )
             rows, warns = search_events(
                 paths,
                 args.pattern,
                 regex=args.regex,
+                case_mode=case_mode,
                 project=proj,
                 harness=args.harness,
                 model=args.model,

@@ -310,6 +310,31 @@ def test_end_to_end_multi_harness_incremental_and_compaction(tmp_path: Path) -> 
     assert len(hits) == 1
     assert hits[0]["is_error"] is True
     assert hits[0]["harness"] == "codex"
+    # Two-phase smart-case: all-lowercase is case-insensitive; uppercase prioritizes exact case
+    # and backfills folded matches (exact_case=False); sensitive rejects folded matches.
+    assert len(search_events(paths, "assertionerror", no_sync=True)[0]) == 1
+    folded_hits, _ = search_events(paths, "ASSERTIONERROR", no_sync=True)
+    assert len(folded_hits) == 1
+    assert folded_hits[0]["exact_case"] is False
+    exact_hits, _ = search_events(paths, "AssertionError", no_sync=True)
+    assert len(exact_hits) == 1
+    assert exact_hits[0]["exact_case"] is True
+    assert (
+        len(
+            search_events(paths, "ASSERTIONERROR", case_mode="sensitive", no_sync=True)[
+                0
+            ]
+        )
+        == 0
+    )
+    assert (
+        len(
+            search_events(paths, "assertionerror", case_mode="sensitive", no_sync=True)[
+                0
+            ]
+        )
+        == 0
+    )
 
     # Literal underscore/percent search does not act as SQL LIKE wildcards.
     no_hits, _ = search_events(paths, "sparse_tensor", no_sync=True)

@@ -55,6 +55,10 @@ def _contains_ci(col_sql: str, needle: str) -> str:
     return f"contains(lower(COALESCE({col_sql}, '')), lower({sql_quote(needle)}))"
 
 
+def _contains_cs(col_sql: str, needle: str) -> str:
+    return f"contains(COALESCE({col_sql}, ''), {sql_quote(needle)})"
+
+
 def _active_snapshot(paths: IndexPaths) -> tuple[list[str], float, dict[str, int]]:
     """Read exact active Parquet file list and freshness metadata from manifest.sqlite."""
     if not paths.manifest_db.is_file():
@@ -171,7 +175,9 @@ def _maybe_sync(
     return rep.warnings
 
 
-def _extract_snippet(text: str, needle: str, *, is_regex: bool, max_chars: int) -> str:
+def _extract_snippet(
+    text: str, needle: str, *, is_regex: bool, ignore_case: bool, max_chars: int
+) -> str:
     if not text:
         return ""
     clean = re.sub(r"\s+", " ", text).strip()
@@ -180,13 +186,13 @@ def _extract_snippet(text: str, needle: str, *, is_regex: bool, max_chars: int) 
     pos = -1
     if is_regex:
         try:
-            m = re.search(needle, clean, re.IGNORECASE)
+            m = re.search(needle, clean, re.IGNORECASE if ignore_case else 0)
             if m:
                 pos = m.start()
         except re.error:
             pos = -1
     else:
-        pos = clean.lower().find(needle.lower())
+        pos = clean.lower().find(needle.lower()) if ignore_case else clean.find(needle)
     if pos < 0:
         return clean[:max_chars] + "…"
     half = max_chars // 2
@@ -284,6 +290,7 @@ def search_events(
     pattern: str,
     *,
     regex: bool = False,
+    case_mode: str = "smart",
     project: str | None = None,
     harness: str | None = None,
     model: str | None = None,
@@ -298,16 +305,34 @@ def search_events(
     no_sync: bool = False,
     fresh: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """Search normalized event text across indexed sessions and return bounded snippets."""
+    """Search normalized event text across indexed sessions and return bounded snippets.
+
+    `case_mode="smart"` (default) uses two-phase smart-case: all-lowercase patterns
+    match case-insensitively by recency; mixed/uppercase patterns match
+    case-insensitively in one scan while ranking exact-case matches first and
+    backfilling remaining slots with case-folded matches. `"ignore"` ranks purely by
+    recency; `"sensitive"` rejects case-folded matches.
+    """
+    if case_mode not in ("smart", "ignore", "sensitive"):
+        raise ValueError(
+            f"Invalid case_mode {case_mode!r}: expected smart, ignore, or sensitive"
+        )
+    has_upper = pattern != pattern.lower()
+    two_phase = case_mode == "smart" and has_upper
+    strict_case = case_mode == "sensitive"
+
     warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
     event_files, _, gen_map = _active_snapshot(paths)
     prelude = _views_prelude_sql(paths, event_files, gen_map)
 
-    clauses: list[str] = []
     if regex:
-        clauses.append(f"regexp_matches(e.text, {sql_quote(pattern)}, 'i')")
+        exact_expr = f"regexp_matches(e.text, {sql_quote(pattern)})"
+        folded_expr = f"regexp_matches(e.text, {sql_quote(pattern)}, 'i')"
     else:
-        clauses.append(_contains_ci("e.text", pattern))
+        exact_expr = _contains_cs("e.text", pattern)
+        folded_expr = _contains_ci("e.text", pattern)
+
+    clauses: list[str] = [exact_expr if strict_case else folded_expr]
     if project:
         clauses.append(
             f"({_contains_ci('s.project_path', project)} OR {_contains_ci('s.project_name', project)})"
@@ -336,18 +361,29 @@ def search_events(
         )
 
     where_sql = "WHERE " + " AND ".join(clauses)
+    exact_col = f", ({exact_expr}) AS exact_case" if two_phase else ""
+    order_sql = (
+        "ORDER BY exact_case DESC, COALESCE(e.ts, '') DESC, e.seq DESC"
+        if two_phase
+        else "ORDER BY COALESCE(e.ts, '') DESC, e.seq DESC"
+    )
     sql = (
         "SELECT e.session_id, s.ya_session_id, e.seq, e.turn_id, e.ts, e.harness, e.model, "
-        "s.project_name, e.role, e.kind, e.tool_name, e.is_error, e.text "
+        f"s.project_name, e.role, e.kind, e.tool_name, e.is_error, e.text{exact_col} "
         "FROM events e LEFT JOIN sessions s ON e.source_path = s.source_path "
         f"{where_sql} "
-        f"ORDER BY COALESCE(e.ts, '') DESC, e.seq DESC LIMIT {int(limit)};"
+        f"{order_sql} LIMIT {int(limit)};"
     )
     rows = _exec_duckdb_json(paths, prelude, sql)
     for row in rows:
         raw_text = str(row.pop("text", "") or "")
+        snippet_ic = not (strict_case or bool(row.get("exact_case")))
         row["snippet"] = _extract_snippet(
-            raw_text, pattern, is_regex=regex, max_chars=snippet_chars
+            raw_text,
+            pattern,
+            is_regex=regex,
+            ignore_case=snippet_ic,
+            max_chars=snippet_chars,
         )
     return rows, warnings
 
