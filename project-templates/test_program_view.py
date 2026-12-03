@@ -302,7 +302,12 @@ class ProgramViewTest(unittest.TestCase):
 
     def test_profile_builds_link_from_dashboard_and_papers_page(self) -> None:
         paper = self.repo / "research/mt/papers/big"
-        (paper / "_quarto.yml").write_text("profile:\n  default: draft\n")
+        (paper / "_quarto.yml").write_text(
+            "project:\n  output-dir: _build\nprofile:\n  default: draft\n"
+            'format:\n  html:\n    output-file: "Base copy.html"\n'
+        )
+        (paper / "_build").mkdir()
+        (paper / "_build/Base copy.html").touch()
         for profile in ("archive", "draft", "unbuilt"):
             directory = f"_build/{profile}"
             (paper / f"_quarto-{profile}.yml").write_text(
@@ -318,6 +323,7 @@ class ProgramViewTest(unittest.TestCase):
             pages["index.html"],
         )
         catalog = pages["research/mt/papers-index.html"]
+        self.assertIn("Base copy.html</a>", catalog)
         for profile in ("archive", "draft"):
             self.assertIn(
                 f'href="papers/big/_build/{profile}/big-{profile}.html"', catalog

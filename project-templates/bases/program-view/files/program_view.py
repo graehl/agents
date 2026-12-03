@@ -335,26 +335,33 @@ def front_matter(index: Path) -> dict[str, object]:
 
 def quarto_values(text: str, key: str) -> list[str]:
     """Scalar filenames in the indented Quarto project and format settings."""
-    return re.findall(rf"""^[ \t]+{key}:[ \t]*["']?([^"'\s#]+)""", text, re.MULTILINE)
+    values = re.findall(
+        rf"""^[ \t]+{key}:[ \t]*(?:"([^"\n]+)"|'([^'\n]+)'|([^"'#\n]+))""",
+        text,
+        re.MULTILINE,
+    )
+    return [(double or single or plain).strip() for double, single, plain in values]
 
 
 def paper_outputs(paper: Path, names: list[str]) -> list[Path]:
     build = paper / "_build"
-    candidates = [build / name for name in names]
+    candidates = []
     config = paper / "_quarto.yml"
     if config.is_file():
         base = config.read_text(encoding="utf-8")
         base_dirs = quarto_values(base, "output-dir")
         base_names = quarto_values(base, "output-file") or names or ["index.html"]
         default = quarto_values(base, "default")
-        profiles = sorted(paper.glob("_quarto-*.yml"))
+        configs = [config, *sorted(paper.glob("_quarto-*.yml"))]
         if default:
-            profiles.sort(key=lambda path: path.stem != f"_quarto-{default[0]}")
-        for settings in [base, *(p.read_text(encoding="utf-8") for p in profiles)]:
+            configs.sort(key=lambda path: path.stem != f"_quarto-{default[0]}")
+        for path in configs:
+            settings = base if path == config else path.read_text(encoding="utf-8")
             dirs = quarto_values(settings, "output-dir") or base_dirs
             for directory in dirs:
                 for name in quarto_values(settings, "output-file") or base_names:
                     candidates.append(paper / directory / name)
+    candidates.extend(build / name for name in names)
     candidates.extend(sorted(build.glob("acl*/paper*.pdf")))
     return list(
         dict.fromkeys(
