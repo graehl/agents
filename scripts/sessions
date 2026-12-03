@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+# acli: 1 complete +toon +tables
+"""Search and query multi-harness agent session transcripts via DuckDB + Parquet."""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from acli import (
+    ExitCode,
+    Format,
+    add_standard_args,
+    argument_parser,
+    die,
+    emit,
+    emit_table,
+    maybe_complete,
+    resolve_format,
+)
+from session_index import (
+    compact_index,
+    describe_schema,
+    list_sessions,
+    read_session,
+    resolve_index_paths,
+    run_sql,
+    search_events,
+    session_tree,
+    sync_index,
+)
+
+
+def _current_project_filter() -> str:
+    proc = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode == 0 and proc.stdout.strip():
+        return proc.stdout.strip()
+    return str(Path.cwd())
+
+
+def _warn(warnings: list[str]) -> None:
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+
+
+def _format_sessions_text(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "(no matching sessions)"
+    lines: list[str] = []
+    for r in rows:
+        ts = str(r.get("ended_at") or r.get("started_at") or "")[:19]
+        harness = str(r.get("harness") or "")
+        proj = str(r.get("project_name") or "")
+        title = str(r.get("title") or "").replace("\n", " ")[:90]
+        evs = r.get("event_count", 0)
+        lines.append(
+            f"{r['session_id']}  {ts}  {harness:<11}  {proj:<18}  ev={evs:<4}  {title}"
+        )
+    return "\n".join(lines)
+
+
+def _format_search_text(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "(no matching events)"
+    lines: list[str] = []
+    for r in rows:
+        ts = str(r.get("ts") or "")[:19]
+        tag = f"{r.get('role')}/{r.get('kind')}"
+        if r.get("tool_name"):
+            tag += f":{r['tool_name']}"
+        lines.append(
+            f"{r['session_id']}#{r['seq']}  {ts}  [{r.get('harness')}] {tag}  {r.get('snippet', '')}"
+        )
+    return "\n".join(lines)
+
+
+def _format_read_text(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "(no matching events)"
+    parts: list[str] = []
+    for r in rows:
+        ts = str(r.get("ts") or "")[:19]
+        hdr = f"--- seq={r['seq']} turn={r['turn_id']} {ts} {r['role']}/{r['kind']}"
+        if r.get("tool_name"):
+            hdr += f" tool={r['tool_name']}"
+        if r.get("is_error"):
+            hdr += " [ERROR]"
+        hdr += " ---"
+        body = str(r.get("raw_record") or r.get("text") or "")
+        parts.append(f"{hdr}\n{body}")
+    return "\n\n".join(parts)
+
+
+def _add_common_query_flags(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument(
+        "--no-sync", action="store_true", help="Skip automatic incremental sync"
+    )
+    sub.add_argument(
+        "--fresh", action="store_true", help="Force incremental sync regardless of TTL"
+    )
+    add_standard_args(sub, allow_toon=True)
+
+
+def _emit_rows(
+    rows: list[dict[str, Any]],
+    fmt: Format,
+    *,
+    name: str,
+    columns: list[str] | None = None,
+    text: str | None = None,
+) -> None:
+    if fmt is Format.TEXT and text is not None:
+        emit(rows, fmt, text=text)
+        return
+    cols = columns or (list(rows[0].keys()) if rows else [])
+    emit_table(rows, cols, fmt, name=name)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argument_parser(
+        prog="sessions",
+        description="Search and query agent session transcripts across Claude, Codex, Antigravity (plus opportunistic YA metadata) via DuckDB + Parquet.",
+        capabilities=("complete", "+toon", "+tables"),
+    )
+    parser.add_argument(
+        "--index-dir",
+        type=Path,
+        default=None,
+        help="Override index root directory (default: AGENT_SESSIONS_INDEX_DIR or /local/$USER/agent-sessions)",
+    )
+    parser.add_argument(
+        "--ya-db",
+        type=Path,
+        default=None,
+        help="Override Yep Anywhere discovery.sqlite path",
+    )
+    add_standard_args(parser, allow_toon=True)
+
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_list = sub.add_parser("list", help="List indexed sessions")
+    p_list.add_argument("--project", help="Filter by project path or name substring")
+    p_list.add_argument(
+        "--here", action="store_true", help="Filter to current git repo / cwd"
+    )
+    p_list.add_argument(
+        "--harness", help="Filter by harness (claude, codex, antigravity, ...)"
+    )
+    p_list.add_argument("--model", help="Filter by model substring")
+    p_list.add_argument(
+        "--since", help="Filter by recency (e.g. 7d, 12h, or ISO-8601 date)"
+    )
+    p_list.add_argument("--q", help="Filter by title/custom_title substring")
+    p_list.add_argument(
+        "--events-only",
+        action="store_true",
+        help="Exclude YA catalog-only sessions without parsed events",
+    )
+    p_list.add_argument(
+        "--limit", type=int, default=30, help="Max sessions to return (default 30)"
+    )
+    _add_common_query_flags(p_list)
+
+    p_search = sub.add_parser(
+        "search", help="Search normalized event text across sessions"
+    )
+    p_search.add_argument(
+        "pattern", help="Substring (default) or regex (with --regex) to match"
+    )
+    p_search.add_argument(
+        "--regex", action="store_true", help="Treat pattern as a case-insensitive regex"
+    )
+    p_search.add_argument("--project", help="Filter by project path or name substring")
+    p_search.add_argument(
+        "--here", action="store_true", help="Filter to current git repo / cwd"
+    )
+    p_search.add_argument("--harness", help="Filter by harness")
+    p_search.add_argument("--model", help="Filter by model substring")
+    p_search.add_argument(
+        "--role", choices=("user", "assistant", "tool", "system"), help="Filter by role"
+    )
+    p_search.add_argument(
+        "--kind",
+        choices=("message", "thinking", "tool_use", "tool_result", "compaction"),
+        help="Filter by event kind",
+    )
+    p_search.add_argument("--tool", help="Filter by tool name substring")
+    p_search.add_argument("--since", help="Filter by recency (e.g. 7d, 24h, ISO date)")
+    p_search.add_argument(
+        "--session", help="Restrict search to one session_id or ya_session_id"
+    )
+    p_search.add_argument(
+        "--limit", type=int, default=20, help="Max hits to return (default 20)"
+    )
+    p_search.add_argument(
+        "--snippet-chars",
+        type=int,
+        default=240,
+        help="Max snippet length (default 240)",
+    )
+    _add_common_query_flags(p_search)
+
+    p_read = sub.add_parser(
+        "read", help="Read a bounded window of events from one session"
+    )
+    p_read.add_argument("session_id", help="Session ID (native or YA UUID)")
+    p_read.add_argument(
+        "--from-seq", type=int, default=None, help="Start seq (inclusive)"
+    )
+    p_read.add_argument("--to-seq", type=int, default=None, help="End seq (inclusive)")
+    p_read.add_argument(
+        "--around-seq", type=int, default=None, help="Center window around seq"
+    )
+    p_read.add_argument(
+        "--context",
+        type=int,
+        default=5,
+        help="Events before/after --around-seq (default 5)",
+    )
+    p_read.add_argument(
+        "--include-thinking",
+        action="store_true",
+        help="Include thinking/reasoning events",
+    )
+    p_read.add_argument(
+        "--max-chars",
+        type=int,
+        default=8000,
+        help="Max chars per event text (default 8000)",
+    )
+    p_read.add_argument(
+        "--follow-fork",
+        action="store_true",
+        help="Prepend forked parent session events",
+    )
+    _add_common_query_flags(p_read)
+
+    p_tree = sub.add_parser("tree", help="Show fork/subagent lineage around a session")
+    p_tree.add_argument("session_id", help="Session ID (native or YA UUID)")
+    _add_common_query_flags(p_tree)
+
+    p_sql = sub.add_parser(
+        "sql",
+        help="Run a read-only DuckDB SQL query against sessions/events/session_edges",
+    )
+    p_sql.add_argument("query", help="SQL SELECT statement")
+    p_sql.add_argument(
+        "--limit", type=int, default=200, help="Max rows returned (default 200)"
+    )
+    _add_common_query_flags(p_sql)
+
+    p_schema = sub.add_parser(
+        "schema", help="Show table schemas, counts, freshness lag, and SQL examples"
+    )
+    _add_common_query_flags(p_schema)
+
+    p_sync = sub.add_parser("sync", help="Run incremental transcript sync now")
+    p_sync.add_argument("--force", action="store_true", help="Ignore freshness TTL")
+    p_sync.add_argument(
+        "--workers", type=int, default=None, help="Max parallel parser workers"
+    )
+    add_standard_args(p_sync, allow_toon=True)
+
+    p_compact = sub.add_parser(
+        "compact", help="Compact delta Parquet files into monthly ZSTD files"
+    )
+    add_standard_args(p_compact, allow_toon=True)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    maybe_complete(parser, [sys.argv[0], *(argv if argv is not None else sys.argv[1:])])
+    args = parser.parse_args(argv)
+    fmt = resolve_format(args)
+
+    try:
+        paths = resolve_index_paths(args.index_dir, ya_discovery_db=args.ya_db)
+    except FileNotFoundError as exc:
+        die(str(exc), ExitCode.UNAVAILABLE)
+
+    try:
+        if args.command == "sync":
+            rep = sync_index(paths, force=True, max_workers=args.workers)
+            _warn(rep.warnings)
+            emit(dataclasses.asdict(rep), fmt)
+            return 0
+
+        if args.command == "compact":
+            rep = compact_index(paths)
+            _warn(rep.warnings)
+            emit(dataclasses.asdict(rep), fmt)
+            return 0
+
+        if args.command == "list":
+            proj = _current_project_filter() if args.here else args.project
+            rows, warns = list_sessions(
+                paths,
+                project=proj,
+                harness=args.harness,
+                model=args.model,
+                since=args.since,
+                query=args.q,
+                include_catalog_only=not args.events_only,
+                limit=args.limit,
+                no_sync=args.no_sync,
+                fresh=args.fresh,
+            )
+            _warn(warns)
+            _emit_rows(rows, fmt, name="sessions", text=_format_sessions_text(rows))
+            return 0
+
+        if args.command == "search":
+            proj = _current_project_filter() if args.here else args.project
+            rows, warns = search_events(
+                paths,
+                args.pattern,
+                regex=args.regex,
+                project=proj,
+                harness=args.harness,
+                model=args.model,
+                role=args.role,
+                kind=args.kind,
+                tool=args.tool,
+                since=args.since,
+                session_id=args.session,
+                limit=args.limit,
+                snippet_chars=args.snippet_chars,
+                no_sync=args.no_sync,
+                fresh=args.fresh,
+            )
+            _warn(warns)
+            _emit_rows(rows, fmt, name="events", text=_format_search_text(rows))
+            return 0
+
+        if args.command == "read":
+            rows, warns = read_session(
+                paths,
+                args.session_id,
+                from_seq=args.from_seq,
+                to_seq=args.to_seq,
+                around_seq=args.around_seq,
+                context=args.context,
+                include_thinking=args.include_thinking,
+                max_chars=args.max_chars,
+                full_raw=bool(getattr(args, "full", False)),
+                follow_fork=args.follow_fork,
+                no_sync=args.no_sync,
+                fresh=args.fresh,
+            )
+            _warn(warns)
+            _emit_rows(rows, fmt, name="events", text=_format_read_text(rows))
+            return 0
+
+        if args.command == "tree":
+            rows, warns = session_tree(
+                paths,
+                args.session_id,
+                no_sync=args.no_sync,
+                fresh=args.fresh,
+            )
+            _warn(warns)
+            _emit_rows(rows, fmt, name="lineage")
+            return 0
+
+        if args.command == "sql":
+            rows, warns = run_sql(
+                paths,
+                args.query,
+                limit=args.limit,
+                no_sync=args.no_sync,
+                fresh=args.fresh,
+            )
+            _warn(warns)
+            _emit_rows(rows, fmt, name="rows")
+            return 0
+
+        if args.command == "schema":
+            info, warns = describe_schema(paths, no_sync=args.no_sync, fresh=args.fresh)
+            _warn(warns)
+            emit(info, fmt)
+            return 0
+    except RuntimeError as exc:
+        die(str(exc), ExitCode.SOFTWARE)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

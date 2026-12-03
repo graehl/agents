@@ -1,0 +1,522 @@
+"""Read-only DuckDB query interface over the Parquet session index."""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import subprocess
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from session_index.indexer import (
+    EDGE_COLUMNS_SQL,
+    EVENT_COLUMNS_SQL,
+    SESSION_COLUMNS_SQL,
+    sync_index,
+)
+from session_index.parsers import read_raw_record_at_offset
+from session_index.storage_paths import IndexPaths
+
+_DURATION_RE = re.compile(r"^(\d+(?:\.\d+)?)([smhdw])$", re.IGNORECASE)
+
+
+def _sql_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def parse_since_iso(value: str) -> str:
+    """Convert a relative duration (e.g. '7d', '12h') or ISO date into an ISO-8601 UTC string."""
+    match = _DURATION_RE.match(value.strip())
+    if match:
+        amount = float(match.group(1))
+        unit = match.group(2).lower()
+        mult = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[unit]
+        dt = datetime.now(timezone.utc) - timedelta(seconds=amount * mult)
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return value.strip()
+
+
+def _active_snapshot(paths: IndexPaths) -> tuple[list[str], float, dict[str, int]]:
+    """Read exact active Parquet file list and freshness metadata from manifest.sqlite."""
+    if not paths.manifest_db.is_file():
+        return [], 0.0, {}
+    conn = sqlite3.connect(f"file:{paths.manifest_db}?mode=ro", uri=True, timeout=2.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT path FROM parquet_files WHERE retired_at IS NULL ORDER BY generation, path"
+        ).fetchall()
+        files = [str(r["path"]) for r in rows if Path(r["path"]).is_file()]
+        meta = conn.execute(
+            "SELECT value FROM meta WHERE key = 'last_sync_ts'"
+        ).fetchone()
+        last_sync = float(meta["value"]) if meta else 0.0
+        gen_map = {
+            str(r["source_path"]): int(r["file_gen"])
+            for r in conn.execute("SELECT source_path, file_gen FROM files")
+        }
+        return files, last_sync, gen_map
+    finally:
+        conn.close()
+
+
+def _views_prelude_sql(
+    paths: IndexPaths,
+    event_files: list[str],
+    gen_map: dict[str, int] | None = None,
+) -> str:
+    """Build DuckDB TEMP VIEWs over the exact active Parquet files + lineage macro."""
+    if event_files:
+        flist = "[" + ", ".join(_sql_quote(p) for p in event_files) + "]"
+        superseded = {sp: g for sp, g in (gen_map or {}).items() if g > 1}
+        if superseded:
+            predicates = " AND ".join(
+                f"(source_path != {_sql_quote(sp)} OR file_gen = {int(g)})"
+                for sp, g in superseded.items()
+            )
+            events_view = (
+                f"CREATE TEMP VIEW events AS SELECT * FROM read_parquet({flist}) "
+                f"WHERE {predicates};"
+            )
+        else:
+            events_view = (
+                f"CREATE TEMP VIEW events AS SELECT * FROM read_parquet({flist});"
+            )
+    else:
+        pairs = json.loads(EVENT_COLUMNS_SQL.replace("'", '"'))
+        cols = ", ".join(
+            f"CAST(NULL AS {dtype}) AS {col}" for col, dtype in pairs.items()
+        )
+        events_view = f"CREATE TEMP VIEW events AS SELECT {cols} WHERE FALSE;"
+
+    if paths.sessions_parquet.is_file():
+        sessions_view = f"CREATE TEMP VIEW sessions AS SELECT * FROM read_parquet({_sql_quote(str(paths.sessions_parquet))});"
+    else:
+        spairs = json.loads(SESSION_COLUMNS_SQL.replace("'", '"'))
+        scols = ", ".join(
+            f"CAST(NULL AS {dtype}) AS {col}" for col, dtype in spairs.items()
+        )
+        sessions_view = f"CREATE TEMP VIEW sessions AS SELECT {scols} WHERE FALSE;"
+
+    if paths.edges_parquet.is_file():
+        edges_view = f"CREATE TEMP VIEW session_edges AS SELECT * FROM read_parquet({_sql_quote(str(paths.edges_parquet))});"
+    else:
+        epairs = json.loads(EDGE_COLUMNS_SQL.replace("'", '"'))
+        ecols = ", ".join(
+            f"CAST(NULL AS {dtype}) AS {col}" for col, dtype in epairs.items()
+        )
+        edges_view = f"CREATE TEMP VIEW session_edges AS SELECT {ecols} WHERE FALSE;"
+    lineage_macro = (
+        "CREATE TEMP MACRO session_lineage(target_sid) AS TABLE ("
+        "WITH RECURSIVE anc(sid, depth, dir) AS ("
+        "  SELECT target_sid, 0, 'self' "
+        "  UNION ALL "
+        "  SELECT e.parent_session_id, a.depth - 1, 'ancestor' "
+        "  FROM session_edges e JOIN anc a ON e.child_session_id = a.sid "
+        "  WHERE a.depth > -16"
+        "), desc_n(sid, depth, dir) AS ("
+        "  SELECT target_sid, 0, 'self' "
+        "  UNION ALL "
+        "  SELECT e.child_session_id, d.depth + 1, 'descendant' "
+        "  FROM session_edges e JOIN desc_n d ON e.parent_session_id = d.sid "
+        "  WHERE d.depth < 16"
+        ") "
+        "SELECT DISTINCT sid, depth, dir FROM anc "
+        "UNION "
+        "SELECT DISTINCT sid, depth, dir FROM desc_n"
+        ");"
+    )
+    return f"{events_view}\n{sessions_view}\n{edges_view}\n{lineage_macro}"
+
+
+def _exec_duckdb_json(
+    paths: IndexPaths, prelude: str, query_sql: str
+) -> list[dict[str, Any]]:
+    full_sql = f"{prelude}\n{query_sql}"
+    proc = subprocess.run(
+        [paths.duckdb_bin, "-light-mode", "-json", "-c", full_sql],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"DuckDB query failed ({proc.returncode}): {proc.stderr.strip()}"
+        )
+    out = proc.stdout.strip()
+    if not out:
+        return []
+    return json.loads(out)
+
+
+def _maybe_sync(
+    paths: IndexPaths, *, no_sync: bool = False, fresh: bool = False
+) -> list[str]:
+    if no_sync:
+        return []
+    rep = sync_index(paths, force=fresh)
+    return rep.warnings
+
+
+def _extract_snippet(text: str, needle: str, *, is_regex: bool, max_chars: int) -> str:
+    if not text:
+        return ""
+    clean = re.sub(r"\s+", " ", text).strip()
+    if len(clean) <= max_chars:
+        return clean
+    pos = -1
+    if is_regex:
+        try:
+            m = re.search(needle, clean, re.IGNORECASE)
+            if m:
+                pos = m.start()
+        except re.error:
+            pos = -1
+    else:
+        pos = clean.lower().find(needle.lower())
+    if pos < 0:
+        return clean[:max_chars] + "…"
+    half = max_chars // 2
+    start = max(0, pos - half)
+    end = min(len(clean), start + max_chars)
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(clean) else ""
+    return f"{prefix}{clean[start:end]}{suffix}"
+
+
+def list_sessions(
+    paths: IndexPaths,
+    *,
+    project: str | None = None,
+    harness: str | None = None,
+    model: str | None = None,
+    since: str | None = None,
+    query: str | None = None,
+    include_catalog_only: bool = True,
+    limit: int = 30,
+    no_sync: bool = False,
+    fresh: bool = False,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """List indexed sessions filtered by project, harness, model, recency, or title."""
+    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
+    event_files, _, gen_map = _active_snapshot(paths)
+    prelude = _views_prelude_sql(paths, event_files, gen_map)
+
+    clauses: list[str] = []
+    if project:
+        clauses.append(
+            f"(project_path ILIKE {_sql_quote('%' + project + '%')} "
+            f"OR project_name ILIKE {_sql_quote('%' + project + '%')})"
+        )
+    if harness:
+        clauses.append(f"harness = {_sql_quote(harness)}")
+    if model:
+        clauses.append(f"model ILIKE {_sql_quote('%' + model + '%')}")
+    if since:
+        iso = parse_since_iso(since)
+        clauses.append(f"COALESCE(ended_at, started_at) >= {_sql_quote(iso)}")
+    if query:
+        q = _sql_quote("%" + query + "%")
+        clauses.append(
+            f"(COALESCE(custom_title, '') ILIKE {q} OR COALESCE(title, '') ILIKE {q})"
+        )
+    if not include_catalog_only:
+        clauses.append("has_events = TRUE")
+
+    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    sql = (
+        "SELECT session_id, ya_session_id, harness, provider, model, project_name, project_path, "
+        "COALESCE(NULLIF(custom_title, ''), title) AS title, "
+        "started_at, ended_at, turn_count, event_count, has_events, parent_session_id, forked_from_session_id "
+        f"FROM sessions {where_sql} "
+        f"ORDER BY COALESCE(ended_at, started_at, '') DESC LIMIT {int(limit)};"
+    )
+    return _exec_duckdb_json(paths, prelude, sql), warnings
+
+
+def search_events(
+    paths: IndexPaths,
+    pattern: str,
+    *,
+    regex: bool = False,
+    project: str | None = None,
+    harness: str | None = None,
+    model: str | None = None,
+    role: str | None = None,
+    kind: str | None = None,
+    tool: str | None = None,
+    since: str | None = None,
+    session_id: str | None = None,
+    limit: int = 20,
+    snippet_chars: int = 240,
+    no_sync: bool = False,
+    fresh: bool = False,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Search normalized event text across indexed sessions and return bounded snippets."""
+    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
+    event_files, _, gen_map = _active_snapshot(paths)
+    prelude = _views_prelude_sql(paths, event_files, gen_map)
+
+    clauses: list[str] = []
+    if regex:
+        clauses.append(f"regexp_matches(e.text, {_sql_quote(pattern)}, 'i')")
+    else:
+        clauses.append(f"e.text ILIKE {_sql_quote('%' + pattern + '%')}")
+    if project:
+        clauses.append(
+            f"(s.project_path ILIKE {_sql_quote('%' + project + '%')} "
+            f"OR s.project_name ILIKE {_sql_quote('%' + project + '%')})"
+        )
+    if harness:
+        clauses.append(f"e.harness = {_sql_quote(harness)}")
+    if model:
+        clauses.append(f"e.model ILIKE {_sql_quote('%' + model + '%')}")
+    if role:
+        clauses.append(f"e.role = {_sql_quote(role)}")
+    if kind:
+        clauses.append(f"e.kind = {_sql_quote(kind)}")
+    if tool:
+        clauses.append(f"e.tool_name ILIKE {_sql_quote('%' + tool + '%')}")
+    if since:
+        iso = parse_since_iso(since)
+        clauses.append(f"e.ts >= {_sql_quote(iso)}")
+    if session_id:
+        clauses.append(
+            f"(e.session_id = {_sql_quote(session_id)} OR s.ya_session_id = {_sql_quote(session_id)})"
+        )
+
+    where_sql = "WHERE " + " AND ".join(clauses)
+    sql = (
+        "SELECT e.session_id, s.ya_session_id, e.seq, e.turn_id, e.ts, e.harness, e.model, "
+        "s.project_name, e.role, e.kind, e.tool_name, e.is_error, e.text "
+        "FROM events e LEFT JOIN sessions s ON e.session_id = s.session_id "
+        f"{where_sql} "
+        f"ORDER BY COALESCE(e.ts, '') DESC, e.seq DESC LIMIT {int(limit)};"
+    )
+    rows = _exec_duckdb_json(paths, prelude, sql)
+    for row in rows:
+        raw_text = str(row.pop("text", "") or "")
+        row["snippet"] = _extract_snippet(
+            raw_text, pattern, is_regex=regex, max_chars=snippet_chars
+        )
+    return rows, warnings
+
+
+def read_session(
+    paths: IndexPaths,
+    session_id: str,
+    *,
+    from_seq: int | None = None,
+    to_seq: int | None = None,
+    around_seq: int | None = None,
+    context: int = 5,
+    include_thinking: bool = False,
+    max_chars: int = 8000,
+    full_raw: bool = False,
+    follow_fork: bool = False,
+    no_sync: bool = False,
+    fresh: bool = False,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Read a bounded window of events for a session (optionally following fork ancestors)."""
+    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
+    event_files, _, gen_map = _active_snapshot(paths)
+    prelude = _views_prelude_sql(paths, event_files, gen_map)
+
+    # Resolve YA UUID or native session_id to the indexed session_id.
+    sid_rows = _exec_duckdb_json(
+        paths,
+        prelude,
+        "SELECT session_id, forked_from_session_id, source_path FROM sessions "
+        f"WHERE session_id = {_sql_quote(session_id)} OR ya_session_id = {_sql_quote(session_id)} LIMIT 1;",
+    )
+    target_sid = str(sid_rows[0]["session_id"]) if sid_rows else session_id
+
+    if around_seq is not None:
+        from_seq = max(1, around_seq - context)
+        to_seq = around_seq + context
+
+    clauses = [f"session_id = {_sql_quote(target_sid)}"]
+    if from_seq is not None:
+        clauses.append(f"seq >= {int(from_seq)}")
+    if to_seq is not None:
+        clauses.append(f"seq <= {int(to_seq)}")
+    if not include_thinking:
+        clauses.append("kind != 'thinking'")
+
+    sql = (
+        "SELECT session_id, seq, turn_id, ts, harness, model, role, kind, "
+        "tool_name, tool_call_id, is_error, text, text_truncated, "
+        "source_path, source_byte_offset, source_byte_len "
+        f"FROM events WHERE {' AND '.join(clauses)} ORDER BY seq ASC LIMIT 200;"
+    )
+    rows = _exec_duckdb_json(paths, prelude, sql)
+
+    if follow_fork and sid_rows and sid_rows[0].get("forked_from_session_id"):
+        parent_id = str(sid_rows[0]["forked_from_session_id"])
+        parent_rows, p_warn = read_session(
+            paths,
+            parent_id,
+            include_thinking=include_thinking,
+            max_chars=max_chars,
+            full_raw=False,
+            follow_fork=False,
+            no_sync=True,
+        )
+        warnings.extend(p_warn)
+        rows = parent_rows + rows
+
+    for row in rows:
+        if full_raw and row.get("source_path") and row.get("source_byte_len"):
+            sp = Path(str(row["source_path"]))
+            if sp.is_file():
+                try:
+                    row["raw_record"] = read_raw_record_at_offset(
+                        sp, int(row["source_byte_offset"]), int(row["source_byte_len"])
+                    )
+                except OSError as exc:
+                    warnings.append(f"raw_read_failed: {exc}")
+        text = str(row.get("text") or "")
+        if not full_raw and len(text) > max_chars:
+            row["text"] = (
+                text[:max_chars]
+                + f"\n… [truncated {len(text) - max_chars} chars; use --full]"
+            )
+            row["display_truncated"] = True
+
+    return rows, warnings
+
+
+def session_tree(
+    paths: IndexPaths,
+    session_id: str,
+    *,
+    no_sync: bool = False,
+    fresh: bool = False,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Return fork/subagent lineage nodes around a session."""
+    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
+    event_files, _, gen_map = _active_snapshot(paths)
+    prelude = _views_prelude_sql(paths, event_files, gen_map)
+    sql = (
+        f"SELECT l.sid, l.depth, l.dir, s.harness, s.project_name, "
+        f"COALESCE(NULLIF(s.custom_title, ''), s.title) AS title, s.started_at, s.ended_at "
+        f"FROM session_lineage({_sql_quote(session_id)}) l "
+        f"LEFT JOIN sessions s ON l.sid = s.session_id OR l.sid = s.ya_session_id "
+        f"ORDER BY l.depth ASC, COALESCE(s.started_at, '') ASC;"
+    )
+    return _exec_duckdb_json(paths, prelude, sql), warnings
+
+
+def run_sql(
+    paths: IndexPaths,
+    query: str,
+    *,
+    limit: int = 200,
+    no_sync: bool = False,
+    fresh: bool = False,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Execute a read-only DuckDB SQL query against the session views."""
+    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
+    event_files, _, gen_map = _active_snapshot(paths)
+    prelude = _views_prelude_sql(paths, event_files, gen_map)
+    stripped = query.strip().rstrip(";")
+    wrapped = f"SELECT * FROM ({stripped}) _q LIMIT {int(limit)};"
+    return _exec_duckdb_json(paths, prelude, wrapped), warnings
+
+
+def describe_schema(
+    paths: IndexPaths, *, no_sync: bool = False, fresh: bool = False
+) -> tuple[dict[str, Any], list[str]]:
+    """Return table schemas, counts, freshness lag, and example SQL queries."""
+    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
+    event_files, last_sync, _ = _active_snapshot(paths)
+    prelude = _views_prelude_sql(paths, event_files)
+
+    counts = _exec_duckdb_json(
+        paths,
+        prelude,
+        "SELECT "
+        "(SELECT count(*) FROM sessions) AS session_count, "
+        "(SELECT count(*) FROM events) AS event_count, "
+        "(SELECT count(*) FROM session_edges) AS edge_count, "
+        "(SELECT min(ts) FROM events WHERE ts IS NOT NULL) AS min_ts, "
+        "(SELECT max(ts) FROM events WHERE ts IS NOT NULL) AS max_ts;",
+    )
+    by_harness = _exec_duckdb_json(
+        paths,
+        prelude,
+        "SELECT harness, count(*) AS sessions, sum(event_count) AS events "
+        "FROM sessions GROUP BY harness ORDER BY sessions DESC;",
+    )
+    lag_s = round(time.time() - last_sync, 1) if last_sync else None
+    info = {
+        "index_root": str(paths.root),
+        "active_event_parquet_files": len(event_files),
+        "last_sync_lag_seconds": lag_s,
+        "counts": counts[0] if counts else {},
+        "by_harness": by_harness,
+        "tables": {
+            "sessions": [
+                "session_id",
+                "native_id",
+                "ya_session_id",
+                "harness",
+                "provider",
+                "model",
+                "project_path",
+                "project_name",
+                "title",
+                "custom_title",
+                "parent_session_id",
+                "forked_from_session_id",
+                "is_archived",
+                "is_starred",
+                "started_at",
+                "ended_at",
+                "turn_count",
+                "event_count",
+                "indexed_bytes",
+                "source_path",
+                "has_events",
+            ],
+            "events": [
+                "session_id",
+                "seq",
+                "turn_id",
+                "parent_event_id",
+                "is_active_branch",
+                "ts",
+                "harness",
+                "provider",
+                "model",
+                "role",
+                "kind",
+                "tool_name",
+                "tool_call_id",
+                "is_error",
+                "text",
+                "text_truncated",
+                "source_byte_offset",
+                "source_byte_len",
+                "source_path",
+                "file_gen",
+            ],
+            "session_edges": [
+                "parent_session_id",
+                "child_session_id",
+                "kind",
+                "active",
+            ],
+        },
+        "macros": ["session_lineage(session_id)"],
+        "examples": [
+            "SELECT harness, tool_name, count(*) AS n FROM events WHERE kind='tool_use' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20",
+            "SELECT s.project_name, e.session_id, e.seq, e.ts FROM events e JOIN sessions s USING(session_id) WHERE e.is_error ORDER BY e.ts DESC LIMIT 20",
+            "SELECT * FROM session_lineage('<session_id>')",
+        ],
+    }
+    return info, warnings

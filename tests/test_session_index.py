@@ -1,0 +1,427 @@
+"""Integration and edge-case tests for session_index and scripts/sessions."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+from session_index.indexer import compact_index, sync_index
+from session_index.query import (
+    describe_schema,
+    list_sessions,
+    read_session,
+    run_sql,
+    search_events,
+    session_tree,
+)
+from session_index.storage_paths import resolve_index_paths
+
+
+def _write_jsonl(
+    path: Path, records: list[dict], *, trailing_partial: str = ""
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as fh:
+        for rec in records:
+            fh.write(json.dumps(rec) + "\n")
+        if trailing_partial:
+            fh.write(trailing_partial)
+
+
+def _create_fake_ya_db(
+    db_path: Path, *, codex_path: Path, broken_schema: bool = False
+) -> None:
+    conn = sqlite3.connect(db_path)
+    if broken_schema:
+        conn.execute("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)")
+        conn.commit()
+        conn.close()
+        return
+    conn.executescript(
+        """
+        CREATE TABLE session_identities (
+            session_id TEXT PRIMARY KEY,
+            provider TEXT NOT NULL,
+            project_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            native_family TEXT,
+            native_scope TEXT,
+            native_id TEXT
+        );
+        CREATE TABLE session_metadata (
+            session_id TEXT PRIMARY KEY,
+            provider TEXT,
+            is_archived INTEGER,
+            is_starred INTEGER,
+            custom_title TEXT,
+            parent_session_id TEXT,
+            parent_session_kind TEXT,
+            forked_from_session_id TEXT
+        );
+        CREATE TABLE session_catalog (
+            family TEXT NOT NULL,
+            native_id TEXT NOT NULL,
+            project_path TEXT NOT NULL,
+            project_name TEXT,
+            provider TEXT,
+            title TEXT,
+            created_at TEXT,
+            updated_at TEXT NOT NULL,
+            location_kind TEXT NOT NULL,
+            location_path TEXT,
+            deleted INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE session_relationship_edges (
+            type TEXT NOT NULL,
+            source TEXT NOT NULL,
+            target TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO session_identities VALUES (?,?,?,?,?,?,?)",
+        (
+            "ya-uuid-codex-1",
+            "codex",
+            "p1",
+            "2026-12-01T10:00:00Z",
+            "codex",
+            "s",
+            "codex-s1",
+        ),
+    )
+    conn.execute(
+        "INSERT INTO session_metadata VALUES (?,?,?,?,?,?,?,?)",
+        (
+            "ya-uuid-codex-1",
+            "codex",
+            0,
+            1,
+            "Custom Codex Title",
+            None,
+            None,
+            "ya-uuid-parent",
+        ),
+    )
+    conn.execute(
+        "INSERT INTO session_catalog VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            "codex",
+            "codex-s1",
+            "/work/alpha",
+            "alpha",
+            "codex",
+            "Codex raw title",
+            "2026-12-01T10:00:00Z",
+            "2026-12-01T10:05:00Z",
+            "file",
+            str(codex_path),
+            0,
+        ),
+    )
+    # Catalog-only session for a provider without a native parser (grok)
+    conn.execute(
+        "INSERT INTO session_catalog VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            "grok",
+            "grok-42",
+            "/work/beta",
+            "beta",
+            "grok",
+            "Grok exploratory session",
+            "2026-12-02T09:00:00Z",
+            "2026-12-02T09:30:00Z",
+            "file",
+            "/tmp/grok-42.json",
+            0,
+        ),
+    )
+    conn.execute(
+        "INSERT INTO session_relationship_edges VALUES (?,?,?,?)",
+        ("fork", "ya-uuid-parent", "ya-uuid-codex-1", 1),
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_end_to_end_multi_harness_incremental_and_compaction(tmp_path: Path) -> None:
+    claude_dir = tmp_path / "claude"
+    codex_dir = tmp_path / "codex"
+    agy_dir = tmp_path / "agy"
+    index_dir = tmp_path / "index"
+    ya_db = tmp_path / "discovery.sqlite"
+
+    claude_file = claude_dir / "-work-alpha" / "claude-s1.jsonl"
+    _write_jsonl(
+        claude_file,
+        [
+            {
+                "type": "user",
+                "uuid": "u1",
+                "parentUuid": None,
+                "cwd": "/work/alpha",
+                "timestamp": "2026-12-01T12:00:00Z",
+                "message": {
+                    "role": "user",
+                    "content": "Investigate duckdb parquet latency",
+                },
+            },
+            {
+                "type": "assistant",
+                "uuid": "a1",
+                "parentUuid": "u1",
+                "timestamp": "2026-12-01T12:00:05Z",
+                "message": {
+                    "model": "claude-opus-5-5",
+                    "role": "assistant",
+                    "content": [
+                        {"type": "thinking", "thinking": "Check manifest first"},
+                        {
+                            "type": "tool_use",
+                            "id": "t1",
+                            "name": "Bash",
+                            "input": {"cmd": "ls"},
+                        },
+                    ],
+                },
+            },
+            {
+                "type": "user",
+                "uuid": "u2",
+                "parentUuid": "a1",
+                "timestamp": "2026-12-01T12:00:06Z",
+                "message": {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "t1",
+                            "content": "manifest.sqlite\nparquet",
+                            "is_error": False,
+                        }
+                    ],
+                },
+            },
+        ],
+        trailing_partial='{"type": "assistant", "partial',
+    )
+
+    codex_file = codex_dir / "2026" / "12" / "01" / "rollout-codex-s1.jsonl"
+    _write_jsonl(
+        codex_file,
+        [
+            {
+                "type": "session_meta",
+                "timestamp": "2026-12-01T10:00:00Z",
+                "payload": {"id": "codex-s1", "cwd": "/work/alpha"},
+            },
+            {
+                "type": "turn_context",
+                "timestamp": "2026-12-01T10:00:01Z",
+                "payload": {"model": "gpt-6.2-astra", "cwd": "/work/alpha"},
+            },
+            {
+                "type": "response_item",
+                "timestamp": "2026-12-01T10:00:02Z",
+                "payload": {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {"type": "input_text", "text": "Fix the sparse tensor kernel"}
+                    ],
+                },
+            },
+            {
+                "type": "response_item",
+                "timestamp": "2026-12-01T10:00:04Z",
+                "payload": {
+                    "type": "custom_tool_call",
+                    "call_id": "c1",
+                    "name": "exec",
+                    "input": "pytest -q",
+                },
+            },
+            {
+                "type": "response_item",
+                "timestamp": "2026-12-01T10:00:05Z",
+                "payload": {
+                    "type": "custom_tool_call_output",
+                    "call_id": "c1",
+                    "output": "Command exited with code 1\nAssertionError",
+                },
+            },
+        ],
+    )
+
+    agy_file = (
+        agy_dir / "agy-conv-1" / ".system_generated" / "logs" / "transcript.jsonl"
+    )
+    _write_jsonl(
+        agy_file,
+        [
+            {
+                "type": "USER_INPUT",
+                "created_at": "2026-12-02T08:00:00Z",
+                "content": "<USER_REQUEST>\nBenchmark parquet compression\n</USER_REQUEST>",
+            },
+            {
+                "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-02T08:00:03Z",
+                "model": "gemini-4-neon-medium",
+                "thinking": "Use ZSTD",
+                "content": "ZSTD compresses JSONL by roughly 8x.",
+            },
+        ],
+    )
+
+    _create_fake_ya_db(ya_db, codex_path=codex_file)
+    paths = resolve_index_paths(index_dir, ya_discovery_db=ya_db)
+
+    rep1 = sync_index(
+        paths,
+        force=True,
+        claude_dir=claude_dir,
+        codex_dir=codex_dir,
+        antigravity_dir=agy_dir,
+        max_workers=1,
+    )
+    assert rep1.files_updated == 3
+    assert rep1.events_added == 10
+    assert not rep1.warnings
+
+    # List includes all 3 parsed sessions + 1 YA catalog-only grok session.
+    sessions, _ = list_sessions(paths, no_sync=True)
+    harnesses = {s["harness"] for s in sessions}
+    assert harnesses == {"claude", "codex", "antigravity", "grok"}
+    codex_row = next(s for s in sessions if s["harness"] == "codex")
+    assert codex_row["title"] == "Custom Codex Title"
+    assert codex_row["ya_session_id"] == "ya-uuid-codex-1"
+
+    # Search finds events across harnesses & flags Codex non-zero exit as error.
+    hits, _ = search_events(paths, "AssertionError", no_sync=True)
+    assert len(hits) == 1
+    assert hits[0]["is_error"] is True
+    assert hits[0]["harness"] == "codex"
+
+    # Read excludes thinking by default and includes it on request.
+    ev_no_think, _ = read_session(paths, "agy-conv-1", no_sync=True)
+    assert len(ev_no_think) == 2
+    ev_with_think, _ = read_session(
+        paths, "agy-conv-1", include_thinking=True, full_raw=True, no_sync=True
+    )
+    assert len(ev_with_think) == 3
+    assert "PLANNER_RESPONSE" in ev_with_think[1]["raw_record"]
+
+    # Tree walks YA fork edge.
+    tree, _ = session_tree(paths, "ya-uuid-codex-1", no_sync=True)
+    assert any(n["sid"] == "ya-uuid-parent" and n["dir"] == "ancestor" for n in tree)
+
+    # Append a new complete line to claude_file (completing the trailing partial line too).
+    with claude_file.open("rb+") as fh:
+        raw = fh.read()
+        trimmed = raw[: raw.rfind(b"\n") + 1]
+        fh.seek(0)
+        fh.truncate()
+        fh.write(trimmed)
+        fh.write(
+            (
+                json.dumps(
+                    {
+                        "type": "assistant",
+                        "uuid": "a2",
+                        "parentUuid": "u2",
+                        "timestamp": "2026-12-01T12:00:10Z",
+                        "message": {
+                            "model": "claude-opus-5-5",
+                            "role": "assistant",
+                            "content": "Latency is under 20ms.",
+                        },
+                    }
+                )
+                + "\n"
+            ).encode("utf-8")
+        )
+
+    rep2 = sync_index(
+        paths,
+        force=True,
+        claude_dir=claude_dir,
+        codex_dir=codex_dir,
+        antigravity_dir=agy_dir,
+        max_workers=1,
+    )
+    assert rep2.files_updated == 1
+    assert rep2.events_added == 1
+
+    hits2, _ = search_events(paths, "under 20ms", no_sync=True)
+    assert len(hits2) == 1
+    assert hits2[0]["seq"] == 5
+
+    # Compact merges deltas into monthly files without losing rows.
+    comp = compact_index(paths)
+    assert comp.compacted is True
+    sql_rows, _ = run_sql(paths, "SELECT count(*) AS n FROM events", no_sync=True)
+    assert sql_rows[0]["n"] == 11
+
+    schema_info, _ = describe_schema(paths, no_sync=True)
+    assert schema_info["counts"]["event_count"] == 11
+
+
+def test_ya_schema_drift_warns_without_failing(tmp_path: Path) -> None:
+    claude_dir = tmp_path / "claude"
+    index_dir = tmp_path / "index"
+    ya_db = tmp_path / "broken.sqlite"
+    _create_fake_ya_db(ya_db, codex_path=tmp_path / "unused", broken_schema=True)
+    _write_jsonl(
+        claude_dir / "-proj" / "s1.jsonl",
+        [
+            {
+                "type": "user",
+                "timestamp": "2026-12-02T01:00:00Z",
+                "cwd": "/proj",
+                "message": {"role": "user", "content": "Hello without YA"},
+            }
+        ],
+    )
+    paths = resolve_index_paths(index_dir, ya_discovery_db=ya_db)
+    rep = sync_index(
+        paths,
+        force=True,
+        claude_dir=claude_dir,
+        codex_dir=tmp_path / "empty_codex",
+        antigravity_dir=tmp_path / "empty_agy",
+        max_workers=1,
+    )
+    assert rep.events_added == 1
+    assert rep.warnings  # schema drift warned, not hard-failed
+    rows, _ = search_events(paths, "Hello without YA", no_sync=True)
+    assert len(rows) == 1
+
+
+def test_cli_smoke_help_and_schema(tmp_path: Path) -> None:
+    script = Path(__file__).resolve().parent.parent / "scripts" / "sessions"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--index-dir",
+            str(tmp_path / "idx"),
+            "--ya-db",
+            str(tmp_path / "no-ya.sqlite"),
+            "schema",
+            "--no-sync",
+            "--json",
+        ],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    payload = json.loads(proc.stdout.strip())
+    assert "tables" in payload
+    assert "events" in payload["tables"]
