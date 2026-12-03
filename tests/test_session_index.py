@@ -315,6 +315,24 @@ def test_end_to_end_multi_harness_incremental_and_compaction(tmp_path: Path) -> 
     no_hits, _ = search_events(paths, "sparse_tensor", no_sync=True)
     assert len(no_hits) == 0
 
+    # Excluding self filters both native session_id and YA UUID, while explicit session_id overrides.
+    excl_list, _ = list_sessions(
+        paths, exclude_session_ids={"ya-uuid-codex-1"}, no_sync=True
+    )
+    assert all(s["session_id"] != "codex-s1" for s in excl_list)
+    excl_hits, _ = search_events(
+        paths, "AssertionError", exclude_session_ids={"codex-s1"}, no_sync=True
+    )
+    assert len(excl_hits) == 0
+    explicit_hits, _ = search_events(
+        paths,
+        "AssertionError",
+        session_id="codex-s1",
+        exclude_session_ids={"codex-s1"},
+        no_sync=True,
+    )
+    assert len(explicit_hits) == 1
+
     # Read excludes thinking by default and includes it on request.
     ev_no_think, _ = read_session(paths, "agy-conv-1", no_sync=True)
     assert len(ev_no_think) == 2

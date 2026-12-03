@@ -98,7 +98,12 @@ def codex_session_info(path: Path) -> tuple[str, Path | None]:
 def current_session_ids() -> set[str]:
     """Ids naming the calling session, so a miner can skip its own log."""
     ids = set()
-    for var in ("AGENTCTL_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"):
+    for var in (
+        "AGENTCTL_SESSION_ID",
+        "ANTIGRAVITY_CONVERSATION_ID",
+        "CLAUDE_CODE_SESSION_ID",
+        "CODEX_THREAD_ID",
+    ):
         value = os.environ.get(var, "").strip()
         if value:
             ids.add(value)

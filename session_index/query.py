@@ -234,6 +234,7 @@ def list_sessions(
     since: str | None = None,
     query: str | None = None,
     include_catalog_only: bool = True,
+    exclude_session_ids: set[str] | frozenset[str] | None = None,
     limit: int = 30,
     no_sync: bool = False,
     fresh: bool = False,
@@ -261,6 +262,11 @@ def list_sessions(
         )
     if not include_catalog_only:
         clauses.append("has_events = TRUE")
+    if exclude_session_ids:
+        ex_list = ", ".join(sql_quote(s) for s in sorted(exclude_session_ids))
+        clauses.append(
+            f"NOT (session_id IN ({ex_list}) OR COALESCE(ya_session_id, '') IN ({ex_list}))"
+        )
 
     where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     sql = (
@@ -286,6 +292,7 @@ def search_events(
     tool: str | None = None,
     since: str | None = None,
     session_id: str | None = None,
+    exclude_session_ids: set[str] | frozenset[str] | None = None,
     limit: int = 20,
     snippet_chars: int = 240,
     no_sync: bool = False,
@@ -321,6 +328,11 @@ def search_events(
     if session_id:
         clauses.append(
             f"(e.session_id = {sql_quote(session_id)} OR s.ya_session_id = {sql_quote(session_id)})"
+        )
+    elif exclude_session_ids:
+        ex_list = ", ".join(sql_quote(s) for s in sorted(exclude_session_ids))
+        clauses.append(
+            f"NOT (e.session_id IN ({ex_list}) OR COALESCE(s.ya_session_id, '') IN ({ex_list}))"
         )
 
     where_sql = "WHERE " + " AND ".join(clauses)

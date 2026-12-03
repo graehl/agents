@@ -35,6 +35,7 @@ from session_index import (
     session_tree,
     sync_index,
 )
+from session_logs import current_session_ids
 
 
 def _positive_int(value: str) -> int:
@@ -192,6 +193,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exclude YA catalog-only sessions without parsed events",
     )
     p_list.add_argument(
+        "--include-self",
+        action="store_true",
+        help="Include the calling session (excluded by default)",
+    )
+    p_list.add_argument(
         "--limit",
         type=_positive_int,
         default=30,
@@ -231,6 +237,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--since", help="Filter by recency (e.g. 7d, 24h, ISO date)")
     p_search.add_argument(
         "--session", help="Restrict search to one session_id or ya_session_id"
+    )
+    p_search.add_argument(
+        "--include-self",
+        action="store_true",
+        help="Include the calling session (excluded by default unless --session is given)",
     )
     p_search.add_argument(
         "--limit",
@@ -368,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "list":
             proj = _current_project_filter() if args.here else args.project
+            exclude = None if args.include_self else current_session_ids()
             rows, warns = list_sessions(
                 paths,
                 project=proj,
@@ -376,6 +388,7 @@ def main(argv: list[str] | None = None) -> int:
                 since=args.since,
                 query=args.q,
                 include_catalog_only=not args.events_only,
+                exclude_session_ids=exclude,
                 limit=args.limit,
                 no_sync=args.no_sync,
                 fresh=args.fresh,
@@ -386,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "search":
             proj = _current_project_filter() if args.here else args.project
+            exclude = None if args.include_self else current_session_ids()
             rows, warns = search_events(
                 paths,
                 args.pattern,
@@ -398,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
                 tool=args.tool,
                 since=args.since,
                 session_id=args.session,
+                exclude_session_ids=exclude,
                 limit=args.limit,
                 snippet_chars=args.snippet_chars,
                 no_sync=args.no_sync,
