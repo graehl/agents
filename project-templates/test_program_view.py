@@ -300,6 +300,30 @@ class ProgramViewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown sections"):
             program_view.pages(self.repo)
 
+    def test_profile_builds_link_from_dashboard_and_papers_page(self) -> None:
+        paper = self.repo / "research/mt/papers/big"
+        (paper / "_quarto.yml").write_text("profile:\n  default: draft\n")
+        for profile in ("archive", "draft", "unbuilt"):
+            directory = f"_build/{profile}"
+            (paper / f"_quarto-{profile}.yml").write_text(
+                f"project:\n  output-dir: {directory}\n"
+                f"format:\n  html:\n    output-file: big-{profile}.html\n"
+            )
+            if profile != "unbuilt":
+                (paper / directory).mkdir(parents=True)
+                (paper / directory / f"big-{profile}.html").touch()
+        pages = program_view.pages(self.repo)
+        self.assertIn(
+            'href="research/mt/papers/big/_build/draft/big-draft.html"',
+            pages["index.html"],
+        )
+        catalog = pages["research/mt/papers-index.html"]
+        for profile in ("archive", "draft"):
+            self.assertIn(
+                f'href="papers/big/_build/{profile}/big-{profile}.html"', catalog
+            )
+        self.assertNotIn("big-unbuilt.html", catalog)
+
     def test_top_level_links_surveys_and_built_papers(self) -> None:
         paper = self.repo / "research/mt/papers/big"
         (paper / "index.qmd").write_text(

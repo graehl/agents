@@ -329,10 +329,43 @@ def front_matter(index: Path) -> dict[str, object]:
     for key in ("title", "subtitle"):
         found = re.search(rf"^{key}:\s*\"?(.*?)\"?\s*$", head, re.MULTILINE)
         fields[key] = found.group(1) if found else ""
-    fields["output_files"] = re.findall(
-        r"^\s+output-file:\s*\"?([^\"\s]+)", head, re.MULTILINE
-    )
+    fields["output_files"] = quarto_values(head, "output-file")
     return fields
+
+
+def quarto_values(text: str, key: str) -> list[str]:
+    """Scalar filenames in the indented Quarto project and format settings."""
+    return re.findall(rf"""^[ \t]+{key}:[ \t]*["']?([^"'\s#]+)""", text, re.MULTILINE)
+
+
+def paper_outputs(paper: Path, names: list[str]) -> list[Path]:
+    build = paper / "_build"
+    candidates = [build / name for name in names]
+    config = paper / "_quarto.yml"
+    if config.is_file():
+        base = config.read_text(encoding="utf-8")
+        base_dirs = quarto_values(base, "output-dir")
+        base_names = quarto_values(base, "output-file") or names or ["index.html"]
+        default = quarto_values(base, "default")
+        profiles = sorted(paper.glob("_quarto-*.yml"))
+        if default:
+            profiles.sort(key=lambda path: path.stem != f"_quarto-{default[0]}")
+        for settings in [base, *(p.read_text(encoding="utf-8") for p in profiles)]:
+            dirs = quarto_values(settings, "output-dir") or base_dirs
+            for directory in dirs:
+                for name in quarto_values(settings, "output-file") or base_names:
+                    candidates.append(paper / directory / name)
+    candidates.extend(sorted(build.glob("acl*/paper*.pdf")))
+    return list(
+        dict.fromkeys(
+            path
+            for path in candidates
+            if path.is_relative_to(paper)
+            and ".." not in path.relative_to(paper).parts
+            and path.resolve().is_relative_to(paper.resolve())
+            and path.is_file()
+        )
+    )
 
 
 class Program:
@@ -436,7 +469,13 @@ def sessions_cell(sessions: list) -> str:
             f"{session_id(s['id'])} <strong>{s['status']}</strong> · {esc(s['banner'])} "
             f'<span class="dim">({date})</span></li>'
         )
-    return f'<div class="session-list"><ul>{"".join(items)}</ul></div>'
+    listing = f'<div class="session-list"><ul>{"".join(items)}</ul></div>'
+    if len(items) <= 1:
+        return listing
+    return (
+        f'<details class="more sessions"><summary>{len(items)} sessions</summary>'
+        f"{listing}</details>"
+    )
 
 
 def render_page(title: str, subtitle: str, body: str, header: str = "") -> str:
@@ -562,13 +601,7 @@ class Dashboard:
                 if log.exists()
                 else None
             )
-            build = paper / "_build"
-            outputs = [
-                build / name
-                for name in meta["output_files"]
-                if (build / name).is_file()
-            ]
-            outputs += sorted(p for p in build.glob("acl*/paper*.pdf") if p.is_file())
+            outputs = paper_outputs(paper, meta["output_files"])
             rel = str(path.parent)
             found.append(
                 {
@@ -699,8 +732,10 @@ class Dashboard:
             outputs = (
                 " · ".join(link(page, o, o.name) for o in p["outputs"]) or "not built"
             )
+            built = next((o for o in p["outputs"] if o.suffix == ".html"), None)
+            title = link(page, built, p["title"]) if built else esc(p["title"])
             rows.append(
-                f'<tr><td><b>{esc(p["title"])}</b><br><span class="dim">{esc(p["subtitle"])}</span>'
+                f'<tr><td><b>{title}</b><br><span class="dim">{esc(p["subtitle"])}</span>'
                 f"<br>{link(page, p['path'] / 'index.qmd', str(p['path'].relative_to(program.dir)))}</td>"
                 f'<td data-label="Built">{outputs}</td><td data-label="Changelog">{esc(p["changelog"])}</td>'
                 f'<td data-label="Last change">{commit_cell(p["commit"], p["uncommitted"])}</td>'

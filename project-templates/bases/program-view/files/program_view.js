@@ -310,6 +310,9 @@
       : "Includes collapsed items · / to search · Esc to clear";
     for (const b of kindButtons.children)
       b.setAttribute("aria-pressed", !collapsedKinds.has(b.dataset.kind));
+    controls.querySelector("[data-action=expand]").textContent = expandAll
+      ? "Collapse all items"
+      : "Expand all items";
     main.querySelector(".view-status").textContent =
       `${order === "newest" ? "Newest first" : "A–Z"} · ${flat ? "flat list" : "each level"} · ${query ? "search results" : expandAll ? "all items expanded" : "older items collapsed"}`;
   }
@@ -375,12 +378,22 @@
       render();
     }
     if (button.dataset.action === "expand") {
-      expandAll = true;
+      expandAll = !expandAll;
       collapsedKinds.clear();
+      if (!expandAll) {
+        query = search.value = "";
+        beforeSearch = undefined;
+        for (const p of programs) p.node.open = false;
+        for (const kind of kinds) collapsedKinds.add(kind);
+      }
+      for (const fold of main.querySelectorAll("details.sessions"))
+        fold.open = expandAll;
       render();
     }
     if (button.dataset.action === "recent") {
       expandAll = false;
+      for (const fold of main.querySelectorAll("details.sessions"))
+        fold.open = false;
       render();
     }
   });

@@ -43,6 +43,15 @@ try {
 		assert.equal(counted, kind.folded, JSON.stringify(kind));
 		assert.ok(kind.rows > kind.folded, "a folded kind still shows rows");
 	}
+	const sessions = page.locator("main details.sessions");
+	assert.ok(await sessions.count());
+	const openCount = () => sessions.evaluateAll((ds) => ds.filter((d) => d.open).length);
+	assert.equal(await openCount(), 0);
+	await page.getByRole("button", { name: "Expand all items", exact: true }).click();
+	assert.equal(await openCount(), await sessions.count());
+	await page.getByRole("button", { name: "Collapse all items", exact: true }).click();
+	assert.equal(await openCount(), 0);
+	assert.equal(await page.locator("details.program[open]").count(), 0);
 	assert.deepEqual(errors, []);
 } finally {
 	await browser.close();
