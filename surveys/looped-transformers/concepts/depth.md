@@ -23,3 +23,12 @@ Parcae introduces a parameterization for the reinjection of the block state to
 stabilize recurrence. Its fixed-training-FLOP sweep varies recurrence and
 tokens within the same architecture at 140M and 370M. It is evidence about
 budget allocation within that family. [Parcae, §5.2](https://arxiv.org/html/2604.12946#S5.SS2)
+
+## mathur2026-fpsa
+
+FPSA spends each extra pass revising which tokens read which fixed values.
+The first query and key projections see the layer input. Subsequent passes
+project from the attention state. The authors report a benefit from this
+choice on four puzzle tasks under a shared compute ceiling. Their follow-up
+retains a position-specific input at every pass, which changes the fixed
+points available to the model. [Reading and derivation](../related-work/readings/mathur2026-fpsa.md) · [Extract](../related-work/extract/mathur2026-fpsa/mathur2026-fpsa.md)

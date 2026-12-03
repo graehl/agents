@@ -32,6 +32,17 @@ papers:
     fetched: 2026-11-30
     concept_page: concepts/cross-token.md
     cluster: cross-token
+  - key: mathur2026-fpsa
+    title: "Closing the Loop with Fixed-Point Self-Attention"
+    authors: ["Mathur, Mrinal", "Pearlmutter, Barak A.", "Plis, Sergey"]
+    venue: NeurIPS
+    year: 2026
+    arxiv: "2611.40535"
+    verified: true
+    grounded: true
+    fetched: 2026-12-03
+    concept_page: concepts/depth.md
+    cluster: depth
   - key: wu2024-lckv
     title: Layer-Condensed KV Cache for Efficient Inference of Large Language Models
     authors: [Haoyi Wu, Kewei Tu]

@@ -17,6 +17,14 @@ compute-bound batch.
 
 ## Separate stopping decisions for logits and memory
 
+The FPSA-R authors report that spending 1.5 times the baseline prefill FLOPs
+beat compute-matched chain-of-thought self-consistency on Gemma 3 12B and
+Mistral Small 4, at 1/2.2 of the latency and baseline KV size. The available
+source for these figures is the author's reply relayed on 2026-12-03.
+For a serving comparison, check the per-task accuracy, prompt and generation
+lengths, sample count, parallelism across samples, and peak memory alongside
+persistent KV. [Follow-up and small-model controls](related-work/readings/mathur2026-fpsa.md#author-replies-relayed-2026-12-03)
+
 Loop Behind directly tested decoupled depths with mixed results across
 three models. AdaPonderLM defines what remains readable when an exit halts
 and reuses that KV. The proposed comparison is a learned readout rule paired

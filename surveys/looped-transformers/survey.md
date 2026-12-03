@@ -24,6 +24,14 @@ Parcae obtained lower validation loss by allocating more of the budget to
 recurrence and fewer tokens within its own model family.
 [Depth recurrence](concepts/depth.md) · [Universal Transformers](https://arxiv.org/abs/1807.03819) · [Huginn](https://arxiv.org/html/2502.05171) · [Parcae, §5.2](https://arxiv.org/html/2604.12946#S5.SS2)
 
+**Inside attention.** Fixed-Point Self-Attention holds the layer's values
+fixed and recomputes queries and keys from each new attention output. The
+MLP runs once. At 7M parameters, moving the loop from the whole block into
+attention raised ARC-AGI-2 accuracy from 6.2% to 9.8% under the same training
+budget and test-time FLOP ceiling. On GLUE the advantage over a full-block
+loop with matched halting was smaller, 88.4 versus 87.8 at about 48 GFLOPs.
+[Loop placement](concepts/depth.md#mathur2026-fpsa) · [Tables 4–5](https://arxiv.org/html/2611.40535v1#S4.SS4)
+
 **Across tokens.** An autoregressive decoder may read any already-computed
 activation allowed by causality. In a vanilla stack, cross-token attention takes its inputs from the
 previous layer's states, so cross-token hops consume depth. Letting a
