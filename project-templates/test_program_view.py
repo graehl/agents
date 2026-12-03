@@ -353,6 +353,52 @@ class ProgramViewTest(unittest.TestCase):
             index,
         )
 
+    def test_history_cache_tracks_new_commits_and_session_notes(self) -> None:
+        first = program_view.Project(self.repo).last_commit("research/mt")
+        self.assertTrue(first["sha"])
+
+        note_id = "12345678-1234-5678-1234-567812345678"
+        doc = self.repo / "research/mt/new-note.md"
+        doc.write_text("# New note\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", str(self.repo), "add", "research/mt/new-note.md"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.repo),
+                "commit",
+                "-m",
+                "add new note\n\nContributing-model: 4-neon",
+            ],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.repo),
+                "notes",
+                "--ref=agent-session",
+                "add",
+                "-m",
+                note_id,
+                "HEAD",
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+        updated = program_view.Project(self.repo).last_commit("research/mt")
+        self.assertNotEqual(updated["sha"], first["sha"])
+        self.assertEqual(updated["subject"], "add new note")
+        self.assertEqual(updated["models"], "4-neon")
+        self.assertEqual(updated["session"], note_id)
+
 
 class CreatedProjectTest(unittest.TestCase):
     def test_created_project_carries_its_conventions(self) -> None:

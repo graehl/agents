@@ -418,6 +418,41 @@ class RepoViewTest(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "pages never regenerated")
             time.sleep(0.1)
 
+    def test_restart_serves_cached_pages_and_live_files_while_refreshing(self) -> None:
+        self.write(
+            "scripts/dash.py",
+            "import time\n"
+            "def pages(root):\n"
+            "    slow = (root / 'slow').exists()\n"
+            "    if slow:\n"
+            "        time.sleep(2)\n"
+            "    label = 'refreshed' if slow else 'initial'\n"
+            "    return {'index.html': f'<a href=\"img/unlinked.txt\">{label}</a>'}\n",
+        )
+        first = self.serve("--pages", "scripts/dash.py:pages")
+        self.assertIn("initial", self.get(first + "/")[2])
+        self.assertEqual(self.get(first + "/img/unlinked.txt")[0], 200)
+
+        # Simulate a slow restart after updating the linked file on disk.
+        self.write("slow", "")
+        self.write("img/unlinked.txt", "updated-live-content\n")
+        second = self.serve("--pages", "scripts/dash.py:pages")
+
+        started = time.monotonic()
+        status, _, body = self.get(second + "/img/unlinked.txt")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, "updated-live-content\n")
+        self.assertLess(time.monotonic() - started, 1.5)
+
+        started = time.monotonic()
+        self.assertIn("initial", self.get(second + "/")[2])
+        self.assertLess(time.monotonic() - started, 1.5)
+
+        deadline = time.monotonic() + 10
+        while "refreshed" not in self.get(second + "/")[2]:
+            self.assertLess(time.monotonic(), deadline, "cached pages never refreshed")
+            time.sleep(0.1)
+
     def test_repository_html_gets_crumbs_that_a_location_showing_frame_hides(
         self,
     ) -> None:

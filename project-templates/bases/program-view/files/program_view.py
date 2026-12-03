@@ -27,7 +27,10 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
+from collections import OrderedDict
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -134,6 +137,86 @@ def is_handout(rel: str) -> bool:
     )
 
 
+class _GitHistory:
+    """Single-pass Git history index for a repository at one `(head, notes)` state."""
+
+    __slots__ = ("commit_details", "dir_commits", "file_dates")
+
+    def __init__(
+        self,
+        file_dates: dict[str, str],
+        dir_commits: dict[str, tuple[str, str, str, str]],
+    ) -> None:
+        self.file_dates = file_dates
+        self.dir_commits = dir_commits
+        self.commit_details: dict[str, tuple[str, str]] = {}
+
+
+_HISTORY_CACHE_LIMIT = 4
+_HISTORY_CACHE: OrderedDict[Path, tuple[tuple[str, str], _GitHistory]] = OrderedDict()
+_HISTORY_LOCK = threading.Lock()
+
+
+def _rev_parse_quiet(root: Path, ref: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", ref],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def _build_history(root: Path) -> _GitHistory:
+    """Walk Git history once without pathspecs (far faster than glob pathspecs)
+    to record each file's last commit date and each directory's last commit."""
+    fields = git_fields(
+        root,
+        "log",
+        "-z",
+        "--no-renames",
+        "--format=%x01%H%x09%h%x09%cI%x09%s",
+        "--name-only",
+    )
+    file_dates: dict[str, str] = {}
+    dir_commits: dict[str, tuple[str, str, str, str]] = {}
+    current: tuple[str, str, str, str] | None = None
+    for entry in fields:
+        entry = entry.removeprefix("\n")
+        if entry.startswith("\x01"):
+            parts = entry[1:].split("\t", 3)
+            if len(parts) == 4:
+                current = (parts[0], parts[1], parts[2], parts[3])
+                if "" not in dir_commits:
+                    dir_commits[""] = current
+        elif current is not None and entry:
+            if entry not in file_dates:
+                file_dates[entry] = current[2]
+            directory = entry
+            while "/" in directory:
+                directory = directory.rpartition("/")[0]
+                if directory in dir_commits:
+                    break
+                dir_commits[directory] = current
+    return _GitHistory(file_dates=file_dates, dir_commits=dir_commits)
+
+
+def _cached_history(root: Path, head_sha: str, notes_sha: str) -> _GitHistory:
+    key = (head_sha, notes_sha)
+    with _HISTORY_LOCK:
+        cached = _HISTORY_CACHE.get(root)
+        if cached and cached[0] == key:
+            _HISTORY_CACHE.move_to_end(root)
+            return cached[1]
+    history = _build_history(root)
+    with _HISTORY_LOCK:
+        _HISTORY_CACHE[root] = (key, history)
+        _HISTORY_CACHE.move_to_end(root)
+        while len(_HISTORY_CACHE) > _HISTORY_CACHE_LIMIT:
+            _HISTORY_CACHE.popitem(last=False)
+    return history
+
+
 class Project:
     """One `git ls-files` listing of the repository, and Git facts about its paths."""
 
@@ -155,14 +238,14 @@ class Project:
                 self.changed.append(path)
         self._commits: dict[str, dict[str, str]] = {}
         # A repository before its first commit has no history to read.
-        self.has_commits = (
-            subprocess.run(
-                ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "HEAD"],
-                capture_output=True,
-                check=False,
-            ).returncode
-            == 0
+        self.head_sha = _rev_parse_quiet(root, "HEAD")
+        self.has_commits = bool(self.head_sha)
+        self.notes_sha = (
+            _rev_parse_quiet(root, "refs/notes/agent-session")
+            if self.has_commits
+            else ""
         )
+        self._history: _GitHistory | None = None
         config = root / ".project-template" / "program-view.json"
         self.config = (
             json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
@@ -173,71 +256,90 @@ class Project:
                 f"{config}: unknown sections {sorted(unknown)}; known: {', '.join(SECTIONS)}"
             )
 
+    def _get_history(self) -> _GitHistory:
+        if self._history is None:
+            self._history = _cached_history(self.root, self.head_sha, self.notes_sha)
+        return self._history
+
     def enabled(self, section: str) -> bool:
         return bool(self.config.get("sections", {}).get(section, True))
+
+    def _fetch_commit_details(self, shas: list[str]) -> None:
+        if not shas:
+            return
+        history = self._get_history()
+        missing = list(
+            dict.fromkeys(s for s in shas if s not in history.commit_details)
+        )
+        if not missing:
+            return
+        notes_arg = "--notes=agent-session" if self.notes_sha else "--no-notes"
+        batch_size = 200
+        for start in range(0, len(missing), batch_size):
+            batch = missing[start : start + batch_size]
+            done = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(self.root),
+                    "show",
+                    "--no-patch",
+                    notes_arg,
+                    "--format=%H%x00%B%x00%N%x00",
+                    *batch,
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            parts = done.stdout.split("\0")
+            for idx in range(0, len(parts) - 2, 3):
+                sha = parts[idx].lstrip("\n")
+                body, note = parts[idx + 1], parts[idx + 2]
+                models = ", ".join(
+                    re.findall(r"^Contributing-model:\s*(\S+)", body, re.MULTILINE)
+                )
+                found = SESSION_ID.search(note) if note else None
+                history.commit_details[sha] = (models, found.group(0) if found else "")
+
+    def prefetch_commits(self, rels: Iterable[str]) -> None:
+        """Batch-load commit bodies and session notes for the given paths."""
+        if not self.has_commits:
+            return
+        history = self._get_history()
+        shas = [
+            history.dir_commits[rel][0] for rel in rels if rel in history.dir_commits
+        ]
+        self._fetch_commit_details(shas)
 
     def last_commit(self, rel: str) -> dict[str, str]:
         if rel in self._commits:
             return self._commits[rel]
         if not self.has_commits:
             return {}
-        line = git(self.root, "log", "-1", "--format=%h%x09%cI%x09%s", "--", rel or ".")
+        history = self._get_history()
+        entry = history.dir_commits.get(rel)
         commit: dict[str, str] = {}
-        if line:
-            sha, date, subject = line.split("\t", 2)
-            body = git(self.root, "log", "-1", "--format=%B", sha)
-            # agentctl's post-commit hook records the authoring session in a
-            # local note; a commit without one exits nonzero.
-            note = subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    str(self.root),
-                    "notes",
-                    "--ref=agent-session",
-                    "show",
-                    sha,
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            found = SESSION_ID.search(note.stdout) if note.returncode == 0 else None
+        if entry is not None:
+            full_sha, short_sha, date, subject = entry
+            if full_sha not in history.commit_details:
+                self._fetch_commit_details([full_sha])
+            models, session = history.commit_details.get(full_sha, ("", ""))
             commit = {
-                "sha": sha,
+                "sha": short_sha,
                 "date": date,
                 "subject": subject,
-                "models": ", ".join(
-                    re.findall(r"^Contributing-model:\s*(\S+)", body, re.MULTILINE)
-                ),
-                "session": found.group(0) if found else "",
+                "models": models,
+                "session": session,
             }
         self._commits[rel] = commit
         return commit
 
-    def commit_dates(self, rels: list[str]) -> dict[str, str]:
-        """Last commit date of each path, from one `git log` walk."""
-        if not rels or not self.has_commits:
+    def commit_dates(self, rels: list[str] | None = None) -> dict[str, str]:
+        """Last commit date of each committed file, from one `git log` walk."""
+        if (rels is not None and not rels) or not self.has_commits:
             return {}
-        fields = git_fields(
-            self.root,
-            "log",
-            "-z",
-            "--no-renames",
-            "--format=%x01%cI",
-            "--name-only",
-            "--",
-            *rels,
-        )
-        dates: dict[str, str] = {}
-        date = ""
-        for field in fields:
-            field = field.removeprefix("\n")
-            if field.startswith("\x01"):
-                date = field[1:]
-            elif field and field not in dates:
-                dates[field] = date
-        return dates
+        return self._get_history().file_dates
 
     def dirty(self, rel: str) -> int:
         prefix = rel.rstrip("/") + "/" if rel else ""
@@ -510,7 +612,8 @@ class Dashboard:
         )
         self.programs = build_programs(project)
         self.pages: dict[Path, str] = {}
-        self.activity_dates = project.commit_dates(list(PATTERNS))
+        self.activity_dates = project.commit_dates()
+        project.prefetch_commits(p.rel for p in self.programs)
         self.file_activity: dict[str, float] = {}
         self.previews: dict[str, str] = {}
 
@@ -591,15 +694,17 @@ class Dashboard:
     def papers(self, program: Program) -> list[dict[str, object]]:
         """Papers in this program's subtree: `papers/<slug>/index.qmd` projects."""
         prefix = program.rel + "/" if program.rel else ""
+        paper_files = [
+            f
+            for f in self.project.files
+            if f.startswith(prefix)
+            and Path(f).name == "index.qmd"
+            and Path(f).parent.parent.name == "papers"
+        ]
+        self.project.prefetch_commits(str(Path(f).parent) for f in paper_files)
         found = []
-        for f in self.project.files:
+        for f in paper_files:
             path = Path(f)
-            if not (
-                f.startswith(prefix)
-                and path.name == "index.qmd"
-                and path.parent.parent.name == "papers"
-            ):
-                continue
             paper = self.root / path.parent
             meta = front_matter(self.root / f)
             log = paper / "CHANGELOG.md"
@@ -655,6 +760,7 @@ class Dashboard:
                 )
             }
         )
+        self.project.prefetch_commits(dirs)
         found = []
         for d in dirs:
             manifest = self.root / d / "related-work" / "papers.yaml"

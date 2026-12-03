@@ -38,6 +38,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -59,7 +60,7 @@ _settings = (sys.path[:], sys.dont_write_bytecode)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 try:
-    from repo_view_builds import Builds, Freshness  # noqa: E402
+    from repo_view_builds import Builds, Freshness
 finally:
     sys.path[:], sys.dont_write_bytecode = _settings
 
@@ -300,11 +301,14 @@ class Repository:
         self.root = root.resolve()
         self.name = self.root.name
         self._listings: dict[str, tuple[tuple[int, int], list[tuple[str, bool]]]] = {}
-        index = Path(git(self.root, "rev-parse", "--git-path", "index").strip())
-        self._index = index if index.is_absolute() else self.root / index
+        self._index = self.git_path("index")
         self._index_stamp = -1
         self._tracked_dirs: set[str] = set()
         self._index_lock = threading.Lock()
+
+    def git_path(self, name: str) -> Path:
+        path = Path(git(self.root, "rev-parse", "--git-path", name).strip())
+        return path if path.is_absolute() else self.root / path
 
     @classmethod
     def containing(cls, directory: Path) -> Repository:
@@ -369,10 +373,7 @@ class Repository:
             rel = site.resolve().relative_to(self.root).as_posix()
         except ValueError:
             return
-        exclude = Path(
-            git(self.root, "rev-parse", "--git-path", "info/exclude").strip()
-        )
-        exclude = exclude if exclude.is_absolute() else self.root / exclude
+        exclude = self.git_path("info/exclude")
         present = (
             exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
         )
@@ -679,11 +680,19 @@ class ProjectPages:
     An element with an `id` and `data-repo-dir="<directory>"` marks where a
     page shows that directory; breadcrumbs for the directory link there."""
 
-    def __init__(self, spec: str | None, repo: Repository, max_age: float):
-        self.repo, self.max_age = repo, max_age
+    def __init__(
+        self,
+        spec: str | None,
+        repo: Repository,
+        max_age: float,
+        cache_path: Path | None = None,
+    ):
+        self.repo, self.max_age, self.cache_path = repo, max_age, cache_path
         self.function: Callable[[Path], Mapping[str, str]] | None = None
         self.pages: dict[str, str] = {}
         self.sections: dict[str, str] = {}  # directory → "page#id"
+        self.cached_allowed: list[str] = []
+        self.on_generated: Callable[[dict[str, str]], None] | None = None
         self.made: float | None = None
         self.loads = 0  # successful generator loads
         self._made_with = 0  # the load that made `pages`
@@ -700,6 +709,78 @@ class ProjectPages:
             sys.path.insert(0, str(self.file.parent))
             self.loaded_stamp = self.file.stat().st_mtime_ns
             self.function, self.loads = self._load(), 1
+            self._load_cache()
+
+    def _load_cache(self) -> None:
+        if self.cache_path is None or self.function is None:
+            return
+        try:
+            data = json.loads(self.cache_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if (
+            not isinstance(data, dict)
+            or data.get("version") != 1
+            or data.get("file") != str(self.file)
+            or data.get("name") != self.name
+            or data.get("mtime_ns") != self.loaded_stamp
+            or not isinstance(data.get("pages"), dict)
+        ):
+            return
+        pages: dict[str, str] = {}
+        for rel, body in data["pages"].items():
+            if not isinstance(rel, str) or not isinstance(body, str):
+                return
+            if link_target("", rel) != rel or not rel:
+                return
+            pages[rel] = body
+        if not pages:
+            return
+        allowed = data.get("allowed", [])
+        self.pages = pages
+        self.sections = directory_sections(pages)
+        self.cached_allowed = (
+            [p for p in allowed if isinstance(p, str)]
+            if isinstance(allowed, list)
+            else []
+        )
+        # Immediately servable on startup, and always stale so `warm` refreshes
+        # in the background without blocking incoming requests.
+        self.made = -float("inf")
+        self._made_with = self.loads
+        log(
+            "pages",
+            f"loaded {len(pages)} cached project pages; refreshing in background",
+        )
+
+    def save_cache(self, allowed: Iterable[str]) -> None:
+        if self.cache_path is None or self.function is None:
+            return
+        with self._state:
+            if not self.pages:
+                return
+            payload = {
+                "version": 1,
+                "file": str(self.file),
+                "name": self.name,
+                "mtime_ns": self.loaded_stamp,
+                "pages": dict(self.pages),
+                "allowed": sorted(set(allowed)),
+            }
+        try:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(
+                prefix=".repo-view-cache-", suffix=".tmp", dir=self.cache_path.parent
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as out:
+                    json.dump(payload, out)
+                os.replace(tmp_name, self.cache_path)
+            except BaseException:
+                os.unlink(tmp_name)
+                raise
+        except OSError:
+            pass  # read-only .git or sandbox: warm-start cache is best-effort
 
     def _load(self) -> Callable[[Path], Mapping[str, str]]:
         module_spec = importlib.util.spec_from_file_location(
@@ -721,9 +802,7 @@ class ProjectPages:
         self.loaded_stamp = stamp
         try:
             self.function = self._load()
-        except (
-            Exception
-        ) as error:  # noqa: BLE001 -- an edit in progress must not take the view down
+        except Exception as error:  # noqa: BLE001 -- an edit in progress must not take the view down
             log(
                 "pages",
                 f"kept the previous generator; reloading {self.file.name} failed: {error!r}",
@@ -778,6 +857,8 @@ class ProjectPages:
             self.pages, self.sections = pages, sections
             self.made, self._made_with = time.monotonic(), load
         log("pages", f"{len(pages)} project pages in {self.made - started:.2f}s")
+        if self.on_generated is not None:
+            self.on_generated(pages)
 
     def latest(self) -> dict[str, str]:
         """The pages last generated, without regenerating: for link-graph walks,
@@ -972,9 +1053,7 @@ class Reachability:
                 "reach",
                 f"{len(reached)} reachable paths in {time.monotonic() - started:.2f}s",
             )
-        except (
-            Exception
-        ) as error:  # noqa: BLE001 -- propagate worker failures to waiting requests
+        except Exception as error:  # noqa: BLE001 -- propagate worker failures to waiting requests
             with self._changed:
                 scan.set_exception(error)
                 self._changed.notify_all()
@@ -989,6 +1068,16 @@ class Reachability:
             if rel in self.allowed:
                 self.allowed.update(links)
                 self._changed.notify_all()
+
+    def admit(self, rels: Iterable[str]) -> None:
+        """Allow the given paths at once."""
+        with self._changed:
+            self.allowed.update(rels)
+            self._changed.notify_all()
+
+    def snapshot(self) -> set[str]:
+        with self._changed:
+            return set(self.allowed)
 
 
 @dataclass
@@ -1062,18 +1151,26 @@ class LiveSite:
             lambda: ["", *self.pages.latest(), *self.roots],
             rewalk_after,
         )
+        if self.pages.cached_allowed:
+            self.reach.admit(self.pages.cached_allowed)
+        self.pages.on_generated = self._on_pages_generated
+
+    def _on_pages_generated(self, pages: dict[str, str]) -> None:
+        self.reach.admit(pages)
+        for rel in pages:
+            self.reach.admit_links_of(rel, self.graph.links(rel))
+        self.pages.save_cache(self.reach.snapshot())
 
     def warm(self) -> None:
         """Make the project pages, then admit entry-page links, without
         crawling the repository; runs beside the server at startup."""
         try:
             self.pages.current()
-        except (
-            Exception
-        ) as error:  # noqa: BLE001 -- the first request retries and reports it
+        except Exception as error:  # noqa: BLE001 -- the first request retries and reports it
             log("pages", f"first generation failed; requests will retry: {error!r}")
         try:
             seeds = ["", *self.pages.latest(), *self.roots]
+            self.reach.admit(seeds)
             for rel in seeds:
                 self.reach.admit_links_of(rel, self.graph.links(rel))
                 if self.repo.kind(rel) == "dir":
@@ -1099,8 +1196,18 @@ class LiveSite:
             fresh = self.freshness(self.shown_file(parts))
             return json_reply(fresh and fresh.report())
         rel = "/".join(parts)
-        if self.pages.made is None:
-            self.pages.current()  # wait for the first pages `warm` is making
+        if self.pages.made is None and self.pages.function is not None:
+            # Cold start with no cached pages: serve an already-reachable non-index
+            # file immediately rather than waiting for `--pages` to finish.
+            early_node = self.graph.canonical(rel)
+            early_kind = self.repo.kind(early_node) if early_node is not None else None
+            if not (
+                early_node is not None
+                and early_kind == "file"
+                and not rel.endswith("index.html")
+                and self.reach.contains(early_node)
+            ):
+                self.pages.current()  # wait for the first pages `warm` is making
         # Only a request for a project page regenerates the pages.
         page = self.pages.current().get(rel) if rel in self.pages.latest() else None
         if page is not None:
@@ -1772,9 +1879,15 @@ def main(argv: list[str] | None = None) -> int:
                 f"[enable] declared the repository view in {path.relative_to(repo.root)}"
             )
             return 0
-        # A build is one snapshot: its project pages are generated once.
+        # A build is one snapshot: its project pages are generated once without cache.
+        cache_path = (
+            repo.git_path("repo-view-cache.json") if args.verb == "serve" else None
+        )
         pages = ProjectPages(
-            args.pages, repo, getattr(args, "pages_max_age", float("inf"))
+            args.pages,
+            repo,
+            getattr(args, "pages_max_age", float("inf")),
+            cache_path=cache_path,
         )
         if args.verb == "build":
             summary = build_site(repo, pages, args.root or [], site, args.max_bytes)
