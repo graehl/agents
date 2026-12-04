@@ -426,6 +426,34 @@ class ProgramViewTest(unittest.TestCase):
         self.assertEqual(project.last_commit("research/mt")["subject"], "seed")
         self.assertEqual(project.last_commit("")["subject"], "notes")
 
+    def test_last_commit_follows_the_side_a_merge_kept(self) -> None:
+        def commit(*args: str) -> None:
+            self.git("-c", "user.name=t", "-c", "user.email=t@t", *args)
+
+        def edit(rel: str, text: str, subject: str) -> None:
+            (self.repo / rel).write_text(text, encoding="utf-8")
+            self.git("add", rel)
+            commit("commit", "-qm", subject)
+
+        # Both sides make one change to dup.md; the side also changes
+        # research/thread.md, which the merge then discards.
+        self.git("checkout", "-qb", "side")
+        self.git("checkout", "-q", "-")
+        edit("dup.md", "same\n", "main dup")
+        self.git("checkout", "-q", "side")
+        edit("dup.md", "same\n", "side dup")
+        edit("research/thread.md", "# Discarded\n", "side thread")
+        self.git("checkout", "-q", "-")
+        commit("merge", "-q", "-s", "ours", "-m", "merge keeping main", "side")
+
+        project = program_view.Project(self.repo)
+        for rel in ("dup.md", "research/thread.md", "research", ""):
+            named = program_view.git(
+                self.repo, "log", "-1", "--format=%s", "--", rel or "."
+            )
+            self.assertEqual(project.last_commit(rel)["subject"], named, rel)
+        self.assertEqual(project.last_commit("dup.md")["subject"], "main dup")
+
     def test_ignored_root_md_gives_no_focus(self) -> None:
         self.git("rm", "-q", "--cached", "research/PROGRAM.md", "research/ROOT.md")
         (self.repo / "research/PROGRAM.md").unlink()

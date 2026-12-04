@@ -177,46 +177,124 @@ def _with_ancestors(files: Iterable[str]) -> set[str]:
     return touched
 
 
+# A set of paths: (False, paths) holds exactly those; (True, paths) holds every
+# path but those, so "all paths" costs nothing to pass down linear history.
+_PathSet = tuple[bool, frozenset[str] | set[str]]
+_ALL_PATHS: _PathSet = (True, frozenset())
+_NO_PATHS: _PathSet = (False, frozenset())
+
+
+def _holds(paths: _PathSet, path: str) -> bool:
+    return (path in paths[1]) != paths[0]
+
+
+def _union(a: _PathSet, b: _PathSet) -> _PathSet:
+    if a[0] and b[0]:
+        return (True, a[1] & b[1])
+    if a[0] or b[0]:
+        rest, listed = (a, b) if a[0] else (b, a)
+        return (True, rest[1] - listed[1])
+    return (False, a[1] | b[1])
+
+
+def _without(paths: _PathSet, dropped: set[str]) -> _PathSet:
+    return (True, paths[1] | dropped) if paths[0] else (False, paths[1] - dropped)
+
+
+def _only(paths: _PathSet, kept: set[str]) -> _PathSet:
+    return (False, kept - paths[1] if paths[0] else kept & paths[1])
+
+
 def _build_history(root: Path) -> _GitHistory:
     """The last commit that changed each path, from one walk of Git history
     without pathspecs (far faster than a walk per path or glob pathspecs).
 
-    A commit changed a path when the path differs from every parent, as a
-    path-limited `git log` judges: an empty commit changed nothing, and a
-    merge changed what its result did not take whole from one side. `-m`
-    lists a merge once per parent it differs from, with that difference."""
+    This follows each path as a path-limited `git log` does. A commit changed
+    a path when the path differs from every parent: an empty commit changed
+    nothing, and a merge changed what its result did not take whole from one
+    side. Where a merge did take a path whole from a parent, the path's
+    history continues through the first such parent only, so a change the
+    merge discarded, or one both sides made, is not credited to the side
+    left unfollowed. Only merges pay for this; linear history hands one
+    shared path set from commit to parent."""
     fields = git_fields(
         root,
         "log",
         "-z",
         "-m",
+        "--topo-order",  # every child before its parent, so `followed` is complete
         "--no-renames",
         "--format=%x01%H%x09%h%x09%cI%x09%P%x09%s",
         "--name-only",
     )
     last_change: dict[str, Commit] = {}
+    # Commit sha to the paths whose history passes through that commit.
+    followed: dict[str, _PathSet] = {}
+    trees: dict[str, str] = {}
     commit: Commit | None = None
-    parents = 0
-    differences: list[list[str]] = []  # one list of changed files per parent
+    parent_shas: list[str] = []
+    listings: list[list[str]] = []  # `-m` prints one file list per differing parent
+
+    def follow(parent: str, paths: _PathSet) -> None:
+        if paths != _NO_PATHS:
+            known = followed.get(parent)
+            followed[parent] = paths if known is None else _union(known, paths)
+
+    def credit(paths: Iterable[str], through: _PathSet) -> None:
+        for path in paths:
+            if _holds(through, path):
+                last_change.setdefault(path, commit)
+
+    def differences_by_parent() -> list[set[str]]:
+        """Paths differing from each parent of the current merge, in parent order."""
+        differing = [_with_ancestors(files) for files in listings if files]
+        if len(differing) == len(parent_shas):
+            return differing
+        # A parent whose tree the merge kept whole has no listing; find which.
+        if not trees:
+            trees.update(
+                line.split() for line in git(root, "log", "--format=%H %T").splitlines()
+            )
+        remaining = iter(differing)
+        return [
+            set() if trees.get(parent) == trees[commit[0]] else next(remaining, set())
+            for parent in parent_shas
+        ]
 
     def record() -> None:
-        if commit is None or len(differences) < max(parents, 1):
-            return  # nothing differs from some parent
-        changed = set.intersection(*map(_with_ancestors, differences))
-        for path in changed:
-            last_change.setdefault(path, commit)
+        if commit is None:
+            return
+        through = followed.pop(commit[0], _NO_PATHS)
+        if through == _NO_PATHS:
+            return
+        if len(parent_shas) < 2:
+            credit(_with_ancestors(listings[0]), through)
+            for parent in parent_shas:
+                follow(parent, through)
+            return
+        differs_from_all: set[str] | None = None
+        for parent, differing in zip(parent_shas, differences_by_parent()):
+            if differs_from_all is None:
+                follow(parent, _without(through, differing))
+                differs_from_all = differing
+            else:
+                follow(parent, _only(through, differs_from_all - differing))
+                differs_from_all = differs_from_all & differing
+        credit(differs_from_all or (), through)
 
     for entry in fields:
         entry = entry.removeprefix("\n")
         if entry.startswith("\x01"):
-            sha, short, date, parent_shas, subject = entry[1:].split("\t", 4)
+            sha, short, date, parents, subject = entry[1:].split("\t", 4)
             if commit is None or sha != commit[0]:
                 record()
-                commit, parents = (sha, short, date, subject), len(parent_shas.split())
-                differences = []
-            differences.append([])
+                if commit is None:
+                    followed[sha] = _ALL_PATHS
+                commit, parent_shas = (sha, short, date, subject), parents.split()
+                listings = []
+            listings.append([])
         elif entry:
-            differences[-1].append(entry)
+            listings[-1].append(entry)
     record()
     return _GitHistory(last_change)
 
