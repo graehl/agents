@@ -6,7 +6,7 @@ Fine-grained MoE replaces the conventional coarse MoE design—where each expert
 
 ## Mechanism & Nearest Alternatives
 
-For expansion rate \(E = N_{\text{MoE}} / N_{\text{ff}}\) and granularity \(G = d_{\text{ff}} / d_{\text{expert}}\), each MoE layer has \(N_{\text{expert}} = G \cdot E\) small experts and routes each token to \(K \propto G\) of them. Combinatorial routing capacity grows super-exponentially: splitting 16 experts (top-2, \(\binom{16}{2}=120\) combinations) by \(m=4\) yields 64 experts (top-8, \(\binom{64}{8} = 4{,}426{,}165{,}368\) combinations).
+For expansion rate \(E = N_{\text{MoE}} / N_{\text{ff}}\) and granularity \(G = d_{\text{ff}} / d_{\text{expert}}\), each MoE layer has \(N_{\text{expert}} = G \cdot E\) small experts and routes each token to \(K \propto G\) of them. Combinatorial routing capacity grows exponentially in \(G\) at fixed \(E\) (\(\binom{GE}{GK} \le 2^{GE}\)): splitting 16 experts (top-2, \(\binom{16}{2}=120\) combinations) by \(m=4\) yields 64 experts (top-8, \(\binom{64}{8} = 4{,}426{,}165{,}368\) combinations).
 
 Nearest architectural alternatives and co-design choices:
 1. **Coarse MoE (\(G=1\), e.g., GShard, Mixtral-8x7B):** Lower routing and all-to-all dispatch overhead, but far fewer expert combinations and lower specialization (`dai2024-deepseekmoe`, `krajewski2024-fgmoe-scaling`, `muennighoff2024-olmoe`).

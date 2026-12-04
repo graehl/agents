@@ -4,7 +4,7 @@
 
 - **Contributing-model:** 4-neon
 - **Purpose:** Grounded read for the `frontier-llm-techniques` survey (`concepts/residual-topology.md`), covering AttnRes / Block AttnRes, PreNorm dilution, system overhead, and head-to-head comparison with mHC.
-- **Extract caveat & coverage read:** The committed HTML-derived extract `extract/kimi2026-attnres/html/2603.15031.md` is truncated to 3 lines (`extract/kimi2026-attnres/html/2603.15031.md:1-3`) because arXiv's LaTeXML HTML (`2603.15031.html`, "Untitled Document") failed to render the paper body. This reading note is therefore grounded directly on the full 21-page primary PDF (`https://arxiv.org/pdf/2603.15031`, arXiv:2603.15031v1, 16 Mar 2026; §§1–7, Conclusion, Appendices A–B). Citations below reference PDF page and section numbers; `kimi2026-attnres` should be re-extracted from PDF via `related-work`.
+- **Extract caveat & coverage read:** arXiv's LaTeXML HTML (`2603.15031.html`, "Untitled Document") failed to render the paper body, so this reading note is grounded directly on the full 21-page primary PDF (`https://arxiv.org/pdf/2603.15031`, arXiv:2603.15031v1, 16 Mar 2026; §§1–7, Conclusion, Appendices A–B). Citations below reference PDF page and section numbers; the tracked PDF-derived full text is [`extract/kimi2026-attnres/kimi2026-attnres.md`](../extract/kimi2026-attnres/kimi2026-attnres.md).
 
 ### Core Mechanism and Claims
 

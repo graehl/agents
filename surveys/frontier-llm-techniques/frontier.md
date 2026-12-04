@@ -11,7 +11,7 @@
 Fresh (2025–2026), decision-relevant `single-source` or `contested` claims from [survey.md](survey.md) that have not yet been independently reproduced at frontier scale:
 
 ### 1. Exact Quantile Balancing (EQB) + Normalized LEI (`neitemeier2026-eqb`)
-- **Claim & mechanism:** Two-pass BF16 radix exact global quantiles (`24 MiB/step` for 48L, \(E=256\)) + bounded \(\tanh(\xi)/\xi\) diagonal STE local load-error injection beats rank-averaged QB (mean BPB 0.6570 vs. 0.6782 at 100B) and beats GShard on worst-layer Local MaxVio (3.52 vs. 4.71 at 100B; 4.15 vs. 5.14 at 500B).
+- **Claim & mechanism:** Two-pass BF16 radix exact global quantiles (`24 MiB/step` for 48L, \(E=256\)) + bounded \(\tanh(\xi)/\xi\) diagonal STE local load-error injection. Pure EQB beats rank-averaged QB (mean BPB 0.6570 vs. 0.6782 at 100B). EQB + normalized LEI (BPB 0.6720 at 100B) beats EQB + GShard loss on worst-layer Local MaxVio (3.52 vs. 4.71 at 100B) and beats pure EQB on it at 500B (4.15 vs. 5.14).
 - **Incumbent:** Loss-Free Balancing (`wang2024-lossfree`, sign-update bias) + tiny sequence-wise aux loss (`deepseek2024-v3`).
 - **Regime:** 7.5B/0.5B active MoE, 16K ctx, 100B–500B tokens, single seed, authors control training & eval.
 - **Omitted baselines / confounds:** Never compared head-to-head against `wang2024-lossfree`'s sign-update controller; no measured end-to-end EP step-time throughput; pure EQB beats EQB+LEI on BPB at 100B (reversing at 500B).
@@ -41,13 +41,13 @@ Fresh (2025–2026), decision-relevant `single-source` or `contested` claims fro
 - **Claim & mechanism:** Allocating 20–25% of sparse parameters to hashed \(N\)-gram lookup tables lifts all 27 metrics on 27B MoE (+3.0 MMLU, +5.0 BBH, +12.8 MQ-NIAH) and offloads 100B params to host DRAM at 1.9–2.8% throughput loss.
 - **Incumbent:** Pure fine-grained MoE at iso-total-parameter and iso-FLOP budget.
 - **Regime:** 27B/40B MoE (3.8B active, 262B tok, mHC \(M=4\) + MLA + Muon); offloading tested on Dense-4B/8B at batch 512.
-- **Omitted baselines / confounds:** Confounded with mHC (\(M=4\)) backbone (branch-specific gating is a top-3 ablation factor); training All-to-All overhead unmeasured; offloading untested at latency-critical small batch sizes (batch 1–16) or with MoE EP; Engram-40B regresses slightly on HumanEval/MBPP/MATH at 262B tokens.
+- **Omitted baselines / confounds:** Both arms share the mHC (\(M=4\)) backbone, so the gain is conditional on it (branch-specific gating is a top-3 ablation factor) and transfer to a single-stream backbone is untested; training All-to-All overhead unmeasured; offloading untested at latency-critical small batch sizes (batch 1–16) or with MoE EP; Engram-40B regresses slightly on HumanEval/MBPP/MATH at 262B tokens.
 - **Independent status:** Unreproduced (`single-source`).
 - **Cheapest discriminating check:** Iso-param/iso-FLOP 16B MoE ablation *without* mHC, plus batch-1/batch-8 PCIe prefetch latency profiling.
 - **Revisit:** 2027-06-01 (unscheduled reminder).
 
 ### 5. Post-SDPA Gated Attention (`qiu2025-gated-attention`) at frontier scale & with MLA
-- **Claim & mechanism:** Headwise `G1` sigmoid gate (+<0.01% params, <2% wall time) eliminates attention sinks (46.7% \(\to\) 7.3%), doubles 128K YaRN RULER (31.65 \(\to\) 58.82), and enables \(2\times\) higher LR without divergence.
+- **Claim & mechanism:** Headwise `G1` sigmoid gate (+<0.01% params, <2% wall time) eliminates attention sinks (46.7% \(\to\) 7.3%); the 128K YaRN RULER gain (31.65 \(\to\) 58.82) and the 1T-token run at \(2\times\) higher LR without divergence were measured with elementwise `G1` on 1.7B dense.
 - **Incumbent:** Standard GQA + QK-Norm, or MLA + QK-Clip.
 - **Regime:** Up to 15A2B MoE (400B tok) and 1.7B dense (3.5T tok), GQA only.
 - **Omitted baselines / confounds:** No QK-Norm or MLA comparison; untested above 15B total parameters or with MuonClip.

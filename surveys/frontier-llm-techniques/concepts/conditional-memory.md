@@ -69,7 +69,7 @@ Language modeling mixes two qualitatively different sub-tasks: dynamic compositi
   - **4-grams at 1.6B budget** slightly hurt vs. \(\{2,3\}\)-grams due to capacity dilution (`cheng2026-engram`, §6.2).
   - **OverEncoding** fails to yield meaningful gains on sparse MoE backbones even non-isoparametrically (`cheng2026-engram`, §7).
 - **Baseline & system sensitivity:**
-  - **mHC backbone confound:** All 27B/40B experiments run on an mHC (\(M=4\)) backbone, and branch-specific gating is one of the top three ablation contributors; Engram's standalone lift on a standard single-stream PreNorm or Block AttnRes backbone is unmeasured at 27B.
+  - **Effect conditional on the mHC backbone:** All 27B/40B experiments, Engram and MoE arms alike, run on an mHC (\(M=4\)) backbone, and branch-specific gating is one of the top three ablation contributors; Engram's lift on a standard single-stream PreNorm or Block AttnRes backbone is unmeasured at 27B.
   - **Unmeasured training & realistic MoE-serving overheads:** Training All-to-All sharded embedding overhead is not benchmarked, and the \(<3\%\) host-DRAM offloading result uses a *dense* 4B/8B model at 512-sequence batch size (length 100–1024)—not low-batch decode or multi-GPU MoE+EP where PCIe/NVLink contention differs.
   - **Missing dynamic-memory baseline:** Competing dynamic-key memory networks (UltraMemV2, Memory+, PEER) are discussed in §7 but not benchmarked head-to-head.
   - **Internal citation discrepancy:** Abstract and §1 state MMLU \(+3.4\), whereas Table 1 and §4.2 show MMLU \(+3.0\) (\(57.4 \to 60.4\)) and MMLU-Redux \(+3.4\) (\(60.6 \to 64.0\)).

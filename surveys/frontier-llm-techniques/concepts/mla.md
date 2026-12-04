@@ -32,7 +32,7 @@ Standard RoPE inserts a position-dependent rotation matrix between \(W^{UQ}\) an
 \mathbf{o}_{t,i} = \sum_{j=1}^{t} \operatorname{Softmax}_j\!\left(\frac{\mathbf{q}_{t,i}^\top \mathbf{k}_{j,i}}{\sqrt{d_h + d_h^R}}\right)\mathbf{v}_{j,i}^C
 \]
 
-Only the boxed pair \([\mathbf{c}_t^{KV};\, \mathbf{k}_t^R]\) is cached, requiring \((d_c + d_h^R)l\) elements/token across \(l\) layers. With DeepSeek-V2/V3 defaults (\(n_h=128, d_h=128, d_c=512=4d_h, d_h^R=64=d_h/2\)), the KV cache is \(\frac{9}{2}d_h l\) elements/token—identical to GQA with `2.25` KV groups, or `3.5%` of 128-head MHA.
+Only the boxed pair \([\mathbf{c}_t^{KV};\, \mathbf{k}_t^R]\) is cached, requiring \((d_c + d_h^R)l\) elements/token across \(l\) layers. With DeepSeek-V2/V3 defaults (\(n_h=128, d_h=128, d_c=512=4d_h, d_h^R=64=d_h/2\)), the KV cache is \(\frac{9}{2}d_h l\) elements/token—identical to GQA with `2.25` KV groups, or `1.76%` of 128-head MHA (`576` vs. \(2 n_h d_h = 32{,}768\) elements per token per layer).
 
 ### 3. Weight Absorption (Training vs. Decode Duality)
 
