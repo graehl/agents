@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+# acli: 1
+"""gcp-credit — remaining Google Cloud promotional credit, from an anchored ledger.
+
+Google publishes no API for a billing credit's "remaining value"; only the
+console shows it. This tool records that figure once (`anchor`), then
+subtracts the credit the Cloud Billing BigQuery export shows applied to
+usage since: remaining = anchor + later grants - credit applied since anchor.
+
+Setup, once: in the console under Billing > Billing export, enable "Standard
+usage cost" into the dataset this tool reads (default `billing_export` in the
+gcloud default project). Export rows trail real usage by some hours, so the
+figure is as fresh as `exported_through`.
+
+Spec: topics/helper-scripts.md § gcp-credit.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from acli import ExitCode, die, emit, resolve_format
+from acli.args import add_standard_args, argument_parser
+
+DEFAULT_DATASET = "billing_export"
+DEFAULT_CREDIT_MATCH = "PROMOTION"
+_TABLE_RE = re.compile(r"[A-Za-z0-9_.:-]+")
+
+# One row: how fresh the export is, and credit applied since the anchor by credit.
+STATUS_SQL = """
+SELECT
+  (SELECT FORMAT_TIMESTAMP('%FT%TZ', MAX(export_time)) FROM `{table}`)
+    AS exported_through,
+  ARRAY(
+    SELECT AS STRUCT
+      c.type AS type,
+      c.full_name AS name,
+      -SUM(c.amount) AS used,
+      FORMAT_TIMESTAMP('%FT%TZ', MAX(usage_end_time)) AS last_usage
+    FROM `{table}`, UNNEST(credits) AS c
+    WHERE usage_start_time >= @since
+    GROUP BY type, name
+    ORDER BY used DESC
+  ) AS credits
+"""
+
+
+def ledger_path() -> Path:
+    """The append-only log of anchors and grants the balance is computed from."""
+    state = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = Path(state).expanduser() if state else Path.home() / ".local" / "state"
+    return base / "gcp-credit" / "ledger.jsonl"
+
+
+def utc_iso(value: str | None) -> str:
+    """Normalize an ISO-8601 time (default now) to UTC `YYYY-MM-DDTHH:MM:SSZ`."""
+    if value is None:
+        moment = datetime.now(timezone.utc)
+    else:
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            die(f"Not an ISO-8601 time: {value!r}", ExitCode.USAGE)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def read_ledger() -> list[dict[str, Any]]:
+    try:
+        lines = ledger_path().read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def append_ledger(kind: str, amount: float, at: str) -> dict[str, Any]:
+    record = {"kind": kind, "amount": amount, "at": at, "recorded": utc_iso(None)}
+    path = ledger_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record) + "\n")
+    return record
+
+
+def gcloud_value(*args: str) -> str:
+    try:
+        done = subprocess.run(
+            ["gcloud", *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        die(f"gcloud did not answer: {exc}", ExitCode.UNAVAILABLE)
+    if done.returncode != 0:
+        die(
+            f"gcloud {' '.join(args)} failed: {done.stderr.strip()[-400:]}",
+            ExitCode.UNAVAILABLE,
+        )
+    return done.stdout.strip()
+
+
+def export_table(args: Any) -> tuple[str, str]:
+    """(project that runs the query, fully qualified export table)."""
+    project = args.project or gcloud_value("config", "get-value", "project")
+    if not project:
+        die("No project: pass --project or set a gcloud default", ExitCode.USAGE)
+    table = args.table
+    if not table:
+        account = args.billing_account
+        if not account:
+            open_accounts = gcloud_value(
+                "billing",
+                "accounts",
+                "list",
+                "--filter=open=true",
+                "--format=value(name)",
+            ).split()
+            if len(open_accounts) != 1:
+                die(
+                    f"Found {len(open_accounts)} open billing accounts; "
+                    "pass --billing-account",
+                    ExitCode.USAGE,
+                    detail={"open_accounts": open_accounts},
+                )
+            account = open_accounts[0]
+        suffix = account.removeprefix("billingAccounts/").replace("-", "_")
+        table = f"{project}.{args.dataset}.gcp_billing_export_v1_{suffix}"
+    if not _TABLE_RE.fullmatch(table):
+        die(f"Not a BigQuery table name: {table!r}", ExitCode.USAGE)
+    return project, table
+
+
+def query_credit_use(project: str, table: str, since: str) -> dict[str, Any]:
+    try:
+        done = subprocess.run(
+            [
+                "bq",
+                "--headless",
+                "--format=json",
+                f"--project_id={project}",
+                "query",
+                "--nouse_legacy_sql",
+                f"--parameter=since:TIMESTAMP:{since}",
+                STATUS_SQL.format(table=table),
+            ],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        die(f"bq did not answer: {exc}", ExitCode.UNAVAILABLE)
+    if done.returncode != 0:
+        message = (done.stdout + done.stderr).strip()[-600:]
+        if "Not found: Table" in message:
+            die(
+                f"Billing export table {table} does not exist yet. Enable "
+                "'Standard usage cost' under Billing > Billing export in the "
+                "console; the table appears within a few hours.",
+                ExitCode.NOT_FOUND,
+                detail={"table": table},
+            )
+        die(f"bq query failed: {message}", ExitCode.UNAVAILABLE)
+    rows = json.loads(done.stdout)
+    return rows[0]
+
+
+def verb_status(args: Any) -> int:
+    fmt = resolve_format(args)
+    ledger = read_ledger()
+    anchors = [r for r in ledger if r["kind"] == "anchor"]
+    if not anchors:
+        die(
+            "No anchor yet: read 'remaining value' off the console credits page "
+            "and run `gcp-credit anchor <amount>`",
+            ExitCode.NOT_FOUND,
+            detail={"ledger": str(ledger_path())},
+        )
+    anchor = max(anchors, key=lambda r: r["at"])
+    grants = [r for r in ledger if r["kind"] == "grant" and r["at"] >= anchor["at"]]
+    project, table = export_table(args)
+    row = query_credit_use(project, table, anchor["at"])
+
+    match = re.compile(args.credit_match)
+    credits = []
+    for credit in row.get("credits") or []:
+        counted = bool(match.search(f"{credit['type']} {credit['name']}"))
+        credits.append({**credit, "used": float(credit["used"]), "counted": counted})
+    used = sum(c["used"] for c in credits if c["counted"])
+    granted = sum(g["amount"] for g in grants)
+    remaining = anchor["amount"] + granted - used
+    result = {
+        "remaining": round(remaining, 2),
+        "used_since_anchor": round(used, 6),
+        "granted_since_anchor": granted,
+        "anchor": {"amount": anchor["amount"], "at": anchor["at"]},
+        "exported_through": row.get("exported_through"),
+        "credits": credits,
+        "table": table,
+        "ledger": str(ledger_path()),
+    }
+    text = (
+        f"remaining ${remaining:.2f} = ${anchor['amount']:.2f} at {anchor['at']}"
+        f" + ${granted:.2f} granted - ${used:.2f} applied"
+        f" (export through {row.get('exported_through') or 'no rows yet'})"
+    )
+    emit(result, fmt, text=text)
+    return 0
+
+
+def verb_ledger_entry(args: Any) -> int:
+    fmt = resolve_format(args)
+    record = append_ledger(args.kind, args.amount, utc_iso(args.as_of))
+    emit(
+        {**record, "ledger": str(ledger_path())},
+        fmt,
+        text=f"{args.kind} ${args.amount:.2f} at {record['at']} -> {ledger_path()}",
+    )
+    return 0
+
+
+def build_parser():
+    parser = argument_parser(
+        prog="gcp-credit",
+        description="Remaining Google Cloud promotional credit: a console figure "
+        "recorded once, less credit the BigQuery billing export shows applied "
+        "since (a few seconds; one result on stdout). "
+        "Spec: topics/helper-scripts.md § gcp-credit.",
+        capabilities=(),
+    )
+    add_standard_args(parser)
+    parser.set_defaults(func=verb_status)
+
+    def add_export_args(p) -> None:
+        p.add_argument("--project", help="Project that owns the export dataset")
+        p.add_argument("--dataset", default=DEFAULT_DATASET)
+        p.add_argument(
+            "--billing-account", help="Needed only with several open accounts"
+        )
+        p.add_argument("--table", help="Fully qualified export table, overriding")
+        p.add_argument(
+            "--credit-match",
+            default=DEFAULT_CREDIT_MATCH,
+            help="Regex over '<credit type> <credit name>' choosing the credits "
+            f"that draw the balance down (default {DEFAULT_CREDIT_MATCH})",
+        )
+
+    add_export_args(parser)
+    sub = parser.add_subparsers(dest="verb")
+
+    p = sub.add_parser("status", help="Remaining credit now (the default verb)")
+    add_standard_args(p)
+    add_export_args(p)
+    p.set_defaults(func=verb_status)
+
+    for kind, summary in (
+        ("anchor", "Record the console's 'remaining value' as the new baseline"),
+        ("grant", "Record a credit grant received after the anchor"),
+    ):
+        p = sub.add_parser(kind, help=summary)
+        p.add_argument("amount", type=float, help="Dollars")
+        p.add_argument(
+            "--as-of", help="ISO-8601 time the amount held (default now; UTC if bare)"
+        )
+        add_standard_args(p)
+        p.set_defaults(func=verb_ledger_entry, kind=kind)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

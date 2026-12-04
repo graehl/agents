@@ -1217,3 +1217,44 @@ honored, and a value without one is read as UTC.
 **Canonical source**: `scripts/sessions` and `session_index/` (in this
 repo); tests in `tests/test_session_index.py`.
 **Install target**: `~/bin/sessions` (symlink by default).
+
+### gcp-credit
+
+Reports how much of a Google Cloud promotional credit remains, such as the
+monthly credit a Google AI subscription grants. Google publishes no API for
+a credit's "remaining value": the Cloud Billing API has no credit method, an
+API key cannot read billing data, and the console's own backend refuses a
+gcloud login. The tool therefore keeps a ledger. `anchor` records the figure
+the console shows; `status` subtracts the credit the Cloud Billing BigQuery
+export shows applied to usage that started after the anchor, and adds any
+`grant` recorded since.
+
+**Setup, once per billing account**: create a BigQuery dataset (default
+`billing_export` in the gcloud default project), then in the console under
+Billing > Billing export enable "Standard usage cost" into it. The export
+table appears within a few hours.
+
+**CLI** (`acli: 1`), using the `gcloud` and `bq` logins:
+- `gcp-credit [status] [--project P] [--dataset D] [--billing-account ID] [--table T] [--credit-match REGEX]`
+  — remaining credit, the amount applied since the anchor, and per-credit
+  rows marked `counted` when `--credit-match` (default `PROMOTION`, matched
+  against `<credit type> <credit name>`) selects them.
+- `gcp-credit anchor <dollars> [--as-of ISO]` — record the console's
+  remaining value as the new baseline.
+- `gcp-credit grant <dollars> [--as-of ISO]` — record a later grant.
+
+**Post-conditions**:
+- The ledger is append-only JSONL at
+  `${XDG_STATE_HOME:-~/.local/state}/gcp-credit/ledger.jsonl`; the newest
+  anchor wins, and only grants at or after it count.
+- Export rows trail usage by hours; `exported_through` says how far the
+  data reaches. A credit that expires unused is not seen: re-anchor from
+  the console after a grant or an expiry to correct drift.
+- Exit 4 with guidance when no anchor exists or the export table does not
+  exist yet.
+
+**Example**: `gcp-credit --text` →
+`remaining $33.86 = $36.36 at 2026-12-05T00:00:00Z + $0.00 granted - $2.50 applied (export through 2026-12-05T03:00:00Z)`.
+
+**Canonical source**: `scripts/gcp-credit` (in this repo).
+**Install target**: `~/bin/gcp-credit` (symlink by default).
