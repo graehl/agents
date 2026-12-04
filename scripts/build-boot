@@ -409,6 +409,7 @@ GROUPS = (
             "typescript",
             "web-platform-guidance",
             "helper-scripts",
+            "confluence",
             "acli",
             "acli-implementer",
             "acli-spec",

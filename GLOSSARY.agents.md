@@ -37,6 +37,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `codex-session` | Governs: recovering Codex session identity or waiting on owned jobs under Codex | [codex-session](topics/codex-session.md) |
 | `commits` | Governs: writing a non-trivial commit message, amending, rewriting history, or choosing trailers | [commits](topics/commits.md) |
 | concepts/ | A survey's per-paper concept digests under `surveys/<field>/concepts/`, the primary artifact reasoned on. | [research-survey](topics/research-survey.md) |
+| `confluence` | Governs: reading, editing, or publishing Confluence Cloud pages and tables | [confluence](topics/confluence.md) |
 | contributing-model trailer | `Contributing-model: <short name>` commit trailer, one per model, from harness-recorded identity; replaces the forbidden `Co-Authored-By` and is never stripped. | [commits](topics/commits.md) |
 | `cpp` | Governs: first editing C or C++ in a repo | [cpp](topics/cpp.md) |
 | `debugging` | Governs: diagnosing a defect or slow or stalled behavior | [debugging](topics/debugging.md) |

@@ -109,7 +109,7 @@ Read matching `topics/<name>.md` (repo first, else `~/agents/topics/`) before st
 
 - **Research data and evidence.** `research-survey`, `claim-provenance`, `provenance-tracking`, `runs-ledger`, `verified-provenance`, `fine-tuning`, `mixed-policy-rl`, `cloud-gpu`, `document-annotation`, `on-deck`, `almanac`, `pdf`.
 
-- **Code and tools.** `design-thinking`, `software-aesthetic`, `debugging`, `handling-bug-reports`, `testing`, `verify`, `testing-rider`, `soft-checks`, `prototyping`, `perf`, `degradation-injection`, `backward-compat`, `vendoring`, `cpp`, `python`, `shell`, `typescript`, `web-platform-guidance`, `helper-scripts`, `acli`, `acli-implementer`, `acli-spec`, `workflow-tags`, `tool-surprises`, `intervention-needles`.
+- **Code and tools.** `design-thinking`, `software-aesthetic`, `debugging`, `handling-bug-reports`, `testing`, `verify`, `testing-rider`, `soft-checks`, `prototyping`, `perf`, `degradation-injection`, `backward-compat`, `vendoring`, `cpp`, `python`, `shell`, `typescript`, `web-platform-guidance`, `helper-scripts`, `confluence`, `acli`, `acli-implementer`, `acli-spec`, `workflow-tags`, `tool-surprises`, `intervention-needles`.
 
 - **User interfaces.** `ui-design`, `ui-quality`, `functional-layout`, `theming`, `ui-testing`, `ui-verification`, `ui-report`.
 
