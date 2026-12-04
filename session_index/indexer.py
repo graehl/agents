@@ -606,6 +606,22 @@ def compact_index(paths: IndexPaths, *, lock_timeout: float = 10.0) -> SyncRepor
     return report
 
 
+def _sync_is_fresh(
+    conn: sqlite3.Connection, paths: IndexPaths, ttl_seconds: float
+) -> bool:
+    """True when a sync ran within the TTL and left nothing owed.
+
+    An index in another format and an unpublished session catalog are owed
+    work whatever the last sync's age.
+    """
+    return (
+        _get_meta(conn, "index_format") == INDEX_FORMAT
+        and _get_meta(conn, "catalog_pending") != "1"
+        and paths.sessions_parquet.is_file()
+        and time.time() - float(_get_meta(conn, "last_sync_ts", "0")) < ttl_seconds
+    )
+
+
 def sync_index(
     paths: IndexPaths,
     *,
@@ -621,15 +637,14 @@ def sync_index(
     started = time.monotonic()
     report = SyncReport()
 
-    if not force and paths.manifest_db.is_file() and paths.sessions_parquet.is_file():
+    if not force and paths.manifest_db.is_file():
         try:
             ro_conn = sqlite3.connect(
                 f"file:{paths.manifest_db}?mode=ro", uri=True, timeout=0.5
             )
             ro_conn.row_factory = sqlite3.Row
             try:
-                last_sync = float(_get_meta(ro_conn, "last_sync_ts", "0"))
-                if time.time() - last_sync < ttl_seconds:
+                if _sync_is_fresh(ro_conn, paths, ttl_seconds):
                     report.skipped_fresh = True
                     report.elapsed_ms = int((time.monotonic() - started) * 1000)
                     return report
@@ -651,11 +666,7 @@ def sync_index(
         try:
             now = time.time()
             last_sync = float(_get_meta(conn, "last_sync_ts", "0"))
-            if (
-                not force
-                and paths.sessions_parquet.is_file()
-                and (now - last_sync < ttl_seconds)
-            ):
+            if not force and _sync_is_fresh(conn, paths, ttl_seconds):
                 report.skipped_fresh = True
                 report.elapsed_ms = int((time.monotonic() - started) * 1000)
                 return report

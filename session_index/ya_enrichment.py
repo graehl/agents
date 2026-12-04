@@ -42,6 +42,16 @@ def ya_source_signature(discovery_db: Path) -> str:
     return f"{main.st_mtime_ns}:{wal_part}"
 
 
+def _resolved_path(location: str) -> str:
+    """Symlink-free form of a catalog path, computed once when YA is loaded."""
+    if not location:
+        return ""
+    try:
+        return str(Path(location).resolve())
+    except OSError:
+        return location
+
+
 def catalog_lookup_maps(
     catalog_sessions: list[dict[str, Any]],
 ) -> tuple[dict[str, dict[str, Any]], dict[tuple[str, str], dict[str, Any]]]:
@@ -52,10 +62,7 @@ def catalog_lookup_maps(
         loc = entry.get("location_path")
         if loc:
             by_path[loc] = entry
-            try:
-                by_path.setdefault(str(Path(loc).resolve()), entry)
-            except OSError:
-                pass
+            by_path.setdefault(entry.get("location_path_resolved") or loc, entry)
         harness = entry.get("harness")
         native_id = entry.get("native_id")
         if harness and native_id:
@@ -138,6 +145,9 @@ def load_ya_enrichment(
                     "updated_at": canonical_utc_ts(str(row["updated_at"] or "")),
                     "location_kind": str(row["location_kind"] or ""),
                     "location_path": str(row["location_path"] or ""),
+                    "location_path_resolved": _resolved_path(
+                        str(row["location_path"] or "")
+                    ),
                     "parent_session_id": meta.get("parent_session_id"),
                     "parent_session_kind": meta.get("parent_session_kind"),
                     "forked_from_session_id": meta.get("forked_from_session_id"),

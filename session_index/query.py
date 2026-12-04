@@ -46,8 +46,9 @@ def parse_since_iso(value: str) -> str:
         mult = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[unit]
         dt = datetime.now(timezone.utc) - timedelta(seconds=amount * mult)
         return canonical_utc_ts(dt.isoformat())
-    if _ISO_DATE_RE.match(raw):
-        return canonical_utc_ts(raw)
+    iso = canonical_utc_ts(raw) if _ISO_DATE_RE.match(raw) else ""
+    if iso:
+        return iso
     raise ValueError(
         f"Invalid --since value {value!r}: expected a duration like 7d/12h or ISO date YYYY-MM-DD"
     )
@@ -68,6 +69,7 @@ class _ActiveSnapshot:
     event_files: list[str]
     last_sync: float
     file_gens: list[int]
+    format_current: bool = True
 
 
 def _active_snapshot(paths: IndexPaths) -> _ActiveSnapshot:
@@ -83,7 +85,7 @@ def _active_snapshot(paths: IndexPaths) -> _ActiveSnapshot:
         meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
         last_sync = float(meta.get("last_sync_ts", "0"))
         if meta.get("index_format") != INDEX_FORMAT:
-            return _ActiveSnapshot([], last_sync, [])
+            return _ActiveSnapshot([], last_sync, [], format_current=False)
         rows = conn.execute(
             "SELECT path FROM parquet_files WHERE retired_at IS NULL ORDER BY generation, path"
         ).fetchall()
@@ -178,6 +180,11 @@ def _synced_views_prelude(
     """Sync unless told not to, then build the view prelude over the result."""
     warnings = [] if no_sync else sync_index(paths, force=fresh).warnings
     snapshot = _active_snapshot(paths)
+    if not snapshot.format_current:
+        warnings.append(
+            "index_format_mismatch: the index predates this version and reads "
+            "as empty; run `sessions sync`"
+        )
     return _views_prelude_sql(paths, snapshot), warnings, snapshot
 
 

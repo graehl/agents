@@ -569,6 +569,8 @@ def test_truncation_dedup_and_sql_guardrails(tmp_path: Path) -> None:
 
     assert found_since("2026-12-02T03:30:00+02:00")
     assert not found_since("2026-12-02T02:30:00Z")
+    with pytest.raises(ValueError):
+        found_since("2026-13-45")
 
 
 def _claude_user_record(text: str, ts: str = "2026-12-03T01:00:00Z") -> dict:
@@ -580,15 +582,14 @@ def _claude_user_record(text: str, ts: str = "2026-12-03T01:00:00Z") -> dict:
     }
 
 
-def _sync_claude_only(paths, tmp_path: Path, **kwargs) -> None:
+def _sync_claude_only(paths, tmp_path: Path, *, force: bool = True) -> None:
     sync_index(
         paths,
-        force=True,
+        force=force,
         claude_dir=tmp_path / "claude",
         codex_dir=tmp_path / "codex" / "sessions",
         antigravity_dir=tmp_path / "agy",
         max_workers=1,
-        **kwargs,
     )
 
 
@@ -637,9 +638,29 @@ def test_failed_catalog_export_is_published_by_next_sync(
         )
         with pytest.raises(RuntimeError):
             _sync_claude_only(paths, tmp_path)
-    _sync_claude_only(paths, tmp_path)
+    # Owed publication outranks the freshness TTL of the earlier sync.
+    _sync_claude_only(paths, tmp_path, force=False)
     listed, _ = list_sessions(paths, no_sync=True)
     assert {s["session_id"] for s in listed} == {"s1", "s2"}
+
+
+def test_index_in_another_format_is_rebuilt_despite_fresh_ttl(tmp_path: Path) -> None:
+    paths = resolve_index_paths(
+        tmp_path / "index", ya_discovery_db=tmp_path / "none.sqlite"
+    )
+    _write_jsonl(
+        tmp_path / "claude" / "-proj" / "s1.jsonl",
+        [_claude_user_record("survives_format_change")],
+    )
+    _sync_claude_only(paths, tmp_path)
+    with sqlite3.connect(paths.manifest_db) as manifest:
+        manifest.execute("UPDATE meta SET value = '1' WHERE key = 'index_format'")
+
+    rows, warns = search_events(paths, "survives_format_change", no_sync=True)
+    assert not rows and any(w.startswith("index_format_mismatch") for w in warns)
+    _sync_claude_only(paths, tmp_path, force=False)
+    rows, warns = search_events(paths, "survives_format_change", no_sync=True)
+    assert len(rows) == 1 and not warns
 
 
 def test_archived_codex_rollout_is_indexed(tmp_path: Path) -> None:

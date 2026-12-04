@@ -13,14 +13,14 @@ def canonical_utc_ts(raw: str) -> str:
 
     Every stored or compared timestamp takes this fixed-width form so that
     string order is instant order. A value without a zone is read as UTC; a
-    value that is not ISO-8601 is returned unchanged.
+    value that is not an ISO-8601 instant yields "".
     """
     if _CANONICAL_TS_RE.fullmatch(raw):
         return raw
     try:
         dt = datetime.fromisoformat(raw)
     except ValueError:
-        return raw
+        return ""
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     utc = dt.astimezone(timezone.utc)

@@ -112,8 +112,8 @@ def _record_event(
     if not cleaned and not keep_empty:
         return
     state.seq += 1
+    ts = canonical_utc_ts(ts)
     if ts:
-        ts = canonical_utc_ts(ts)
         if not state.started_at or ts < state.started_at:
             state.started_at = ts
         if not state.ended_at or ts > state.ended_at:
