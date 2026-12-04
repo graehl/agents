@@ -4,7 +4,7 @@
 citation key in [related-work/papers.yaml](related-work/papers.yaml); full
 texts are under `related-work/extract/<key>/`.
 
-**Coverage cutoff:** 2026-11-29. **Search scope:** OpenAlex citation
+**Coverage cutoff:** 2026-12-04. **Search scope:** OpenAlex citation
 snowballing (both `cited_by_count:desc` and `publication_date:desc`) and web
 search across arXiv, ICLR, NeurIPS, ICML, and CVPR (2021–2026). **Anchors:**
 Tamirisa et al. 2025 (TAR), Huang et al. 2024 (Vaccine), Huang et al. 2025
@@ -44,10 +44,10 @@ The void map and ranked novel directions are in [frontier.md](frontier.md).
 
 ## Reading depth
 
-All 14 manifest entries were fetched cleanly via `arxiv-html` (99.7–100%
+All 15 manifest entries were fetched cleanly via `arxiv-html` (99.7–100%
 block fidelity).
 - **Read through method, experiments, and limitations:** `watts2026-sharpness-aware-pretraining`,
-  `chavan2026-subspace-tuning`, `zloczower2026-few-steps-further`,
+  `chavan2026-subspace-tuning`, `kallel2026-spectral-forgetting` ([reading](related-work/readings/kallel2026-spectral-forgetting.md)), `zloczower2026-few-steps-further`,
   `shenfeld2025-rls-razor`, `lin2025-sparse-memory-ft`, `liang2024-inflora`,
   `thede2026-replay-on-demand`.
 - **Read through method and core setup/results:** `tamirisa2025-tar`,
@@ -128,6 +128,7 @@ full-weight) to update only the unused capacity.
 | Technique | Shipped non-text artifact | Source | Regime | Effect vs. baseline | Grade |
 |---|---|---|---|---|---|
 | **Subspace Tuning (SST)** — two-sided projection of applied update $\Pi(\Delta W)=(I-U_kU_k^\top)\Delta W(I-V_kV_k^\top)$ | None (derived from $W_0$ SVD) or publisher-supplied $(U_k,V_k)$ | `chavan2026-subspace-tuning` | Qwen3 1.7B–32B, Olmo-3-7B-Think; Science, Finance, Pathology, Medicine, Tool Use; SFT, SDFT, Muon | Protects top **99%** of singular directions; stays within ~1% of base capability at $\ge$8B while matching/beating SFT on target task; 2–4× lower WikiText-2 KL drift; makes 3-stage sequential SFT cumulative | single-source |
+| **MP Spectral-Edge Protection** — two-sided projection of gradient + applied update out of Marchenko–Pastur upper & lower edges ($\sigma_k > \sigma_+$, $\sigma_k < \sigma_-$) | None (per-layer MP fit on $W_0$ SVD) | `kallel2026-spectral-forgetting` ([reading](related-work/readings/kallel2026-spectral-forgetting.md)) | MLP (MimicGen), ResNet-18 (CIFAR-100), GPT-2 from scratch & pretrained (WebText + 4 text-cls tasks); norms/biases/embeddings frozen | Cuts ResNet-18 forgetting **54% $\to$ 28%** (0.5% new-task cost) and pretrained GPT-2 WebText loss rise **0.31 $\to$ 0.24 nats/tok** (~20%; bulk protection worsens it by ~10%); lower-edge protection helps in every GPT-2 seed; explains *why* FT overwrites memory (new-task inputs project **6.3–7.3×** onto inherited upper edge) | single-source |
 | **GPM / DualGPM** — activation-covariance SVD basis $M_l$ | Per-layer orthonormal basis $M_l$ (MBs, zero text) | `saha2021-gpm` | Vision / CNN / MLP continual learning | Zero first-order interference on prior-task activations without storing data | reproduced (widely built on, e.g., InfLoRA) |
 | **InfLoRA** — frozen LoRA-$B_t$ in $\mathcal{N}_t \cap \mathcal{M}_t^\bot$, train only $A_t$ | DualGPM basis $M_t$ (or pre-built $B_t$ for anticipated domain) | `liang2024-inflora` | ViT class-incremental learning (ImageNet-R, CIFAR-100, DomainNet) | Eliminates LoRA cross-task interference with zero replay; merges cleanly into $W_t = W_{t-1}+A_tB_t$ | single-source |
 | **Sparse Memory Finetuning** — TF-IDF slot selection against background corpus | Static 1D background access-count vector (MBs, zero text) | `lin2025-sparse-memory-ft` | 1.3B memory-layer LM (1M slots); TriviaQA facts, SimpleQA docs | NaturalQuestions F1 drop cut from **89%** (full FT) and **71%** (LoRA) to **11%** at matched learning; SGD beats AdamW on sparse slots | single-source |

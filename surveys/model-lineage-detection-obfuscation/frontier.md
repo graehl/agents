@@ -1,6 +1,6 @@
 # Frontier Map: Model Lineage Detection and Obfuscation
 
-- **Grounding mode:** `grounded` (overlay on [survey.md](survey.md); coverage cutoff 2026-11-29).
+- **Grounding mode:** `grounded` (overlay on [survey.md](survey.md); coverage cutoff 2026-12-04).
 - **Depth chosen:** Analysis + ranked capstone voids (a separate research proposal is materialized in the sibling program `research/model-lineage-obfuscation/proposal.md`).
 
 ---
@@ -26,6 +26,7 @@
 | Base × **RMSNorm diagonal absorption + auditor norm-folding** × White-box LLM | `untried` (**void**) | `HuRef`, `GhostSpec`, `LLM Biometrics` omit norm-gain folding; exact zero-loss transform breaks all three until canonicalized. |
 | Base × **Anisotropic residual scaling / invertible basis $M$** × White-box LLM (`REEF` CKA) | `untried` (**void**) | `REEF` Theorem 1 only proves invariance to orthogonal transforms & uniform scaling; non-isotropic scaling breaks linear CKA unless whitened. |
 | Base × Width/depth surgery + healing FT × White-box LLM | `filled` (partial) | `Sheared-LLaMA` & `Camelidae` tested by `GhostSpec`/`REEF`, but **adversarially optimized** architecture morphing + anti-spectral/anti-CKA healing is `untried`. |
+| Base × **Heavy CPT / MP-edge subspace persistence** × White-box LLM | `untried` (**void**) | `kallel2026-spectral-forgetting` (`2611.38717`) shows downstream updates concentrate in $\Delta_{EE}$ (shifting singular values) while upper-edge subspaces $(U_E, V_E)$ persist at `0.77–0.89`; testing per-layer MP-edge rank/subspace alignment as a heavy-CPT lineage probe is `untried`. |
 | Base × **Tokenizer swap + embedding re-training** × Black-box API LLM (Jev-class) | `untried` (**void**) | Community Jev/Qwen profiling relies on tokenizer/latency/logit side channels; systematic study of tokenizer-agnostic API lineage & obfuscation is missing. |
 | Base × **Weight/activation lineage & obfuscation for ASR / MT encoders** (Conformer, w2v-BERT, Whisper) | `untried` (**void**) | 100% of grounded lineage-detection papers target decoder-only text LLMs; Conformer/speech encoders (convolution + BatchNorm/LayerNorm + relative pos enc + CTC/TDT heads) have no lineage-detection or obfuscation benchmark. |
 | Teacher × 2nd-stage SFT style laundering × Black-box LLM | `filled` | `jang2026-scout` shows 36/36 SCOUT redirection & chance (`6/18`) recovery of $A$, at `10.5–13.6` pt cost if $B$ is weaker. |

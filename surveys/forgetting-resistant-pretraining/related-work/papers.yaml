@@ -168,3 +168,16 @@ papers:
     cluster: post-training-dynamics
     grounded: true
     fetched: 2026-11-29
+
+  - key: kallel2026-spectral-forgetting
+    title: "A Spectral Perspective on Catastrophic Forgetting"
+    authors: [Mahdi Kallel, Nour Jamoussi, Johannes Tölle, Marios Kountouris, Carlo D'Eramo]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2611.38717"
+    verified: true
+    cluster: unused-capacity
+    short: spectral-edge
+    tier: 1
+    grounded: true
+    fetched: 2026-12-04
