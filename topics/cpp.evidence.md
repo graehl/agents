@@ -24,3 +24,26 @@ Contributing-model: 4-neon
     C++20 `requires`-constrained overload ambiguity), and note dedicated
     in-place overloads so callers do not pass the same buffer to two
     `__restrict` parameters.
+
+## 2026-12-04 — Correction: a restricted output already covers a scalar reference
+
+Contributing-model: fable-5.2
+
+- **What was wrong:** the entry above says an un-hoisted `T const&` forces
+  reloads or overlap checks "where array pointers are already
+  `__restrict`-annotated". A store through `float* __restrict dst` promises
+  that the elements it modifies are reached through no other lvalue, which
+  includes an independent `float const& v`. Raised by the harsh review of
+  `3ac73c8eab25..c8b42dcbc7b8`.
+- **Check (GCC 15.2, `-O3`, x86-64):** `dst[i] = src[i] * v` with
+  `float* __restrict dst` loads `v` once before the loop and vectorizes with
+  no versioning. Dropping only the `dst` qualifier (with or without one on
+  `src`) makes `-fopt-info-vec` report "loop versioned for vectorization
+  because of possible aliasing", and the scalar fallback multiplies by
+  `(%r8)` from memory on every iteration. A stride-7 store loop
+  `dst[i] = v` behaves the same way without vectorizing the restricted form,
+  so the reload cost is not specific to vectorized loops.
+- **Rule change:** the snapshot guidance stays. A separate `__restrict`
+  entry point is warranted only for an alias dependency that remains in the
+  generated loop, from a store the existing qualifiers do not cover (an
+  unqualified output, a write through `this` or a member).

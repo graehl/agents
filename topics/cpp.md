@@ -37,14 +37,18 @@ but still better avoided.
 
 ## Hot-path aliasing
 
-In hot C++ loops targeting auto-vectorization, check whether aliasing across
-stores forces reloads, blocks vectorization, or emits runtime overlap checks:
+In hot C++ loops, vectorized or scalar, check whether aliasing across stores
+forces reloads, blocks vectorization, or emits runtime overlap checks:
 
 - **Array/buffer args:** annotate disjoint pointers with `__restrict` (and use
   a dedicated in-place overload rather than passing the same buffer to two
   `__restrict` parameters).
 - **`T const&` scalar/value args:** if `T` is cheap to copy and callers want
   its entry value, pass by value or hoist a pre-loop local copy in generic
-  code; if copying is undesirable and hot callers can promise disjointness,
-  provide an opt-in `__restrict` (no-alias) variant alongside the safe
-  default.
+  code. `__restrict` on every pointer the loop stores through already
+  promises those stores miss the referent, so the compiler loads it once.
+  Add an opt-in `__restrict` (no-alias) variant alongside the safe default
+  only when copying is undesirable, hot callers can promise disjointness,
+  and the generated loop still has an alias dependency: a per-iteration
+  reload, or a loop versioned behind an overlap check (GCC
+  `-fopt-info-vec`), from a store the existing qualifiers do not cover.
