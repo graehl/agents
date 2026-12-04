@@ -23,11 +23,12 @@ Mechanical PDF checks and `qmd-venue-pdf` adapter mechanics live in
   or `\baselineskip`, or edit the official `.sty`/`.cls` to fit a page limit.
   Pin unmodified official style files alongside a `VENDORED.md` recording URL,
   revision/date, and SHA-256.
-- **Fonts are checked by name, not width.** `venue-pdf-check --profile <venue>`
-  (`~/agents/scripts/venue-pdf-check`) verifies all fonts are embedded, paper
-  size matches, and the body font is an accepted name. Never substitute a
-  metric clone (e.g., Liberation Serif for Times — ARR desk-rejected a paper
-  for this in 2026-10).
+- **Fonts are checked by name, not width.** `venue-pdf-check`
+  (`~/agents/scripts/venue-pdf-check`) verifies all fonts are embedded. Its
+  only profile is `--profile acl`, which adds paper size and accepted body
+  font names. For every other venue, check paper size and body font by hand
+  against the current call. Never substitute a metric clone (e.g., Liberation
+  Serif for Times — ARR desk-rejected a paper for this in 2026-10).
 - **Double-blind hygiene.** Strip author names, affiliations, ORCIDs,
   acknowledgements, self-identifying repo URLs, and PDF metadata (`pdfauthor`)
   in review builds; cite own prior work in third person.
@@ -58,12 +59,21 @@ Mechanical PDF checks and `qmd-venue-pdf` adapter mechanics live in
 - **Page limit:** **8 pages** main body (camera-ready: **9 pages**); unlimited
   references and appendices in the same PDF (`\newpage \appendix \onecolumn`).
 - **Mandatory excluded sections (unnumbered, after main body, before refs):**
-  - `\section*{AI Use Statement}` (≤ 1 page, required).
+  - `\section*{AI Disclosure Statement}` (≤ 1 page, required; the
+    [generative-AI policy](https://icml.cc/Conferences/2027/UseOfGenerativeAIByAuthors)
+    allows it before or after the references). It covers the authors' own
+    use of generative AI and does not replace methods reporting: when a
+    model is part of the methodology (generating or annotating data,
+    evaluating outputs, producing synthetic data, acting as a pipeline
+    component), describe that use in the main paper in enough detail to
+    understand and reproduce it.
   - `\section*{Impact Statement}` (required).
   - `\section*{Acknowledgements}`: **must be omitted** in blind review;
     camera-ready only.
 - **Easy desk-reject traps:** Overflowing onto page 9; leaving `[accepted]` or
-  Acknowledgements in review PDF; omitting AI Use or Impact Statement;
+  Acknowledgements in review PDF; omitting the AI Disclosure or Impact
+  Statement; leaving a model-in-the-methodology description only in the
+  disclosure statement;
   modifying `icml2027.sty` spacing; non-single-paragraph abstract (>4–6
   sentences triggers camera-ready correction).
 
@@ -165,16 +175,33 @@ prose:
    `acl-short/`). Run:
    ```bash
    ~/agents/scripts/qmd-venue-pdf --config <venue>/qmd-venue-pdf.json --text
-   ~/agents/scripts/venue-pdf-check --profile <venue> --review --text <pdf>
+   # ACL/ARR: font names, A4 and aclpubcheck
+   ~/agents/scripts/venue-pdf-check --profile acl --review --text <pdf>
+   # any other venue: font embedding only
+   ~/agents/scripts/venue-pdf-check --text <pdf>
    ```
+   `acl` is the only profile. For other venues, check paper size, body font,
+   margins and page limit by hand against the venue section above and the
+   current call.
 3. **Short-vs-full content switching:** When a paper targets a short venue
    first (e.g., 4-page ACL short) while preserving a full 8–9 page version for
    arXiv / COLM / ICML:
    - Keep full detail in dedicated `sections/_NN-*.qmd` or appendix fragments.
-   - In `<venue>/qmd-venue-pdf.json`, list only the short-paper main fragments
-     (or move extended ablations into `appendices`), and/or use Quarto
-     conditional blocks (`::: {.content-visible when-profile="full"}` /
-     `when-profile="short"`) with `_quarto.yml` profiles so the same source
-     tree renders both builds cleanly.
+   - The builder takes the main body from the root manuscript's
+     `{{< include >}}` directives, minus the config's `back-matter` and
+     `appendices`; the config has no main-fragment list. Give the short
+     build its own root beside `index.qmd` (e.g., `_short.qmd`) that includes
+     only the shared fragments it keeps, and point the config's `root` at it:
+     ```markdown
+     {{< include sections/_01-intro.qmd >}}
+     {{< include sections/_03-method.qmd >}}
+     {{< include sections/_05-results.qmd >}}
+     {{< include sections/_90-limitations.qmd >}}
+     ```
+     Every fragment named under `abstract`, `back-matter`, or `appendices`
+     must appear in that root.
+   - Alternatively or additionally, use Quarto conditional blocks
+     (`::: {.content-visible when-profile="full"}` / `when-profile="short"`)
+     with `_quarto.yml` profiles so one fragment serves both builds.
    - Never hand-edit generated `.tex` until an explicit cutover recorded per
      [`document-writing-printable`](document-writing-printable.md#markdown-to-latex-refinement).
