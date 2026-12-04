@@ -149,7 +149,7 @@ class ProgramViewTest(unittest.TestCase):
             ['research/mt/dé "quoted".md', "research/re named.md"],
         )
         self.assertEqual(project.dirty("research/mt"), 1)
-        self.assertRegex(project.commit_dates([odd])[odd], r"^\d{4}-\d\d-\d\dT")
+        self.assertRegex(project.commit_dates()[odd], r"^\d{4}-\d\d-\d\dT")
 
     def test_root_pointer_names_a_handoff(self) -> None:
         (self.repo / "research/mt/ROOT.handoff").write_text(
@@ -398,6 +398,43 @@ class ProgramViewTest(unittest.TestCase):
         self.assertEqual(updated["subject"], "add new note")
         self.assertEqual(updated["models"], "4-neon")
         self.assertEqual(updated["session"], note_id)
+
+    def test_last_commit_is_the_one_a_path_limited_git_log_names(self) -> None:
+        def commit(*args: str) -> None:
+            self.git("-c", "user.name=t", "-c", "user.email=t@t", *args)
+
+        def edit(rel: str, text: str, subject: str) -> None:
+            (self.repo / rel).write_text(text, encoding="utf-8")
+            commit("commit", "-qam", subject)
+
+        # Both sides edit one file, and the merge keeps neither side's text.
+        self.git("checkout", "-qb", "side")
+        edit("research/thread.md", "# Side\n", "side")
+        self.git("checkout", "-q", "-")
+        edit("research/thread.md", "# Main\n", "main")
+        subprocess.run(
+            ["git", "-C", str(self.repo), "merge", "-q", "side"],
+            check=False,
+            capture_output=True,
+        )
+        edit("research/thread.md", "# Resolved\n", "resolve")
+        edit("notes.md", "# Notes, edited\n", "notes")
+        commit("commit", "-q", "--allow-empty", "-m", "empty")
+
+        project = program_view.Project(self.repo)
+        self.assertEqual(project.last_commit("research")["subject"], "resolve")
+        self.assertEqual(project.last_commit("research/mt")["subject"], "seed")
+        self.assertEqual(project.last_commit("")["subject"], "notes")
+
+    def test_ignored_root_md_gives_no_focus(self) -> None:
+        self.git("rm", "-q", "--cached", "research/PROGRAM.md", "research/ROOT.md")
+        (self.repo / "research/PROGRAM.md").unlink()
+        (self.repo / ".gitignore").write_text(
+            "handoffs/\nresearch/ROOT.md\n", encoding="utf-8"
+        )
+        root = self.records()[""]
+        self.assertEqual(root["focus"], "")
+        self.assertIsNone(root["root_md"])
 
 
 class CreatedProjectTest(unittest.TestCase):

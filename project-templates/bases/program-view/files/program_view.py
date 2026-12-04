@@ -137,18 +137,18 @@ def is_handout(rel: str) -> bool:
     )
 
 
+Commit = tuple[str, str, str, str]  # full sha, short sha, committer date, subject
+
+
 class _GitHistory:
     """Single-pass Git history index for a repository at one `(head, notes)` state."""
 
-    __slots__ = ("commit_details", "dir_commits", "file_dates")
+    __slots__ = ("commit_details", "last_change")
 
-    def __init__(
-        self,
-        file_dates: dict[str, str],
-        dir_commits: dict[str, tuple[str, str, str, str]],
-    ) -> None:
-        self.file_dates = file_dates
-        self.dir_commits = dir_commits
+    def __init__(self, last_change: dict[str, Commit]) -> None:
+        # Path (a file, a directory, or "" for the root) to the commit
+        # `git log -1 -- <path>` names.
+        self.last_change = last_change
         self.commit_details: dict[str, tuple[str, str]] = {}
 
 
@@ -167,38 +167,58 @@ def _rev_parse_quiet(root: Path, ref: str) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
+def _with_ancestors(files: Iterable[str]) -> set[str]:
+    """The files, every directory above one, and "" for the root."""
+    touched: set[str] = set()
+    for path in files:
+        while path not in touched:
+            touched.add(path)
+            path = path.rpartition("/")[0]
+    return touched
+
+
 def _build_history(root: Path) -> _GitHistory:
-    """Walk Git history once without pathspecs (far faster than glob pathspecs)
-    to record each file's last commit date and each directory's last commit."""
+    """The last commit that changed each path, from one walk of Git history
+    without pathspecs (far faster than a walk per path or glob pathspecs).
+
+    A commit changed a path when the path differs from every parent, as a
+    path-limited `git log` judges: an empty commit changed nothing, and a
+    merge changed what its result did not take whole from one side. `-m`
+    lists a merge once per parent it differs from, with that difference."""
     fields = git_fields(
         root,
         "log",
         "-z",
+        "-m",
         "--no-renames",
-        "--format=%x01%H%x09%h%x09%cI%x09%s",
+        "--format=%x01%H%x09%h%x09%cI%x09%P%x09%s",
         "--name-only",
     )
-    file_dates: dict[str, str] = {}
-    dir_commits: dict[str, tuple[str, str, str, str]] = {}
-    current: tuple[str, str, str, str] | None = None
+    last_change: dict[str, Commit] = {}
+    commit: Commit | None = None
+    parents = 0
+    differences: list[list[str]] = []  # one list of changed files per parent
+
+    def record() -> None:
+        if commit is None or len(differences) < max(parents, 1):
+            return  # nothing differs from some parent
+        changed = set.intersection(*map(_with_ancestors, differences))
+        for path in changed:
+            last_change.setdefault(path, commit)
+
     for entry in fields:
         entry = entry.removeprefix("\n")
         if entry.startswith("\x01"):
-            parts = entry[1:].split("\t", 3)
-            if len(parts) == 4:
-                current = (parts[0], parts[1], parts[2], parts[3])
-                if "" not in dir_commits:
-                    dir_commits[""] = current
-        elif current is not None and entry:
-            if entry not in file_dates:
-                file_dates[entry] = current[2]
-            directory = entry
-            while "/" in directory:
-                directory = directory.rpartition("/")[0]
-                if directory in dir_commits:
-                    break
-                dir_commits[directory] = current
-    return _GitHistory(file_dates=file_dates, dir_commits=dir_commits)
+            sha, short, date, parent_shas, subject = entry[1:].split("\t", 4)
+            if commit is None or sha != commit[0]:
+                record()
+                commit, parents = (sha, short, date, subject), len(parent_shas.split())
+                differences = []
+            differences.append([])
+        elif entry:
+            differences[-1].append(entry)
+    record()
+    return _GitHistory(last_change)
 
 
 def _cached_history(root: Path, head_sha: str, notes_sha: str) -> _GitHistory:
@@ -308,7 +328,7 @@ class Project:
             return
         history = self._get_history()
         shas = [
-            history.dir_commits[rel][0] for rel in rels if rel in history.dir_commits
+            history.last_change[rel][0] for rel in rels if rel in history.last_change
         ]
         self._fetch_commit_details(shas)
 
@@ -318,7 +338,7 @@ class Project:
         if not self.has_commits:
             return {}
         history = self._get_history()
-        entry = history.dir_commits.get(rel)
+        entry = history.last_change.get(rel)
         commit: dict[str, str] = {}
         if entry is not None:
             full_sha, short_sha, date, subject = entry
@@ -335,11 +355,13 @@ class Project:
         self._commits[rel] = commit
         return commit
 
-    def commit_dates(self, rels: list[str] | None = None) -> dict[str, str]:
-        """Last commit date of each committed file, from one `git log` walk."""
-        if (rels is not None and not rels) or not self.has_commits:
+    def commit_dates(self) -> dict[str, str]:
+        """Last commit date of each committed path, from one `git log` walk."""
+        if not self.has_commits:
             return {}
-        return self._get_history().file_dates
+        return {
+            path: commit[2] for path, commit in self._get_history().last_change.items()
+        }
 
     def dirty(self, rel: str) -> int:
         prefix = rel.rstrip("/") + "/" if rel else ""
@@ -500,11 +522,12 @@ class Program:
         self.homes = [rel or "."]
 
     def home_file(self, name: str) -> Path | None:
-        """The first `name` directly in one of the program's home directories."""
+        """The first `name` directly in one of the program's home directories,
+        among the files Git lists: an ignored file is not shown."""
         for home in self.homes:
-            path = self.project.root / home / name
-            if path.is_file():
-                return path
+            rel = name if home == "." else f"{home}/{name}"
+            if rel in self.files:
+                return self.project.root / rel
         return None
 
     def owned(self, predicate) -> list[str]:
