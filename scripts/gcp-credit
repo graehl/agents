@@ -5,12 +5,17 @@
 Google publishes no API for a billing credit's "remaining value"; only the
 console shows it. This tool records that figure once (`anchor`), then
 subtracts the credit the Cloud Billing BigQuery export shows applied to
-usage since: remaining = anchor + later grants - credit applied since anchor.
+usage since: exported = anchor + later grants - credit applied since anchor.
+
+The export is written daily, so that figure can trail real usage by a day.
+The current figure therefore also subtracts an estimate of machine time the
+export has not reached: GCP clusters in SkyPilot's own history (keyed by
+cluster, so nothing is logged twice) and machines rented outside SkyPilot
+that were logged with `rental` (keyed by machine id, last record wins).
 
 Setup, once: in the console under Billing > Billing export, enable "Standard
 usage cost" into the dataset this tool reads (default `billing_export` in the
-gcloud default project). Export rows trail real usage by some hours, so the
-figure is as fresh as `exported_through`.
+gcloud default project).
 
 Spec: topics/helper-scripts.md § gcp-credit.
 """
@@ -22,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -36,12 +42,15 @@ from acli.args import add_standard_args, argument_parser
 DEFAULT_DATASET = "billing_export"
 DEFAULT_CREDIT_MATCH = "PROMOTION"
 _TABLE_RE = re.compile(r"[A-Za-z0-9_.:-]+")
+_ISO = "%Y-%m-%dT%H:%M:%SZ"
 
-# One row: how fresh the export is, and credit applied since the anchor by credit.
+# One row: how far the export reaches, and credit applied since the anchor by credit.
 STATUS_SQL = """
 SELECT
   (SELECT FORMAT_TIMESTAMP('%FT%TZ', MAX(export_time)) FROM `{table}`)
     AS exported_through,
+  (SELECT FORMAT_TIMESTAMP('%FT%TZ', MAX(usage_end_time)) FROM `{table}`)
+    AS usage_through,
   ARRAY(
     SELECT AS STRUCT
       c.type AS type,
@@ -57,7 +66,7 @@ SELECT
 
 
 def ledger_path() -> Path:
-    """The append-only log of anchors and grants the balance is computed from."""
+    """The append-only log of anchors, grants and rentals behind every figure."""
     state = os.environ.get("XDG_STATE_HOME", "").strip()
     base = Path(state).expanduser() if state else Path.home() / ".local" / "state"
     return base / "gcp-credit" / "ledger.jsonl"
@@ -74,7 +83,12 @@ def utc_iso(value: str | None) -> str:
             die(f"Not an ISO-8601 time: {value!r}", ExitCode.USAGE)
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return moment.astimezone(timezone.utc).strftime(_ISO)
+
+
+def epoch(iso: str) -> float:
+    """Seconds since the epoch of a time `utc_iso` produced."""
+    return datetime.strptime(iso, _ISO).replace(tzinfo=timezone.utc).timestamp()
 
 
 def read_ledger() -> list[dict[str, Any]]:
@@ -85,13 +99,103 @@ def read_ledger() -> list[dict[str, Any]]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
-def append_ledger(kind: str, amount: float, at: str) -> dict[str, Any]:
-    record = {"kind": kind, "amount": amount, "at": at, "recorded": utc_iso(None)}
+def append_ledger(record: dict[str, Any]) -> dict[str, Any]:
+    record = {**record, "recorded": utc_iso(None)}
     path = ledger_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record) + "\n")
     return record
+
+
+def current_rentals(ledger: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Each logged machine's latest record: relogging a machine replaces it."""
+    return {r["id"]: r for r in ledger if r["kind"] == "rental"}
+
+
+def seconds_after(
+    intervals: list[list[float | None]], horizon: float, now: float
+) -> tuple[float, float]:
+    """(seconds of the intervals later than `horizon`, seconds in all).
+
+    An interval with no end is still running and ends at `now`.
+    """
+    after = total = 0.0
+    for start, end in intervals:
+        end = now if end is None else end
+        total += max(0.0, end - start)
+        after += max(0.0, end - max(start, horizon))
+    return after, total
+
+
+def pending_sky(
+    clusters: list[dict[str, Any]], horizon: float, now: float
+) -> list[dict[str, Any]]:
+    """SkyPilot's GCP clusters' estimated cost for time later than `horizon`."""
+    pending = []
+    for cluster in clusters:
+        if cluster.get("cloud") != "GCP":
+            continue
+        intervals = cluster.get("usage_intervals") or []
+        after, total = seconds_after(intervals, horizon, now)
+        if after <= 0:
+            continue
+        cost = float(cluster.get("total_cost") or 0.0)
+        pending.append(
+            {
+                "source": "sky",
+                "id": cluster.get("cluster_hash"),
+                "name": cluster.get("name"),
+                "seconds": round(after),
+                "estimate": round(cost * after / total, 4),
+                "running": any(end is None for _, end in intervals),
+            }
+        )
+    return pending
+
+
+def pending_rentals(
+    rentals: dict[str, dict[str, Any]], horizon: float, now: float
+) -> list[dict[str, Any]]:
+    """Logged non-SkyPilot machines' cost for time later than `horizon`."""
+    pending = []
+    for rental in rentals.values():
+        end = epoch(rental["end"]) if rental["end"] else None
+        after, _ = seconds_after([[epoch(rental["start"]), end]], horizon, now)
+        if after <= 0:
+            continue
+        pending.append(
+            {
+                "source": "rental",
+                "id": rental["id"],
+                "name": rental["id"],
+                "seconds": round(after),
+                "estimate": round(rental["hourly"] * after / 3600, 4),
+                "running": end is None,
+            }
+        )
+    return pending
+
+
+def sky_clusters() -> tuple[list[dict[str, Any]], str]:
+    """(every cluster SkyPilot remembers, "ok" or why there are none)."""
+    try:
+        done = subprocess.run(
+            ["sky", "cost-report", "--days", "0", "-o", "json"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [], f"unavailable: {exc}"
+    if done.returncode != 0:
+        return [], f"unavailable: {done.stderr.strip()[-300:]}"
+    try:
+        return json.loads(done.stdout), "ok"
+    except ValueError as exc:
+        return [], f"unavailable: unreadable cost report ({exc})"
 
 
 def gcloud_value(*args: str) -> str:
@@ -145,7 +249,8 @@ def export_table(args: Any) -> tuple[str, str]:
     return project, table
 
 
-def query_credit_use(project: str, table: str, since: str) -> dict[str, Any]:
+def query_credit_use(project: str, table: str, since: str) -> dict[str, Any] | None:
+    """The export's status row, or None while the export table does not exist."""
     try:
         done = subprocess.run(
             [
@@ -169,13 +274,7 @@ def query_credit_use(project: str, table: str, since: str) -> dict[str, Any]:
     if done.returncode != 0:
         message = (done.stdout + done.stderr).strip()[-600:]
         if "Not found: Table" in message:
-            die(
-                f"Billing export table {table} does not exist yet. Enable "
-                "'Standard usage cost' under Billing > Billing export in the "
-                "console; the table appears within a few hours.",
-                ExitCode.NOT_FOUND,
-                detail={"table": table},
-            )
+            return None
         die(f"bq query failed: {message}", ExitCode.UNAVAILABLE)
     rows = json.loads(done.stdout)
     return rows[0]
@@ -196,6 +295,8 @@ def verb_status(args: Any) -> int:
     grants = [r for r in ledger if r["kind"] == "grant" and r["at"] >= anchor["at"]]
     project, table = export_table(args)
     row = query_credit_use(project, table, anchor["at"])
+    export_exists = row is not None
+    row = row or {}
 
     match = re.compile(args.credit_match)
     credits = []
@@ -204,29 +305,67 @@ def verb_status(args: Any) -> int:
         credits.append({**credit, "used": float(credit["used"]), "counted": counted})
     used = sum(c["used"] for c in credits if c["counted"])
     granted = sum(g["amount"] for g in grants)
-    remaining = anchor["amount"] + granted - used
+    exported = anchor["amount"] + granted - used
+
+    # Machine time later than the export reaches is not in `used` yet.
+    usage_through = max(row.get("usage_through") or anchor["at"], anchor["at"])
+    horizon, now = epoch(usage_through), time.time()
+    clusters, sky = sky_clusters()
+    pending = pending_sky(clusters, horizon, now)
+    pending += pending_rentals(current_rentals(ledger), horizon, now)
+    pending_total = sum(p["estimate"] for p in pending)
+    estimate = exported - pending_total
+
     result = {
-        "remaining": round(remaining, 2),
+        "remaining_estimate": round(estimate, 2),
+        "remaining_exported": round(exported, 2),
+        "stale": "remaining_exported comes from a daily billing export and can "
+        "trail real usage by a day; remaining_estimate also subtracts machine "
+        "time since usage_through",
+        "pending_estimate": round(pending_total, 4),
+        "pending": pending,
+        "sky": sky,
+        "export": "ok" if export_exists else "missing",
+        "exported_through": row.get("exported_through"),
+        "usage_through": usage_through,
         "used_since_anchor": round(used, 6),
         "granted_since_anchor": granted,
         "anchor": {"amount": anchor["amount"], "at": anchor["at"]},
-        "exported_through": row.get("exported_through"),
         "credits": credits,
         "table": table,
         "ledger": str(ledger_path()),
     }
-    text = (
-        f"remaining ${remaining:.2f} = ${anchor['amount']:.2f} at {anchor['at']}"
-        f" + ${granted:.2f} granted - ${used:.2f} applied"
-        f" (export through {row.get('exported_through') or 'no rows yet'})"
+    if not export_exists:
+        reach = f"NO BILLING EXPORT YET ({table} missing): nothing billed is counted"
+    else:
+        reach = (
+            "STALE UP TO A DAY (daily billing export, written "
+            f"{row.get('exported_through') or 'never'})"
+        )
+    machines = ", ".join(
+        f"{p['name']} ${p['estimate']:.2f}{' running' if p['running'] else ''}"
+        for p in pending
     )
-    emit(result, fmt, text=text)
+    lines = [
+        f"~${estimate:.2f} left now (estimate) = ${exported:.2f} exported"
+        f" - ${pending_total:.2f} machine time since {usage_through}"
+        + (f" ({machines})" if machines else ""),
+        (
+            f"${exported:.2f} exported: {reach} = ${anchor['amount']:.2f} at "
+            f"{anchor['at']} + ${granted:.2f} granted - ${used:.2f} applied"
+        ),
+    ]
+    if sky != "ok":
+        lines.append(f"SkyPilot history {sky}: its clusters are not in the estimate")
+    emit(result, fmt, text="\n".join(lines))
     return 0
 
 
 def verb_ledger_entry(args: Any) -> int:
     fmt = resolve_format(args)
-    record = append_ledger(args.kind, args.amount, utc_iso(args.as_of))
+    record = append_ledger(
+        {"kind": args.kind, "amount": args.amount, "at": utc_iso(args.as_of)}
+    )
     emit(
         {**record, "ledger": str(ledger_path())},
         fmt,
@@ -235,12 +374,37 @@ def verb_ledger_entry(args: Any) -> int:
     return 0
 
 
+def verb_rental(args: Any) -> int:
+    fmt = resolve_format(args)
+    known = current_rentals(read_ledger()).get(args.id, {})
+    hourly = args.hourly if args.hourly is not None else known.get("hourly")
+    if hourly is None:
+        die(f"First record of {args.id!r} needs --hourly", ExitCode.USAGE)
+    start = utc_iso(args.start) if args.start else known.get("start") or utc_iso(None)
+    end = utc_iso(args.end) if args.end else known.get("end")
+    if args.ended and end is None:  # a repeated --ended keeps the first end
+        end = utc_iso(None)
+    if end is not None and end < start:
+        die(f"Rental ends ({end}) before it starts ({start})", ExitCode.USAGE)
+    record = append_ledger(
+        {"kind": "rental", "id": args.id, "hourly": hourly, "start": start, "end": end}
+    )
+    emit(
+        {**record, "ledger": str(ledger_path())},
+        fmt,
+        text=f"rental {args.id} ${hourly:.4f}/h {start} to {end or 'running'}"
+        f" -> {ledger_path()}",
+    )
+    return 0
+
+
 def build_parser():
     parser = argument_parser(
         prog="gcp-credit",
         description="Remaining Google Cloud promotional credit: a console figure "
-        "recorded once, less credit the BigQuery billing export shows applied "
-        "since (a few seconds; one result on stdout). "
+        "recorded once, less credit the daily BigQuery billing export shows "
+        "applied since, less an estimate of machine time the export has not "
+        "reached (up to a minute; one result on stdout). "
         "Spec: topics/helper-scripts.md § gcp-credit.",
         capabilities=(),
     )
@@ -280,6 +444,19 @@ def build_parser():
         )
         add_standard_args(p)
         p.set_defaults(func=verb_ledger_entry, kind=kind)
+
+    p = sub.add_parser(
+        "rental",
+        help="Record a GCP machine rented outside SkyPilot; relogging the same "
+        "id replaces its record, keeping what is not passed again",
+    )
+    p.add_argument("id", help="The machine's stable id, e.g. its instance name")
+    p.add_argument("--hourly", type=float, help="Dollars per hour, disks included")
+    p.add_argument("--start", help="ISO-8601 start (default now on first record)")
+    p.add_argument("--end", help="ISO-8601 end; omitted while it runs")
+    p.add_argument("--ended", action="store_true", help="It ended just now")
+    add_standard_args(p)
+    p.set_defaults(func=verb_rental)
     return parser
 
 

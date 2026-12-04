@@ -28,7 +28,16 @@ the current host remain governed by [`RUNS.md`](../RUNS.md) and
   GCP spend near or past `$40`, never leave stopped clusters or orphaned
   persistent disks/buckets accruing storage charges (`sky down`, not `sky stop`),
   and shift short GPU runs to Colab compute units (`colab usage`, separate pool)
-  when conserving GCP credit.
+  when conserving GCP credit. **Keep the credit's current view reliable
+  (2026-12-04):** run `gcp-credit --text` before launching on GCP and budget
+  against its estimate, since the billing export behind the exported figure
+  is up to a day stale. Rent GCP machines through `sky`, whose cluster history
+  the estimate reads without any logging. A GCP machine rented any other way
+  (`gcloud compute instances create`, the console) is logged when it starts,
+  `gcp-credit rental <instance-name> --hourly <rate with disks>`, and again
+  when it stops, `gcp-credit rental <instance-name> --ended`; logging the
+  same instance again replaces its span, so log again whenever unsure
+  (`helper-scripts.md` § gcp-credit).
 - **Google Colab CLI (`colab`, `google-colab-cli`)** — default for fast (~20s
   spin-up), zero-quota-friction single-GPU or TPU probes, notebook execution,
   and short (<2h) scripts with small or public datasets. Avoid for multi-hour

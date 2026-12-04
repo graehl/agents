@@ -1229,6 +1229,23 @@ the console shows; `status` subtracts the credit the Cloud Billing BigQuery
 export shows applied to usage that started after the anchor, and adds any
 `grant` recorded since.
 
+That export is written daily, so the exported figure can trail real usage
+by a day. `status` therefore leads with a current estimate that also
+subtracts machine time later than the export's newest usage row, from two
+records that each count a machine once:
+
+- SkyPilot's own cluster history (`sky cost-report`), which keys every
+  cluster by `cluster_hash` and keeps its usage intervals. A GCP machine
+  launched through `sky` needs no logging.
+- `rental` records for GCP machines rented any other way, keyed by a
+  machine id. The latest record per id is the machine's one span, so
+  logging the same machine again replaces its span.
+
+The estimate prices SkyPilot clusters at SkyPilot's rate and rentals at
+their logged hourly rate. It leaves out what neither record holds: disks
+and buckets that outlive a machine, network egress, and API usage such as
+Vertex AI. The daily export catches those up.
+
 **Setup, once per billing account**: create a BigQuery dataset (default
 `billing_export` in the gcloud default project), then in the console under
 Billing > Billing export enable "Standard usage cost" into it. The export
@@ -1236,25 +1253,45 @@ table appears within a few hours.
 
 **CLI** (`acli: 1`), using the `gcloud` and `bq` logins:
 - `gcp-credit [status] [--project P] [--dataset D] [--billing-account ID] [--table T] [--credit-match REGEX]`
-  — remaining credit, the amount applied since the anchor, and per-credit
-  rows marked `counted` when `--credit-match` (default `PROMOTION`, matched
-  against `<credit type> <credit name>`) selects them.
+  — `remaining_estimate` (current), `remaining_exported` (as of the daily
+  export), the `pending` machines between them, and per-credit rows marked
+  `counted` when `--credit-match` (default `PROMOTION`, matched against
+  `<credit type> <credit name>`) selects them. Takes about 15 seconds,
+  most of it SkyPilot.
 - `gcp-credit anchor <dollars> [--as-of ISO]` — record the console's
   remaining value as the new baseline.
-- `gcp-credit grant <dollars> [--as-of ISO]` — record a later grant.
+- `gcp-credit grant <dollars> [--as-of ISO]` — record a later grant, such
+  as each month's.
+- `gcp-credit rental <id> [--hourly DOLLARS] [--start ISO] [--end ISO | --ended]`
+  — record a GCP machine rented outside SkyPilot. The first record of an
+  id needs `--hourly` and starts now unless `--start` is given; a later
+  record keeps whatever it does not pass again, and a repeated `--ended`
+  keeps the first end. A record without an end counts as running until
+  one is logged.
 
 **Post-conditions**:
 - The ledger is append-only JSONL at
   `${XDG_STATE_HOME:-~/.local/state}/gcp-credit/ledger.jsonl`; the newest
-  anchor wins, and only grants at or after it count.
-- Export rows trail usage by hours; `exported_through` says how far the
-  data reaches. A credit that expires unused is not seen: re-anchor from
-  the console after a grant or an expiry to correct drift.
-- Exit 4 with guidance when no anchor exists or the export table does not
-  exist yet.
+  anchor wins, only grants at or after it count, and the newest record of
+  each rental id wins.
+- `usage_through` is the export's newest usage end, or the anchor time
+  when that is later or the export has no rows; machine time after it is
+  the pending estimate. `exported_through` is when the export last wrote.
+- While the export table does not exist, `export` is `missing`, the text
+  says so, and the exported figure is the anchor plus grants alone.
+- `sky` is `ok` or says why SkyPilot's history could not be read, in which
+  case its clusters are absent from the estimate and the text says so.
+- A credit that expires unused is not seen: re-anchor from the console
+  after an expiry, or whenever the two figures should be reconciled.
+- Exit 4 with guidance when no anchor exists.
 
 **Example**: `gcp-credit --text` →
-`remaining $33.86 = $36.36 at 2026-12-05T00:00:00Z + $0.00 granted - $2.50 applied (export through 2026-12-05T03:00:00Z)`.
 
-**Canonical source**: `scripts/gcp-credit` (in this repo).
+```text
+~$31.94 left now (estimate) = $33.86 exported - $1.92 machine time since 2026-12-05T03:00:00Z (sr-g4-v3 $1.92 running)
+$33.86 exported: STALE UP TO A DAY (daily billing export, written 2026-12-05T09:10:00Z) = $36.36 at 2026-12-05T00:00:00Z + $0.00 granted - $2.50 applied
+```
+
+**Canonical source**: `scripts/gcp-credit` (in this repo); tests in
+`tests/test_gcp_credit.py`.
 **Install target**: `~/bin/gcp-credit` (symlink by default).
