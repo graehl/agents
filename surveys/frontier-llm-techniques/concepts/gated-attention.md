@@ -52,10 +52,10 @@ where \(Y = \operatorname{Concat}(\text{head}_1, \dots, \text{head}_q) \in \math
 - **Where `G1` pays off most:**
   - **From-scratch pretraining** (co-adapts before attention sinks form; avoids the converged-basin trap of post-hoc CPT).
   - **Deep stacks, aggressive GQA, and MoE** — where \(W_V^k W_O^k\) rank sharing is tightest and deep-PreNorm training instability binds.
-  - **Long-context / RoPE-YaRN extrapolation** — sink removal is the primary driver of the `31.65 → 58.82` 128k RULER lift.
+  - **Long-context / RoPE-YaRN extrapolation** — sink removal is the primary driver of the `31.65 → 58.82` 128k RULER lift, measured with elementwise `G1`.
   - **Activation-quantized inference (`W8A8` / `W4A8`)** — the ~10× `M-Act` reduction directly targets activation outliers (less relevant when per-channel weight-only `int8` is already lossless).
   - **Causal / autoregressive decoders** benefit most from sink elimination; bidirectional encoders still gain the \(W_V^k W_O^k\) nonlinearity and BOS/silence-frame sink relief.
-- **Capacity vs. optimization cost:** At fixed parameter count (narrowed FFN), from-scratch `G1` makes a model strictly more capable (`1.7B` dense @ 3.5T tokens) and **reduces optimization effort** (nearly eliminates loss spikes and converts 2× higher LR / larger batch sizes into better final quality, for `<2%` step-time overhead).
+- **Capacity vs. optimization cost:** At fixed parameter count (narrowed FFN), from-scratch elementwise `G1` scored better in the one 1.7B dense run at 3.5T tokens (PPL `6.180 → 6.130`, HumanEval `34.15 → 37.80`, MMLU `59.10 → 59.61`, GSM8k `69.07 → 70.20`) and **reduces optimization effort** (nearly eliminates loss spikes and converts 2× higher LR / larger batch sizes into better final quality, for `<2%` step-time overhead).
 - **Architectural relatives (do not conflate with `G1`):**
   - *Literal `G1`:* `Qwen3.5` (`Qwen3_5Attention`, doubled `q_proj` split into `(Q, gate)` with post-SDPA `sigmoid(gate)`).
   - *Partial nonlinearity without sparse query gating:* `Gemma 4` (`v_norm` = parameterless RMSNorm on \(V\), pre-SDPA; retains strong attention sinks); `Zipformer` (`NonlinAttention` branch \(O = (y \odot A(\tanh(s) \odot v)) W_O\), linear query gate \(y\) rather than sparse sigmoid); `Conformer` / `FastConformer` / `w2v-BERT` (GLU gating is in the conv module, not attention).
