@@ -54,7 +54,9 @@ the links to look for it; a request within `--rewalk-after` seconds (default
 5) of the last walk's start reuses that walk's answer, so a burst of such
 requests costs one walk, and a newly written link works once that window
 passes. A path stays servable until the server restarts, even after its last
-link is gone.
+link is gone. A restart that reuses the previous run's cached project pages
+also serves what those pages link, until the first regenerated pages replace
+them.
 Paths with a segment beginning with `.` are never served, and the view writes
 nothing into the repository.
 

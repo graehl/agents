@@ -976,6 +976,8 @@ def seed_nodes(graph: LinkGraph, roots: list[str]) -> list[str]:
 class Reachability:
     """Paths servable because links reach them from the seeds. The set only
     grows (graehl, 2026-10-15): a path stays servable after its last link goes.
+    The one exception is `restart` (graehl, 2026-12-04): a warm start admits
+    from the previous run's cached pages only until this run's first pages.
     Concurrent misses share one walk and use links as soon as they are found.
     A miss within `rewalk_after` seconds of a successful walk's start reuses
     its answer, so a burst of unlinked requests costs one walk, not one each."""
@@ -988,6 +990,7 @@ class Reachability:
     ):
         self.graph, self.seeds, self.rewalk_after = graph, seeds, rewalk_after
         self.allowed: set[str] = set(seeds())
+        self._restarts = 0
         self._changed = threading.Condition()
         self._scan: Future[None] | None = None
         self._scan_started = 0.0
@@ -1026,21 +1029,35 @@ class Reachability:
             if until is None or until not in self.allowed:
                 scan.result()
 
+    def restart(self) -> None:
+        """Forget every admission and begin again from the current seeds."""
+        with self._changed:
+            self._restarts += 1
+            self.allowed = set(self.seeds())
+            self._scan_started = -float("inf")
+            self._changed.notify_all()
+
     def _discover(self, scan: Future[None]) -> None:
         try:
             started = time.monotonic()
-            with self._changed:
-                self.allowed.update(self.seeds())
-                reached = set(self.allowed)
-                self._changed.notify_all()
-            frontier = deque(reached)
-            while frontier:
-                links = self.graph.links(frontier.popleft())
-                frontier.extend(links - reached)
-                reached.update(links)
+            while True:  # walk again from the new seeds if restarted meanwhile
                 with self._changed:
-                    self.allowed.update(links)
+                    restarts = self._restarts
+                    self.allowed.update(self.seeds())
+                    reached = set(self.allowed)
                     self._changed.notify_all()
+                frontier = deque(reached)
+                while frontier:
+                    links = self.graph.links(frontier.popleft())
+                    with self._changed:
+                        if restarts != self._restarts:
+                            break
+                        self.allowed.update(links)
+                        self._changed.notify_all()
+                    frontier.extend(links - reached)
+                    reached.update(links)
+                else:
+                    break
             log(
                 "reach",
                 f"{len(reached)} reachable paths in {time.monotonic() - started:.2f}s",
@@ -1140,8 +1157,13 @@ class LiveSite:
             rewalk_after,
         )
         self.pages.on_generated = self._on_pages_generated
+        # Admissions so far came from the previous run's cached pages.
+        self._admitted_from_cache = self.pages.made is not None
 
     def _on_pages_generated(self, pages: dict[str, str]) -> None:
+        if self._admitted_from_cache:
+            self._admitted_from_cache = False
+            self.reach.restart()
         self.reach.admit(pages)
         for rel in pages:
             self.reach.admit_links_of(rel, self.graph.links(rel))

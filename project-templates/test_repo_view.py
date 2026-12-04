@@ -453,6 +453,32 @@ class RepoViewTest(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "cached pages never refreshed")
             time.sleep(0.1)
 
+    def test_restart_drops_links_only_the_cached_pages_had(self) -> None:
+        self.write(
+            "scripts/dash.py",
+            "import time\n"
+            "def pages(root):\n"
+            "    if (root / 'unlink').exists():\n"
+            "        time.sleep(1)\n"
+            "        return {'index.html': 'no link'}\n"
+            "    return {'index.html': '<a href=\"img/unlinked.txt\">file</a>'}\n",
+        )
+        first = self.serve("--pages", "scripts/dash.py:pages")
+        self.get(first + "/")
+        self.assertEqual(self.get(first + "/img/unlinked.txt")[0], 200)
+
+        # While the slow first generation runs, the cached page and its link serve.
+        self.write("unlink", "")
+        second = self.serve("--pages", "scripts/dash.py:pages")
+        self.assertIn("img/unlinked.txt", self.get(second + "/")[2])
+        self.assertEqual(self.get(second + "/img/unlinked.txt")[0], 200)
+        deadline = time.monotonic() + 10
+        while "img/unlinked.txt" in self.get(second + "/")[2]:
+            self.assertLess(time.monotonic(), deadline, "cached pages never refreshed")
+            time.sleep(0.1)
+        time.sleep(0.2)  # the pages are visible just before their admissions land
+        self.assertEqual(self.get(second + "/img/unlinked.txt")[0], 404)
+
     def test_restart_with_fewer_roots_serves_only_what_they_reach(self) -> None:
         self.write(
             "scripts/dash.py", "def pages(root):\n    return {'index.html': 'x'}\n"
