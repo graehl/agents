@@ -7,7 +7,7 @@
 Fresh 2025–2026 `single-source` or `contested` claims that directly affect live architectural decisions:
 
 ### 1. Direct ST scales better than CoT (`ASR → ST`) under heavy pseudo-ST (`pareras2026-revisiting-direct`)
-- **Claim & mechanism:** Scaling pseudo-ST from 0% to 100% (~30.1k repeated h), CoT peaks at 20% and degrades ASR WER by +7.4–13%, while Direct ST scales monotonically with roughly half the generated tokens.
+- **Claim & mechanism:** Scaling pseudo-ST from 0% to 100% (~30.1k repeated h), CoT peaks at 20% and degrades ASR WER by +7.4–13%, while Direct ST scales monotonically; the authors state, without measuring it, that Direct needs roughly half the computational resources of CoT.
 - **Incumbent & improvement:** vs. CoT (`ASR <sep> ST`); Direct narrows the gap from ~7 XCOMET-XL to near-parity on `ca→x` (8,875 h), though `Direct_aug100` still trails `CoT_aug20` on average.
 - **Regime:** Frozen mHuBERT-25Hz 500-centroid DSUs + `salamandraTA-7B-Instruct`, 6 European languages, FLEURS.
 - **Author control & confounds:** Authors control training/eval; uses **discrete speech units (DSUs)** rather than continuous Whisper/Seamless/Conformer encoders, and repeats pseudo-ST epochs rather than scaling unique speech hours.

@@ -2,7 +2,7 @@
 
 ## 2026-12-02 — 4-neon (medium)
 
-**Purpose:** Tests whether CoT's advantage over Direct S2TT persists as pseudo-labeled S2TT data scales, finding that CoT saturates early and degrades ASR while Direct scales monotonically with roughly half the generated tokens.
+**Purpose:** Tests whether CoT's advantage over Direct S2TT persists as pseudo-labeled S2TT data scales, finding that CoT saturates early and degrades ASR while Direct scales monotonically; the authors also claim, without measuring it, roughly half the computational resources.
 
 **Read:** Full paper — Abstract & §1 Introduction (`extract/pareras2026-revisiting-direct/html/2510.03093.md:7-36`), §2 Methodology (`:37-68`), §3 Experimental Setup & Table 1 (`:69-190`), §4 Results & Table 2 (`:191-265`), §5 Conclusions (`:266-273`), References (`:278-305`), plus prompt templates extracted from Figure 2 SVGs (`html/figures/028a5832...svg`, `00d31a88...svg`).
 
@@ -16,7 +16,7 @@
   - `en→x`: **33.24 vs 30.32 BLEU** (+2.92), **88.6 vs 86.0 xCOMET** (+2.6) — narrowest gap because `en` has 46.4k h ASR (`:264`).
 - **Direct scales monotonically; CoT peaks at 20% and degrades (Figs. 3a & 4, `:234`, `:262-265`):** Both `CoT_aug` and `CoT†_aug` peak at **20% `S2TT_pl`** and then steadily decline through 100%, whereas `Direct_aug` improves monotonically up to `Direct_aug100`. However, **negative/nuanced result:** even at 100% `S2TT_pl`, `CoT_aug20` and `CoT†_aug20` peaks remain higher than `Direct_aug100` on average; only on `ca→x` (largest `S2TT_pl` source at 8,875h) does `Direct_aug100` nearly match `CoT_aug20` (`:234`, `:264`).
 - **Mechanism — CoT degrades ASR WER as pseudo-ST scales (Fig. 3b, `:236`, `:260`):** `Direct_aug` maintains stable ASR WER across all scales, whereas `CoT_aug` degrades WER by up to **+7.4% relative** and `CoT†_aug` by up to **+13% relative** vs. their baselines, mirroring the S2TT drop. Masking transcription loss (`CoT_aug`) reduces but does not fix the WER regression (authors hypothesize it reduces the effective ASR task ratio by turning `S2TT_pl` into speech-conditioned T2TT). T2TT stays stable (~ +2 xCOMET) for all three, with Direct slightly lower (`:238`).
-- **Efficiency (`:270`):** Direct requires roughly **half the generation compute** of CoT (no intermediate transcript decoding) and is simpler to implement.
+- **Efficiency (`:270`):** The authors state that Direct "requires roughly half the computational resources of CoT" and is simpler to implement; the paper reports no token counts or timings. That the saving comes from skipping the intermediate transcript is our inference.
 
 ### What it means for our survey
 
