@@ -34,3 +34,17 @@ that makes an observable material performance difference. The exception is
 a facility whose efficient use requires the full template in the caller's
 hands. A forward-declared template struct in a public header is negligible
 but still better avoided.
+
+## Hot-path aliasing
+
+In hot C++ loops targeting auto-vectorization, check whether aliasing across
+stores forces reloads, blocks vectorization, or emits runtime overlap checks:
+
+- **Array/buffer args:** annotate disjoint pointers with `__restrict` (and use
+  a dedicated in-place overload rather than passing the same buffer to two
+  `__restrict` parameters).
+- **`T const&` scalar/value args:** if `T` is cheap to copy and callers want
+  its entry value, pass by value or hoist a pre-loop local copy in generic
+  code; if copying is undesirable and hot callers can promise disjointness,
+  provide an opt-in `__restrict` (no-alias) variant alongside the safe
+  default.
