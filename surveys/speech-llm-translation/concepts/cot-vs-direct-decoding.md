@@ -11,7 +11,7 @@
 
 A SpeechLLM can translate speech into target text in three decoding modes:
 1. **Direct ST:** `audio → target translation`. Half the output tokens, no intermediate text bottleneck.
-2. **Decoder-output CoT (`ASR <sep> ST`):** in a single forward pass, the LLM first generates the source transcript, then attends to both the audio and its own generated transcript to produce the translation (`huang2023-industrial`, `abouelenin2025-phi4mini`, `du2026-mcat`, `pareras2026-revisiting-direct`).
+2. **Decoder-output CoT (`ASR <sep> ST`):** in one autoregressive output sequence, the LLM first generates the source transcript, then attends to both the audio and its own generated transcript to produce the translation (`huang2023-industrial`, `abouelenin2025-phi4mini`, `du2026-mcat`, `pareras2026-revisiting-direct`).
 3. **Encoder-input CoT prompting:** an external/first-pass ASR hypothesis is fed alongside the audio into an encoder–decoder model (`hu2025-cot-st`, Canary-1B + Megatron-T5).
 
 ## When CoT wins — data-constrained regime (`reproduced`)
@@ -27,7 +27,7 @@ Across multiple independent groups, single-pass CoT beats direct ST when paired 
 
 Two 2026 studies from the same UPC/BSC group bound the CoT advantage sharply:
 
-- **Direct scales monotonically; CoT saturates and degrades ASR (`pareras2026-revisiting-direct`, `single-source`):** Scaling pseudo-ST data from 0% to 100% (~30.1k repeated h / 384M tokens), both `CoT_aug` (masked ASR loss) and `CoT†_aug` (full loss) **peak at 20% and degrade through 100%**, accompanied by **+7.4% to +13% relative WER degradation**. `Direct_aug` keeps WER stable and **scales monotonically to 100%** at half the decoding compute, nearly catching `CoT_aug20` on the highest-resource direction (`ca→x`, 8,875 h).
+- **Direct scales monotonically; CoT saturates and degrades ASR (`pareras2026-revisiting-direct`, `single-source`):** Scaling pseudo-ST data from 0% to 100% (~30.1k repeated h / 384M tokens), both `CoT_aug` (masked ASR loss) and `CoT†_aug` (full loss) **peak at 20% and degrade through 100%**, accompanied by **+7.4% to +13% relative WER degradation**. `Direct_aug` keeps WER stable and **scales monotonically to 100%** with roughly half the generated tokens (wall-clock speedup unmeasured), nearly catching `CoT_aug20` on the highest-resource direction (`ca→x`, 8,875 h).
 - **Standard CoT barely listens to the audio (`romerodiaz2026-listening`, `single-source`):** Value Zeroing attribution across all 32 layers shows standard CoT (`BASE`) assigns only **2.28% (`0.0228 ± 0.0005`)** attribution to speech tokens during translation — effectively functioning as an internal cascade. Under 30% fluent transcript corruption, `BASE-CoT` collapses by **≈ −45 XCOMET-XL** (nearly matching `BASE-CASCADE` at −51).
 - **Fixes that restore speech awareness (`romerodiaz2026-listening`, `single-source`):**
   - `DUAL` (75% Direct / 25% CoT multitask) raises speech attribution 1.54× (0.035) and gives the **highest clean FLEURS quality (89.02 XCOMET-XL**, +2.30 over `BASE-CoT` 86.72), but offers no prosody gain on CONTRAPROST (16.67 vs 16.62).
@@ -35,4 +35,4 @@ Two 2026 studies from the same UPC/BSC group bound the CoT advantage sharply:
 
 ## Design decision it changes
 
-Use CoT (`ASR <sep> ST`) in low-to-medium paired ST data regimes, but do **not** assume it inherits end-to-end acoustic robustness: standard CoT ignores ~98% of the speech signal and degrades under heavy pseudo-ST scaling. If you need acoustic recovery or prosody, train with **DUAL (Direct+CoT)** or **NOISY-transcript CoT**; if you have abundant paired/pseudo-ST data and latency matters, **Direct ST** scales cleaner at half the output length.
+Use CoT (`ASR <sep> ST`) in low-to-medium paired ST data regimes, but do **not** assume it inherits end-to-end acoustic robustness: standard CoT puts only ~2% of its translation-time attribution on speech tokens and degrades under heavy pseudo-ST scaling. If you need acoustic recovery or prosody, train with **DUAL (Direct+CoT)** or **NOISY-transcript CoT**; if you have abundant paired/pseudo-ST data and latency matters, **Direct ST** scales cleaner at half the output length.

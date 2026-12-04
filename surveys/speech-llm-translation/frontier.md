@@ -7,7 +7,7 @@
 Fresh 2025–2026 `single-source` or `contested` claims that directly affect live architectural decisions:
 
 ### 1. Direct ST scales better than CoT (`ASR → ST`) under heavy pseudo-ST (`pareras2026-revisiting-direct`)
-- **Claim & mechanism:** Scaling pseudo-ST from 0% to 100% (~30.1k repeated h), CoT peaks at 20% and degrades ASR WER by +7.4–13%, while Direct ST scales monotonically at half the generation compute.
+- **Claim & mechanism:** Scaling pseudo-ST from 0% to 100% (~30.1k repeated h), CoT peaks at 20% and degrades ASR WER by +7.4–13%, while Direct ST scales monotonically with roughly half the generated tokens.
 - **Incumbent & improvement:** vs. CoT (`ASR <sep> ST`); Direct narrows the gap from ~7 XCOMET-XL to near-parity on `ca→x` (8,875 h), though `Direct_aug100` still trails `CoT_aug20` on average.
 - **Regime:** Frozen mHuBERT-25Hz 500-centroid DSUs + `salamandraTA-7B-Instruct`, 6 European languages, FLEURS.
 - **Author control & confounds:** Authors control training/eval; uses **discrete speech units (DSUs)** rather than continuous Whisper/Seamless/Conformer encoders, and repeats pseudo-ST epochs rather than scaling unique speech hours.
@@ -16,7 +16,7 @@ Fresh 2025–2026 `single-source` or `contested` claims that directly affect liv
 - **Cheapest discriminating check:** Compare Direct vs. CoT vs. DUAL-CoT at 1k / 10k / 50k unique pseudo-ST hours using a continuous 12.5 Hz encoder (Whisper or SeamlessM4T) + 2–8B LLM.
 - **Revisit (unscheduled reminder):** 2027-06-01 (after ICASSP/ACL 2027 continuous-encoder scaling studies).
 
-### 2. Standard CoT SpeechLLMs ignore ~98% of speech tokens (`romerodiaz2026-listening`)
+### 2. Standard CoT SpeechLLMs put ~2% of attribution on speech (`romerodiaz2026-listening`)
 - **Claim & mechanism:** Value Zeroing shows `BASE-CoT` assigns only 2.28% attribution to speech during translation and drops ≈ −45 XCOMET-XL under 30% fluent transcript corruption; `NOISY-CoT` (25% corrupted transcripts, ASR loss masked) raises attribution 2.24× and cuts the drop to ≈ −15.
 - **Regime:** Same DSU + `salamandraTA-7B-Instruct` stack, En→6 European langs, FLEURS + CONTRAPROST.
 - **Confounds:** DSU-only (continuous acoustic encoders carry richer prosody/phonetics than 500-centroid mHuBERT DSUs); synthetic transcript corruption.
@@ -78,7 +78,7 @@ Natural axes of the field: **Interface / Alignment × Decoding & Training Regime
 
 2. **V2 — `NOISY-CoT` / `DUAL-CoT` with continuous 12.5 Hz encoders on noisy and code-switched ST**
    - **Coordinates:** Continuous 12.5 Hz SFM × `NOISY-CoT` / `DUAL-CoT` × Noisy, code-switched, and prosody-sensitive ST.
-   - **Impact (High):** Resolves the central contradiction of CoT ST: CoT is the dominant data-efficient recipe (`phi4mini`, `mcat`, `huang2023`), yet ignores ~98% of speech (`romerodiaz2026-listening`). Making CoT actually listen on continuous encoders could combine CoT's data efficiency with Direct SpeechLLMs' noise/code-switching edge (`papi2026-hearing`).
+   - **Impact (High):** Resolves the central contradiction of CoT ST: CoT is the dominant data-efficient recipe (`phi4mini`, `mcat`, `huang2023`), yet puts only ~2% of its attribution on speech (`romerodiaz2026-listening`). Making CoT actually listen on continuous encoders could combine CoT's data efficiency with Direct SpeechLLMs' noise/code-switching edge (`papi2026-hearing`).
    - **Tractability (High):** Pure training-objective/data-mixing change on top of any existing continuous SpeechLLM recipe; cheap perturbation diagnostics (teacher-forced corrupted transcripts) give immediate signal.
    - **Novelty-confidence (High):** `romerodiaz2026-listening` is Interspeech 2026 with 1 citation and DSU-only experiments.
 

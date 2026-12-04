@@ -2,7 +2,7 @@
 
 ## 2026-12-02 — 4-neon (medium)
 
-**Purpose:** Tests whether CoT's advantage over Direct S2TT persists as pseudo-labeled S2TT data scales, finding that CoT saturates early and degrades ASR while Direct scales monotonically at half the inference compute.
+**Purpose:** Tests whether CoT's advantage over Direct S2TT persists as pseudo-labeled S2TT data scales, finding that CoT saturates early and degrades ASR while Direct scales monotonically with roughly half the generated tokens.
 
 **Read:** Full paper — Abstract & §1 Introduction (`extract/pareras2026-revisiting-direct/html/2510.03093.md:7-36`), §2 Methodology (`:37-68`), §3 Experimental Setup & Table 1 (`:69-190`), §4 Results & Table 2 (`:191-265`), §5 Conclusions (`:266-273`), References (`:278-305`), plus prompt templates extracted from Figure 2 SVGs (`html/figures/028a5832...svg`, `00d31a88...svg`).
 

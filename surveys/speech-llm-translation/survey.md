@@ -24,7 +24,7 @@ raw audio ──► SFM encoder (Whisper / SeamlessM4T / Canary / USM / mHuBERT)
              LLM Decoder (frozen + LoRA | Mixture-of-LoRAs | full FT / early-integrated omni)
                  │
                  ├──► Direct ST:   audio ──► target text          (0.5× tokens; scales cleanly on large data)
-                 └──► CoT / SRT:   audio ──► ASR <sep> target     (stronger in low/med data; ~98% text-driven unless DUAL/NOISY)
+                 └──► CoT / SRT:   audio ──► ASR <sep> target     (stronger in low/med data; ~98% of attribution on text unless DUAL/NOISY)
 ```
 
 ## Cascade versus integrated SpeechLLM
@@ -69,10 +69,10 @@ Concept page: [concepts/cot-vs-direct-decoding.md](concepts/cot-vs-direct-decodi
   - `du2026-mcat` (<10 h/lang FLEURS): removing SRT/CoT drops `eng→11` COMET by −9.9 (86.6 → 76.7).
   - `hu2025-cot-st` (Canary-1B + T5, FLEURS): encoder-input CoT (32.6, 33.5 w/ LoRA) beats direct (31.1) and decoder-output CoT (31.5).
   - `pareras2026-revisiting-direct` (0% pseudo-ST baseline): CoT leads Direct by ~5 BLEU / ~7 XCOMET-XL (`x→x`: 88.0 vs 80.6).
-- **Scaling inversion under heavy pseudo-ST (`single-source`):** Scaling pseudo-ST from 0% to 100% (~30.1k repeated h), both `CoT_aug` and `CoT†_aug` **peak at 20% and degrade through 100%** (+7.4% to +13% relative WER degradation), whereas `Direct_aug` scales monotonically to 100% at half the generation compute (`pareras2026-revisiting-direct`).
+- **Scaling inversion under heavy pseudo-ST (`single-source`):** Scaling pseudo-ST from 0% to 100% (~30.1k repeated h), both `CoT_aug` and `CoT†_aug` **peak at 20% and degrade through 100%** (+7.4% to +13% relative WER degradation), whereas `Direct_aug` scales monotonically to 100% with roughly half the generated tokens (`pareras2026-revisiting-direct`).
 - **Standard CoT is nearly acoustically blind (`single-source`):** Value Zeroing across 32 layers shows `BASE-CoT` assigns only **2.28%** attribution to speech tokens during translation and drops ≈ −45 XCOMET-XL under 30% fluent transcript corruption (vs −51 for cascade). Mixing 75% Direct / 25% CoT (`DUAL`) lifts clean FLEURS to **89.02** (+2.30 over `BASE-CoT`), while 25% corrupted-transcript training (`NOISY`) raises speech attribution 2.24× (0.051), cuts corruption drop to **≈ −15**, and improves CONTRAPROST prosody (+2.23 over cascade) (`romerodiaz2026-listening`).
 
-**Design decision it changes.** Use CoT for data efficiency, but pair it with **DUAL** or **NOISY-transcript** training if acoustic error recovery or prosody is required. Switch to **Direct ST** when abundant paired/pseudo-ST data is available and 2× lower decoding latency matters.
+**Design decision it changes.** Use CoT for data efficiency, but pair it with **DUAL** or **NOISY-transcript** training if acoustic error recovery or prosody is required. Switch to **Direct ST** when abundant paired/pseudo-ST data is available and decoding cost matters (roughly half the generated tokens; latency gain unmeasured).
 
 ## Modality gap, behavior alignment, and text forgetting
 
@@ -96,14 +96,14 @@ Concept page: [concepts/multilingual-speech-llm-scaling.md](concepts/multilingua
 
 **Effectiveness:**
 - **Early-integrated open-weight models reach proprietary parity on European ST (`benchmark-reported`):** Voxtral Small (24.3B) beats GPT-4o mini Audio and Gemini 2.5 Flash on all 8 European FLEURS pairs (e.g., `en→fr` 57.3 vs 53.9, `de→en` 56.6 vs 51.8 BLEU); scaling 4.7B → 24.3B adds +5.0 to +8.6 BLEU on En→X (`liu2025-voxtral`).
-- **Parameter-efficient 70-language scaling (`single-source`):** MCAT-Large-27B (frozen Whisper-v3 + 1 Hz Q-Former/MLP + Gemma3-27B LoRA, 103.9M trainable params, ~617.7 h FLEURS) reaches **81.5 COMET** on FLEURS 9×69 with zero forgetting from 28 → 70 languages (81.3 → 81.5), and **86.3 COMET** on Eng→27 (beating Qwen3-Omni-30B-A3B's 85.0 via low-resource targets, `du2026-mcat`). With an MT-strong LLM (GemmaX2-9B) + SRT, dropping LLM LoRA costs only −0.1 COMET (86.6 → 86.5).
+- **Parameter-efficient 70-language scaling (`single-source`):** MCAT-Large-27B (frozen Whisper-v3 + 1 Hz Q-Former/MLP + Gemma3-27B LoRA, 103.9M trainable params, ~617.7 h FLEURS) reaches **81.5 COMET** averaged over FLEURS 9×69 directions and 81.3 over the 9×27 subset (the authors read this as no forgetting under 28 → 70 language expansion, but the averages cover different direction sets and no before/after score on the original directions is reported), and **86.3 COMET** on Eng→27 (beating Qwen3-Omni-30B-A3B's 85.0 via low-resource targets, `du2026-mcat`). With an MT-strong LLM (GemmaX2-9B) + SRT, dropping LLM LoRA costs only −0.1 COMET (86.6 → 86.5).
 
 **Design decision it changes.** For >20 languages on modest paired ST budgets, attach a lightweight adapter + SRT to an MT-strong LLM rather than pretraining an omni model; budget effort on non-English source ASR quality, which remains the primary bottleneck (`du2026-mcat`).
 
 ## Contested results
 
 - **CTC length compression:** `wu2023-speechllama` reports CTC frame-averaging beats blank-removal (+1.5 BLEU) and 32× Conv (+5.8 BLEU) when ASR-pretrained jointly with a 4-layer Transformer + LoRA; `verdini2025-connect` finds CTC compression is the *worst* adapter in all 4 frozen SFM×LLM cells (up to −6.16 COMET vs Conv). Axis of disagreement: whether the encoder/CTC module is jointly ASR-pretrained and adapted vs. bolted onto a frozen SFM.
-- **CoT (`ASR <sep> ST`) vs. Direct ST:** `huang2023-industrial`, `abouelenin2025-phi4mini`, `du2026-mcat`, and `hu2025-cot-st` show consistent +0.9 to +9.9 gains from CoT; `pareras2026-revisiting-direct` shows CoT peaks at 20% pseudo-ST and degrades ASR/ST with scale while Direct scales monotonically; `romerodiaz2026-listening` shows `BASE-CoT` slightly *trails* cascade on clean FLEURS (86.72 vs 87.03) and ignores ~98% of speech tokens. Axis: paired-ST data volume, pseudo-ST ratio, and whether DUAL/NOISY regularization is used.
+- **CoT (`ASR <sep> ST`) vs. Direct ST:** `huang2023-industrial`, `abouelenin2025-phi4mini`, `du2026-mcat`, and `hu2025-cot-st` show consistent +0.9 to +9.9 gains from CoT; `pareras2026-revisiting-direct` shows CoT peaks at 20% pseudo-ST and degrades ASR/ST with scale while Direct scales monotonically; `romerodiaz2026-listening` shows `BASE-CoT` slightly *trails* cascade on clean FLEURS (86.72 vs 87.03) and puts only ~2% of its attribution on speech tokens. Axis: paired-ST data volume, pseudo-ST ratio, and whether DUAL/NOISY regularization is used.
 - **SpeechLLM vs. Cascade on many-to-many ST:** `du2026-mcat` beats Whisper+NLLB on FLEURS 9×69 **COMET** (81.5 vs 80.5) but **loses on spBLEU** (20.1 vs 21.0, losing 8/9 sources); `papi2026-hearing` finds cascades win overall and in human eval (Canary+Aya 81.66 vs Voxtral 80.41) while matched-backbone Qwen3-Omni beats Qwen3 cascades. Axis: neural vs. n-gram metric, LLM backbone matching, and clean vs. noisy/code-switched test regime.
 - **Need for LLM LoRA:** `wu2023-speechllama` (+1.5–1.6 BLEU) and `hu2025-cot-st` (+0.9 BLEU over full FT) find LoRA clearly beneficial; `du2026-mcat` finds dropping LLM LoRA costs only −0.1 COMET when the base LLM is already MT-specialized (GemmaX2-9B) and SRT/CoT is used.
 
@@ -129,5 +129,5 @@ Concept page: [concepts/multilingual-speech-llm-scaling.md](concepts/multilingua
 
 Active searches were run specifically to refute or bound the three headline claims of the field:
 1. *"SpeechLLMs eliminate cascade error propagation"* → bounded by `papi2026-hearing` (cascades still lead overall and in human eval; Voxtral has 2× omissions) and `romerodiaz2026-listening` (standard CoT SpeechLLMs assign only 2.28% attribution to speech and propagate ~88% of cascade-level corruption error).
-2. *"CoT (`ASR → ST`) strictly dominates Direct ST"* → bounded by `pareras2026-revisiting-direct` (CoT peaks at 20% pseudo-ST and degrades ASR by 7.4–13%, whereas Direct scales monotonically at half the compute) and `hu2025-cot-st` (decoder-output CoT hurt De→En).
+2. *"CoT (`ASR → ST`) strictly dominates Direct ST"* → bounded by `pareras2026-revisiting-direct` (CoT peaks at 20% pseudo-ST and degrades ASR by 7.4–13%, whereas Direct scales monotonically with roughly half the generated tokens) and `hu2025-cot-st` (decoder-output CoT hurt De→En).
 3. *"Aggressive length compression is required to bridge the speech–text modality gap"* → refuted for quality by `verdini2025-connect` (uncompressed 50 Hz Base ranks 1st/2nd in 7/8 cells) and bounded by `liu2025-voxtral` (8× / 6.25 Hz degrades WER >1%); length compression is a compute/context optimization, not a quality prerequisite.
