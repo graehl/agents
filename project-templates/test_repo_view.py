@@ -453,6 +453,30 @@ class RepoViewTest(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "cached pages never refreshed")
             time.sleep(0.1)
 
+    def test_restart_with_fewer_roots_serves_only_what_they_reach(self) -> None:
+        self.write(
+            "scripts/dash.py", "def pages(root):\n    return {'index.html': 'x'}\n"
+        )
+        pages = ("--pages", "scripts/dash.py:pages")
+        first = self.serve(*pages, "--root", "img/unlinked.txt")
+        self.get(first + "/")  # the pages exist, so the warm-start cache does
+        self.assertEqual(self.get(first + "/img/unlinked.txt")[0], 200)
+        second = self.serve(*pages)
+        self.assertEqual(self.get(second + "/img/unlinked.txt")[0], 404)
+
+    def test_first_request_gets_a_project_page_over_a_file_at_its_path(self) -> None:
+        self.write(
+            "scripts/dash.py",
+            "import time\n"
+            "def pages(root):\n"
+            "    time.sleep(1)\n"
+            "    return {'img/unlinked.txt': 'generated'}\n",
+        )
+        base = self.serve(
+            "--pages", "scripts/dash.py:pages", "--root", "img/unlinked.txt"
+        )
+        self.assertTrue(self.get(base + "/img/unlinked.txt")[2].endswith("generated"))
+
     def test_repository_html_gets_crumbs_that_a_location_showing_frame_hides(
         self,
     ) -> None:

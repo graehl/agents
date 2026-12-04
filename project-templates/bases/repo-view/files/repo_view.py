@@ -691,7 +691,6 @@ class ProjectPages:
         self.function: Callable[[Path], Mapping[str, str]] | None = None
         self.pages: dict[str, str] = {}
         self.sections: dict[str, str] = {}  # directory → "page#id"
-        self.cached_allowed: list[str] = []
         self.on_generated: Callable[[dict[str, str]], None] | None = None
         self.made: float | None = None
         self.loads = 0  # successful generator loads
@@ -736,14 +735,8 @@ class ProjectPages:
             pages[rel] = body
         if not pages:
             return
-        allowed = data.get("allowed", [])
         self.pages = pages
         self.sections = directory_sections(pages)
-        self.cached_allowed = (
-            [p for p in allowed if isinstance(p, str)]
-            if isinstance(allowed, list)
-            else []
-        )
         # Immediately servable on startup, and always stale so `warm` refreshes
         # in the background without blocking incoming requests.
         self.made = -float("inf")
@@ -753,7 +746,7 @@ class ProjectPages:
             f"loaded {len(pages)} cached project pages; refreshing in background",
         )
 
-    def save_cache(self, allowed: Iterable[str]) -> None:
+    def save_cache(self) -> None:
         if self.cache_path is None or self.function is None:
             return
         with self._state:
@@ -765,7 +758,6 @@ class ProjectPages:
                 "name": self.name,
                 "mtime_ns": self.loaded_stamp,
                 "pages": dict(self.pages),
-                "allowed": sorted(set(allowed)),
             }
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1075,10 +1067,6 @@ class Reachability:
             self.allowed.update(rels)
             self._changed.notify_all()
 
-    def snapshot(self) -> set[str]:
-        with self._changed:
-            return set(self.allowed)
-
 
 @dataclass
 class Reply:
@@ -1151,15 +1139,13 @@ class LiveSite:
             lambda: ["", *self.pages.latest(), *self.roots],
             rewalk_after,
         )
-        if self.pages.cached_allowed:
-            self.reach.admit(self.pages.cached_allowed)
         self.pages.on_generated = self._on_pages_generated
 
     def _on_pages_generated(self, pages: dict[str, str]) -> None:
         self.reach.admit(pages)
         for rel in pages:
             self.reach.admit_links_of(rel, self.graph.links(rel))
-        self.pages.save_cache(self.reach.snapshot())
+        self.pages.save_cache()
 
     def warm(self) -> None:
         """Make the project pages, then admit entry-page links, without
@@ -1197,17 +1183,9 @@ class LiveSite:
             return json_reply(fresh and fresh.report())
         rel = "/".join(parts)
         if self.pages.made is None and self.pages.function is not None:
-            # Cold start with no cached pages: serve an already-reachable non-index
-            # file immediately rather than waiting for `--pages` to finish.
-            early_node = self.graph.canonical(rel)
-            early_kind = self.repo.kind(early_node) if early_node is not None else None
-            if not (
-                early_node is not None
-                and early_kind == "file"
-                and not rel.endswith("index.html")
-                and self.reach.contains(early_node)
-            ):
-                self.pages.current()  # wait for the first pages `warm` is making
+            # Until the first pages exist, no path is known not to be one of
+            # them, and a project page takes precedence over a file there.
+            self.pages.current()  # wait for the first pages `warm` is making
         # Only a request for a project page regenerates the pages.
         page = self.pages.current().get(rel) if rel in self.pages.latest() else None
         if page is not None:
