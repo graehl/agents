@@ -193,13 +193,20 @@ prose:
      build its own root beside `index.qmd` (e.g., `_short.qmd`) that includes
      only the shared fragments it keeps, and point the config's `root` at it:
      ```markdown
+     ---
+     title: "Paper title"
+     ---
+
+     {{< include sections/_00-abstract.qmd >}}
      {{< include sections/_01-intro.qmd >}}
      {{< include sections/_03-method.qmd >}}
      {{< include sections/_05-results.qmd >}}
      {{< include sections/_90-limitations.qmd >}}
      ```
-     Every fragment named under `abstract`, `back-matter`, or `appendices`
-     must appear in that root.
+     The root needs a front-matter `title` unless the config sets one, and
+     every fragment named under `abstract`, `back-matter`, or `appendices`
+     must appear in it; here the config names `sections/_00-abstract.qmd`
+     as `abstract` and `sections/_90-limitations.qmd` under `back-matter`.
    - Alternatively or additionally, use Quarto conditional blocks
      (`::: {.content-visible when-profile="full"}` / `when-profile="short"`)
      with `_quarto.yml` profiles so one fragment serves both builds.
