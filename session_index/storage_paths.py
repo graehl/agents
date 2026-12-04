@@ -10,6 +10,8 @@ from pathlib import Path
 
 from session_logs import claude_projects_dir, codex_sessions_dir
 
+CODEX_ARCHIVED_DIR_NAME = "archived_sessions"
+
 
 @dataclass(frozen=True)
 class IndexPaths:
@@ -105,7 +107,8 @@ def discover_transcript_files(
     """Discover native transcript JSONL files across Claude, Codex, and Antigravity.
 
     When `since_mtime > 0`, prunes date-partitioned Codex directories older than
-    the cutoff while still scanning recently modified directories.
+    the cutoff while still scanning recently modified directories. Archived
+    Codex rollouts are read from `archived_sessions/` beside `codex_dir`.
     """
     discovered: list[tuple[str, Path]] = []
 
@@ -142,6 +145,10 @@ def discover_transcript_files(
                             follow_symlinks=False
                         ):
                             discovered.append(("codex", Path(entry.path)))
+    # Archiving moves a rollout out of its dated directory into this flat one.
+    for entry in _scandir_safe(x_dir.parent / CODEX_ARCHIVED_DIR_NAME):
+        if entry.name.endswith(".jsonl") and entry.is_file(follow_symlinks=False):
+            discovered.append(("codex", Path(entry.path)))
 
     a_dir = antigravity_dir if antigravity_dir is not None else antigravity_brain_dir()
     if a_dir.is_dir():

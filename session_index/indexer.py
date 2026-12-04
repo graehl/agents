@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import fcntl
 import json
 import os
@@ -24,14 +25,47 @@ from session_index.schema import (
     sql_quote,
 )
 from session_index.storage_paths import IndexPaths, discover_transcript_files
-from session_index.ya_enrichment import YaEnrichment, load_ya_enrichment
+from session_index.ya_enrichment import (
+    YaEnrichment,
+    catalog_lookup_maps,
+    load_ya_enrichment,
+    ya_source_signature,
+)
 
 EVENT_COLUMNS_SQL = columns_map_sql(EVENT_SCHEMA)
-SESSION_COLUMNS_SQL = columns_map_sql(SESSION_SCHEMA)
-EDGE_COLUMNS_SQL = columns_map_sql(EDGE_SCHEMA)
 
 RETIRE_GRACE_SECONDS = 60.0
 COMPACT_DELTA_THRESHOLD = 32
+
+# Bump when stored events or manifest semantics change; a sync that finds a
+# different `index_format` in the manifest reindexes every transcript.
+INDEX_FORMAT = "2"
+
+FILE_COLUMNS = (
+    "source_path",
+    "harness",
+    "provider",
+    "native_id",
+    "session_id",
+    "dev",
+    "ino",
+    "mtime_ns",
+    "size_bytes",
+    "indexed_bytes",
+    "last_seq",
+    "last_turn_id",
+    "model_last",
+    "project_path",
+    "title",
+    "started_at",
+    "ended_at",
+    "event_count",
+    "file_gen",
+)
+_REPLACE_FILE_SQL = (
+    f"INSERT OR REPLACE INTO files ({', '.join(FILE_COLUMNS)}) "
+    f"VALUES ({', '.join(':' + c for c in FILE_COLUMNS)})"
+)
 
 MANIFEST_SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -85,22 +119,47 @@ CREATE TABLE IF NOT EXISTS session_edges (
 
 @dataclass(frozen=True)
 class ParseJob:
-    """Self-contained parse specification passed to worker processes."""
+    """Self-contained parse specification passed to worker processes.
+
+    `file_gen` is the transcript incarnation the parse resumes, or 0 when the
+    path holds a transcript not indexed before. Incarnation ids are never
+    reused, so events of a deleted or replaced transcript can be told from
+    those of a later file at the same path.
+    """
 
     harness: str
     source_path: str
-    start_offset: int
-    expected_ino: str | None
-    last_seq: int
-    last_turn_id: int
-    session_id: str
-    provider: str
-    model_last: str
-    project_path: str
-    title: str
-    started_at: str
-    ended_at: str
-    file_gen: int
+    start_offset: int = 0
+    expected_ino: str | None = None
+    last_seq: int = 0
+    last_turn_id: int = 0
+    session_id: str = ""
+    provider: str = ""
+    model_last: str = ""
+    project_path: str = ""
+    title: str = ""
+    started_at: str = ""
+    ended_at: str = ""
+    file_gen: int = 0
+
+
+def _resume_job(prev: sqlite3.Row) -> ParseJob:
+    return ParseJob(
+        harness=str(prev["harness"]),
+        source_path=str(prev["source_path"]),
+        start_offset=int(prev["indexed_bytes"]),
+        expected_ino=str(prev["ino"]),
+        last_seq=int(prev["last_seq"]),
+        last_turn_id=int(prev["last_turn_id"]),
+        session_id=str(prev["session_id"]),
+        provider=str(prev["provider"]),
+        model_last=str(prev["model_last"]),
+        project_path=str(prev["project_path"]),
+        title=str(prev["title"]),
+        started_at=str(prev["started_at"]),
+        ended_at=str(prev["ended_at"]),
+        file_gen=int(prev["file_gen"]),
+    )
 
 
 @dataclass
@@ -214,6 +273,7 @@ def _acquire_lock(lock_path: Path, timeout_seconds: float) -> Any | None:
 
 
 def _parse_job(job: ParseJob) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Parse one transcript tail; the caller assigns `file_gen` to both results."""
     initial = ParseState(
         session_id=job.session_id,
         harness=job.harness,
@@ -234,11 +294,10 @@ def _parse_job(job: ParseJob) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         expected_ino=job.expected_ino,
         initial_state=initial,
     )
-    effective_gen = job.file_gen + 1 if parsed.replaced else job.file_gen
     for ev in parsed.events:
         ev["source_path"] = job.source_path
-        ev["file_gen"] = effective_gen
     file_summary = {
+        "replaced": parsed.replaced,
         "source_path": job.source_path,
         "harness": job.harness,
         "provider": parsed.provider or job.harness,
@@ -257,49 +316,80 @@ def _parse_job(job: ParseJob) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         "started_at": parsed.started_at,
         "ended_at": parsed.ended_at,
         "event_count": parsed.seq,
-        "file_gen": effective_gen,
     }
     return file_summary, parsed.events
 
 
-def _export_sessions_and_edges(
-    conn: sqlite3.Connection,
+def _write_rows_parquet(
     paths: IndexPaths,
-    ya: YaEnrichment | None,
+    rows: list[dict[str, Any]],
+    schema: tuple[tuple[str, str], ...],
+    target_parquet: Path,
 ) -> None:
-    """Export unified sessions.parquet and edges.parquet from manifest + YA enrichment."""
-    ya_by_path: dict[str, dict[str, Any]] = {}
-    ya_by_native: dict[tuple[str, str], dict[str, Any]] = {}
-    ya_catalog_rows: list[dict[str, Any]] = []
-    edges: list[dict[str, Any]] = []
+    if not rows:
+        _write_empty_parquet(paths.duckdb_bin, schema, target_parquet)
+        return
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        suffix=".ndjson",
+        dir=paths.parquet_dir,
+        delete=False,
+    ) as tf:
+        for rec in rows:
+            tf.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        tmp_ndjson = Path(tf.name)
+    try:
+        _write_ndjson_to_parquet(
+            paths.duckdb_bin, tmp_ndjson, columns_map_sql(schema), target_parquet
+        )
+    finally:
+        tmp_ndjson.unlink(missing_ok=True)
 
-    if ya is not None:
-        ya_by_path = ya.by_path
-        ya_by_native = ya.by_native_id
-        ya_catalog_rows = ya.catalog_sessions
-        edges = ya.edges
-    else:
-        for row in conn.execute("SELECT payload_json FROM ya_catalog"):
-            item = json.loads(row["payload_json"])
-            ya_catalog_rows.append(item)
-            loc = item.get("location_path")
-            if loc:
-                ya_by_path[loc] = item
-            fam = item.get("harness")
-            nid = item.get("native_id")
-            if fam and nid:
-                ya_by_native[(fam, nid)] = item
-        edges = [
-            {
-                "parent_session_id": str(r["parent_session_id"]),
-                "child_session_id": str(r["child_session_id"]),
-                "kind": str(r["kind"]),
-                "active": bool(r["active"]),
-            }
-            for r in conn.execute(
-                "SELECT parent_session_id, child_session_id, kind, active FROM session_edges"
-            )
-        ]
+
+def _store_ya_enrichment(conn: sqlite3.Connection, ya: YaEnrichment) -> None:
+    conn.execute("DELETE FROM ya_catalog")
+    for idx, item in enumerate(ya.catalog_sessions):
+        key = (
+            item.get("location_path")
+            or f"{item.get('harness')}:{item.get('native_id')}:{idx}"
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO ya_catalog (key, payload_json) VALUES (?, ?)",
+            (key, json.dumps(item, ensure_ascii=False)),
+        )
+    conn.execute("DELETE FROM session_edges")
+    for edge in ya.edges:
+        conn.execute(
+            "INSERT OR REPLACE INTO session_edges "
+            "(parent_session_id, child_session_id, kind, active) VALUES (?, ?, ?, ?)",
+            (
+                edge["parent_session_id"],
+                edge["child_session_id"],
+                edge["kind"],
+                1 if edge["active"] else 0,
+            ),
+        )
+
+
+def _export_sessions_and_edges(conn: sqlite3.Connection, paths: IndexPaths) -> None:
+    """Publish sessions.parquet and edges.parquet from the committed manifest."""
+    ya_catalog_rows = [
+        json.loads(row["payload_json"])
+        for row in conn.execute("SELECT payload_json FROM ya_catalog")
+    ]
+    ya_by_path, ya_by_native = catalog_lookup_maps(ya_catalog_rows)
+    edges = [
+        {
+            "parent_session_id": str(r["parent_session_id"]),
+            "child_session_id": str(r["child_session_id"]),
+            "kind": str(r["kind"]),
+            "active": bool(r["active"]),
+        }
+        for r in conn.execute(
+            "SELECT parent_session_id, child_session_id, kind, active FROM session_edges"
+        )
+    ]
 
     session_rows: list[dict[str, Any]] = []
     seen_ya_keys: set[tuple[str, str]] = set()
@@ -380,48 +470,8 @@ def _export_sessions_and_edges(
             }
         )
 
-    if session_rows:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            suffix=".ndjson",
-            dir=paths.parquet_dir,
-            delete=False,
-        ) as tf:
-            for rec in session_rows:
-                tf.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            tmp_ndjson = Path(tf.name)
-        try:
-            _write_ndjson_to_parquet(
-                paths.duckdb_bin,
-                tmp_ndjson,
-                SESSION_COLUMNS_SQL,
-                paths.sessions_parquet,
-            )
-        finally:
-            tmp_ndjson.unlink(missing_ok=True)
-    else:
-        _write_empty_parquet(paths.duckdb_bin, SESSION_SCHEMA, paths.sessions_parquet)
-
-    if edges:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            suffix=".ndjson",
-            dir=paths.parquet_dir,
-            delete=False,
-        ) as tf:
-            for rec in edges:
-                tf.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            tmp_ndjson = Path(tf.name)
-        try:
-            _write_ndjson_to_parquet(
-                paths.duckdb_bin, tmp_ndjson, EDGE_COLUMNS_SQL, paths.edges_parquet
-            )
-        finally:
-            tmp_ndjson.unlink(missing_ok=True)
-    else:
-        _write_empty_parquet(paths.duckdb_bin, EDGE_SCHEMA, paths.edges_parquet)
+    _write_rows_parquet(paths, session_rows, SESSION_SCHEMA, paths.sessions_parquet)
+    _write_rows_parquet(paths, edges, EDGE_SCHEMA, paths.edges_parquet)
 
 
 def _prune_retired_parquet(conn: sqlite3.Connection, now: float) -> None:
@@ -610,9 +660,15 @@ def sync_index(
                 report.elapsed_ms = int((time.monotonic() - started) * 1000)
                 return report
 
-            existing: dict[str, sqlite3.Row] = {
-                str(r["source_path"]): r for r in conn.execute("SELECT * FROM files")
-            }
+            rebuild = _get_meta(conn, "index_format") != INDEX_FORMAT
+            existing: dict[str, sqlite3.Row] = (
+                {}
+                if rebuild
+                else {
+                    str(r["source_path"]): r
+                    for r in conn.execute("SELECT * FROM files")
+                }
+            )
 
             since_mtime = 0.0 if (force or not existing) else last_sync
             discovered = discover_transcript_files(
@@ -645,109 +701,58 @@ def sync_index(
                         removed_paths.append(sp)
                     continue
                 prev = existing.get(sp)
-                if prev is None:
-                    jobs.append(
-                        ParseJob(
-                            harness=harness,
-                            source_path=sp,
-                            start_offset=0,
-                            expected_ino=None,
-                            last_seq=0,
-                            last_turn_id=0,
-                            session_id="",
-                            provider=harness,
-                            model_last="",
-                            project_path="",
-                            title="",
-                            started_at="",
-                            ended_at="",
-                            file_gen=1,
-                        )
-                    )
-                elif (
-                    str(prev["ino"]) == str(st.st_ino)
-                    and st.st_size == int(prev["size_bytes"])
-                    and st.st_mtime_ns == int(prev["mtime_ns"])
+                if (
+                    prev is None
+                    or str(prev["ino"]) != str(st.st_ino)
+                    or st.st_size < int(prev["indexed_bytes"])
                 ):
-                    continue
-                elif str(prev["ino"]) == str(st.st_ino) and st.st_size >= int(
-                    prev["indexed_bytes"]
+                    jobs.append(ParseJob(harness=harness, source_path=sp))
+                elif st.st_size != int(prev["size_bytes"]) or st.st_mtime_ns != int(
+                    prev["mtime_ns"]
                 ):
-                    jobs.append(
-                        ParseJob(
-                            harness=harness,
-                            source_path=sp,
-                            start_offset=int(prev["indexed_bytes"]),
-                            expected_ino=str(prev["ino"]),
-                            last_seq=int(prev["last_seq"]),
-                            last_turn_id=int(prev["last_turn_id"]),
-                            session_id=str(prev["session_id"]),
-                            provider=str(prev["provider"]),
-                            model_last=str(prev["model_last"]),
-                            project_path=str(prev["project_path"]),
-                            title=str(prev["title"]),
-                            started_at=str(prev["started_at"]),
-                            ended_at=str(prev["ended_at"]),
-                            file_gen=int(prev["file_gen"]),
-                        )
-                    )
-                else:
-                    jobs.append(
-                        ParseJob(
-                            harness=harness,
-                            source_path=sp,
-                            start_offset=0,
-                            expected_ino=None,
-                            last_seq=0,
-                            last_turn_id=0,
-                            session_id="",
-                            provider=harness,
-                            model_last="",
-                            project_path="",
-                            title="",
-                            started_at="",
-                            ended_at="",
-                            file_gen=int(prev["file_gen"]) + 1,
-                        )
-                    )
+                    jobs.append(_resume_job(prev))
 
             updated_summaries: list[dict[str, Any]] = []
             gen = int(_get_meta(conn, "generation", "0")) + 1
+            next_file_gen = int(_get_meta(conn, "next_file_gen", "1"))
             events_written = 0
             delta_path: Path | None = None
 
             if jobs:
-                with tempfile.NamedTemporaryFile(
-                    mode="w",
-                    encoding="utf-8",
-                    suffix=".ndjson",
-                    dir=paths.parquet_dir,
-                    delete=False,
-                ) as tf:
-                    ndjson_path = Path(tf.name)
-                    workers = (
-                        max_workers
-                        if max_workers is not None
-                        else min(8, os.cpu_count() or 4)
+                workers = (
+                    max_workers
+                    if max_workers is not None
+                    else min(8, os.cpu_count() or 4)
+                )
+                with contextlib.ExitStack() as stack:
+                    tf = stack.enter_context(
+                        tempfile.NamedTemporaryFile(
+                            mode="w",
+                            encoding="utf-8",
+                            suffix=".ndjson",
+                            dir=paths.parquet_dir,
+                            delete=False,
+                        )
                     )
+                    ndjson_path = Path(tf.name)
                     if len(jobs) > 32 and workers > 1:
-                        with concurrent.futures.ProcessPoolExecutor(
-                            max_workers=workers
-                        ) as pool:
-                            for summary, events in pool.map(
-                                _parse_job, jobs, chunksize=8
-                            ):
-                                updated_summaries.append(summary)
-                                for ev in events:
-                                    tf.write(json.dumps(ev, ensure_ascii=False) + "\n")
-                                    events_written += 1
+                        pool = stack.enter_context(
+                            concurrent.futures.ProcessPoolExecutor(max_workers=workers)
+                        )
+                        parsed_jobs = pool.map(_parse_job, jobs, chunksize=8)
                     else:
-                        for job in jobs:
-                            summary, events = _parse_job(job)
-                            updated_summaries.append(summary)
-                            for ev in events:
-                                tf.write(json.dumps(ev, ensure_ascii=False) + "\n")
-                                events_written += 1
+                        parsed_jobs = map(_parse_job, jobs)
+                    for job, (summary, events) in zip(jobs, parsed_jobs):
+                        if summary.pop("replaced") or not job.file_gen:
+                            summary["file_gen"] = next_file_gen
+                            next_file_gen += 1
+                        else:
+                            summary["file_gen"] = job.file_gen
+                        updated_summaries.append(summary)
+                        for ev in events:
+                            ev["file_gen"] = summary["file_gen"]
+                            tf.write(json.dumps(ev, ensure_ascii=False) + "\n")
+                        events_written += len(events)
 
                 try:
                     if events_written > 0:
@@ -765,21 +770,24 @@ def sync_index(
             report.files_removed = len(removed_paths)
             report.events_added = events_written
 
-            # Opportunistic YA enrichment: reload only if discovery.sqlite mtime changed.
+            # Opportunistic YA enrichment: reload only when discovery.sqlite changed.
             ya: YaEnrichment | None = None
-            prev_ya_mtime = int(_get_meta(conn, "ya_mtime_ns", "0"))
-            curr_ya_mtime = 0
-            if paths.ya_discovery_db.is_file():
-                try:
-                    curr_ya_mtime = paths.ya_discovery_db.stat().st_mtime_ns
-                except OSError:
-                    curr_ya_mtime = 0
-            if curr_ya_mtime and curr_ya_mtime != prev_ya_mtime:
+            ya_signature = ya_source_signature(paths.ya_discovery_db)
+            if ya_signature and ya_signature != _get_meta(conn, "ya_signature"):
                 ya = load_ya_enrichment(paths.ya_discovery_db)
                 report.warnings.extend(ya.warnings)
 
-            # Commit file updates before exporting sessions.parquet so export sees latest files.
+            # One transaction moves the manifest to the new state and marks the
+            # session catalog unpublished; the export below reads only the
+            # manifest, so a failed export is retried by the next sync.
             with conn:
+                if rebuild:
+                    conn.execute(
+                        "UPDATE parquet_files SET retired_at = ? WHERE retired_at IS NULL",
+                        (now,),
+                    )
+                    conn.execute("DELETE FROM files")
+                    _set_meta(conn, "index_format", INDEX_FORMAT)
                 if delta_path is not None:
                     conn.execute(
                         "INSERT INTO parquet_files (path, kind, month, generation, row_count, retired_at) "
@@ -788,82 +796,26 @@ def sync_index(
                     )
                 for sp in removed_paths:
                     conn.execute("DELETE FROM files WHERE source_path = ?", (sp,))
-                for s in updated_summaries:
-                    conn.execute(
-                        "INSERT INTO files ("
-                        "source_path, harness, provider, native_id, session_id, dev, ino, "
-                        "mtime_ns, size_bytes, indexed_bytes, last_seq, last_turn_id, "
-                        "model_last, project_path, title, started_at, ended_at, event_count, file_gen"
-                        ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
-                        "ON CONFLICT(source_path) DO UPDATE SET "
-                        "harness=excluded.harness, provider=excluded.provider, "
-                        "native_id=excluded.native_id, session_id=excluded.session_id, "
-                        "dev=excluded.dev, ino=excluded.ino, mtime_ns=excluded.mtime_ns, "
-                        "size_bytes=excluded.size_bytes, indexed_bytes=excluded.indexed_bytes, "
-                        "last_seq=excluded.last_seq, last_turn_id=excluded.last_turn_id, "
-                        "model_last=excluded.model_last, project_path=excluded.project_path, "
-                        "title=excluded.title, started_at=excluded.started_at, "
-                        "ended_at=excluded.ended_at, event_count=excluded.event_count, "
-                        "file_gen=excluded.file_gen",
-                        (
-                            s["source_path"],
-                            s["harness"],
-                            s["provider"],
-                            s["native_id"],
-                            s["session_id"],
-                            s["dev"],
-                            s["ino"],
-                            s["mtime_ns"],
-                            s["size_bytes"],
-                            s["indexed_bytes"],
-                            s["last_seq"],
-                            s["last_turn_id"],
-                            s["model_last"],
-                            s["project_path"],
-                            s["title"],
-                            s["started_at"],
-                            s["ended_at"],
-                            s["event_count"],
-                            s["file_gen"],
-                        ),
-                    )
+                conn.executemany(_REPLACE_FILE_SQL, updated_summaries)
                 if updated_summaries or removed_paths:
                     _set_meta(conn, "generation", str(gen))
+                    _set_meta(conn, "next_file_gen", str(next_file_gen))
+                if ya is not None:
+                    _store_ya_enrichment(conn, ya)
+                    if not ya.warnings:
+                        _set_meta(conn, "ya_signature", ya_signature)
+                if rebuild or updated_summaries or removed_paths or ya is not None:
+                    _set_meta(conn, "catalog_pending", "1")
 
-            if (
-                updated_summaries
-                or removed_paths
-                or ya is not None
-                or not paths.sessions_parquet.is_file()
-            ):
-                _export_sessions_and_edges(conn, paths, ya)
+            catalog_pending = _get_meta(conn, "catalog_pending") == "1" or not (
+                paths.sessions_parquet.is_file() and paths.edges_parquet.is_file()
+            )
+            if catalog_pending:
+                _export_sessions_and_edges(conn, paths)
 
             with conn:
-                if ya is not None:
-                    conn.execute("DELETE FROM ya_catalog")
-                    for idx, item in enumerate(ya.catalog_sessions):
-                        key = (
-                            item.get("location_path")
-                            or f"{item.get('harness')}:{item.get('native_id')}:{idx}"
-                        )
-                        conn.execute(
-                            "INSERT OR REPLACE INTO ya_catalog (key, payload_json) VALUES (?, ?)",
-                            (key, json.dumps(item, ensure_ascii=False)),
-                        )
-                    conn.execute("DELETE FROM session_edges")
-                    for edge in ya.edges:
-                        conn.execute(
-                            "INSERT OR REPLACE INTO session_edges "
-                            "(parent_session_id, child_session_id, kind, active) VALUES (?, ?, ?, ?)",
-                            (
-                                edge["parent_session_id"],
-                                edge["child_session_id"],
-                                edge["kind"],
-                                1 if edge["active"] else 0,
-                            ),
-                        )
-                    if not ya.warnings and curr_ya_mtime:
-                        _set_meta(conn, "ya_mtime_ns", str(curr_ya_mtime))
+                if catalog_pending:
+                    _set_meta(conn, "catalog_pending", "0")
                 _set_meta(conn, "last_sync_ts", f"{now:.3f}")
                 _prune_retired_parquet(conn, now)
 

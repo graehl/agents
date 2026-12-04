@@ -11,17 +11,56 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from session_index.schema import canonical_utc_ts
+
 
 @dataclass
 class YaEnrichment:
     """Best-effort session metadata and lineage edges read from YA discovery.sqlite."""
 
-    by_path: dict[str, dict[str, Any]] = field(default_factory=dict)
-    by_native_id: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     catalog_sessions: list[dict[str, Any]] = field(default_factory=list)
     edges: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
-    source_mtime_ns: int = 0
+
+
+def ya_source_signature(discovery_db: Path) -> str:
+    """Identify the committed state of discovery.sqlite; empty when it is absent.
+
+    In WAL mode a commit lands in the `-wal` sidecar and can leave the main
+    file's mtime unchanged until checkpoint, so the sidecar is part of the
+    signature.
+    """
+    try:
+        main = discovery_db.stat()
+    except OSError:
+        return ""
+    try:
+        wal = discovery_db.with_name(discovery_db.name + "-wal").stat()
+        wal_part = f"{wal.st_mtime_ns}:{wal.st_size}"
+    except OSError:
+        wal_part = "0:0"
+    return f"{main.st_mtime_ns}:{wal_part}"
+
+
+def catalog_lookup_maps(
+    catalog_sessions: list[dict[str, Any]],
+) -> tuple[dict[str, dict[str, Any]], dict[tuple[str, str], dict[str, Any]]]:
+    """Index catalog entries by transcript path and by (harness, native id)."""
+    by_path: dict[str, dict[str, Any]] = {}
+    by_native_id: dict[tuple[str, str], dict[str, Any]] = {}
+    for entry in catalog_sessions:
+        loc = entry.get("location_path")
+        if loc:
+            by_path[loc] = entry
+            try:
+                by_path.setdefault(str(Path(loc).resolve()), entry)
+            except OSError:
+                pass
+        harness = entry.get("harness")
+        native_id = entry.get("native_id")
+        if harness and native_id:
+            by_native_id[(harness, native_id)] = entry
+    return by_path, by_native_id
 
 
 def load_ya_enrichment(
@@ -30,11 +69,6 @@ def load_ya_enrichment(
     """Read session identities, catalog rows, metadata, and edges from YA read-only."""
     result = YaEnrichment()
     if not discovery_db.is_file():
-        return result
-    try:
-        result.source_mtime_ns = discovery_db.stat().st_mtime_ns
-    except OSError as exc:
-        result.warnings.append(f"ya_discovery_stat_failed: {exc}")
         return result
 
     conn: sqlite3.Connection | None = None
@@ -98,10 +132,10 @@ def load_ya_enrichment(
                     "project_name": str(row["project_name"] or ""),
                     "title": str(row["title"] or ""),
                     "custom_title": str(meta.get("custom_title") or ""),
-                    "created_at": str(
-                        row["created_at"] or ident.get("created_at") or ""
+                    "created_at": canonical_utc_ts(
+                        str(row["created_at"] or ident.get("created_at") or "")
                     ),
-                    "updated_at": str(row["updated_at"] or ""),
+                    "updated_at": canonical_utc_ts(str(row["updated_at"] or "")),
                     "location_kind": str(row["location_kind"] or ""),
                     "location_path": str(row["location_path"] or ""),
                     "parent_session_id": meta.get("parent_session_id"),
@@ -111,17 +145,6 @@ def load_ya_enrichment(
                     "is_starred": bool(meta.get("is_starred") or 0),
                 }
                 result.catalog_sessions.append(entry)
-                loc = entry["location_path"]
-                if loc:
-                    result.by_path[loc] = entry
-                    try:
-                        resolved = str(Path(loc).resolve())
-                        if resolved != loc:
-                            result.by_path[resolved] = entry
-                    except OSError:
-                        pass
-                if family and native_id:
-                    result.by_native_id[(family, native_id)] = entry
         except sqlite3.Error as exc:
             result.warnings.append(f"ya_session_catalog_skipped: {exc}")
 

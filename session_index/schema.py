@@ -2,6 +2,31 @@
 
 from __future__ import annotations
 
+import re
+from datetime import datetime, timezone
+
+_CANONICAL_TS_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
+
+
+def canonical_utc_ts(raw: str) -> str:
+    """Normalize an ISO-8601 timestamp to `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC).
+
+    Every stored or compared timestamp takes this fixed-width form so that
+    string order is instant order. A value without a zone is read as UTC; a
+    value that is not ISO-8601 is returned unchanged.
+    """
+    if _CANONICAL_TS_RE.fullmatch(raw):
+        return raw
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return raw
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    utc = dt.astimezone(timezone.utc)
+    return utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{utc.microsecond // 1000:03d}Z"
+
+
 EVENT_SCHEMA: tuple[tuple[str, str], ...] = (
     ("session_id", "VARCHAR"),
     ("seq", "INTEGER"),
@@ -21,6 +46,7 @@ EVENT_SCHEMA: tuple[tuple[str, str], ...] = (
     ("text_truncated", "BOOLEAN"),
     ("source_byte_offset", "BIGINT"),
     ("source_byte_len", "INTEGER"),
+    ("source_crc32", "BIGINT"),
     ("source_path", "VARCHAR"),
     ("file_gen", "INTEGER"),
 )

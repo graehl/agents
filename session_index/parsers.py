@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from session_index.schema import canonical_utc_ts
 
 MAX_EVENT_TEXT_CHARS = 32_768
 MAX_TITLE_CHARS = 200
@@ -110,6 +113,7 @@ def _record_event(
         return
     state.seq += 1
     if ts:
+        ts = canonical_utc_ts(ts)
         if not state.started_at or ts < state.started_at:
             state.started_at = ts
         if not state.ended_at or ts > state.ended_at:
@@ -521,7 +525,9 @@ def parse_transcript_tail(
 
     Uses `os.fstat` on the opened file descriptor to prevent TOCTOU inode races
     and leaves any incomplete trailing line unconsumed so live transcripts are
-    safe to tail mid-session.
+    safe to tail mid-session. `size_bytes` and `mtime_ns` describe only what
+    this read observed, so bytes a live writer adds afterwards always differ
+    from the recorded stat and are picked up by the next sync.
     """
     state = initial_state or ParseState(
         session_id="",
@@ -562,9 +568,8 @@ def parse_transcript_tail(
             fh.seek(start_offset)
         while True:
             raw_line = fh.readline()
-            if not raw_line:
-                break
             if not raw_line.endswith(b"\n"):
+                state.size_bytes = offset + len(raw_line)
                 break
             line_len = len(raw_line)
             line_offset = offset
@@ -578,12 +583,12 @@ def parse_transcript_tail(
                 continue
             if not isinstance(obj, dict):
                 continue
+            first_new_event = len(state.events)
             dispatch(obj, state, line_offset, line_len)
-
-        # Refresh size if live writer appended while reading so size_bytes >= indexed_bytes.
-        st_end = os.fstat(fh.fileno())
-        state.mtime_ns = st_end.st_mtime_ns
-        state.size_bytes = max(st_end.st_size, offset)
+            if len(state.events) > first_new_event:
+                crc = zlib.crc32(raw_line)
+                for ev in state.events[first_new_event:]:
+                    ev["source_crc32"] = crc
 
     if not state.session_id:
         state.session_id = _default_session_id(harness, path)
@@ -595,9 +600,17 @@ def parse_transcript_tail(
     return state
 
 
-def read_raw_record_at_offset(path: Path, byte_offset: int, byte_len: int) -> str:
-    """Read a single verbatim JSONL record from a native transcript by byte offset."""
+def read_indexed_raw_record(
+    path: Path, byte_offset: int, byte_len: int, crc32: int
+) -> str | None:
+    """Read the verbatim JSONL record an event was indexed from.
+
+    Returns None when the bytes now at that offset are not the indexed record
+    (the transcript was replaced or rewritten since the sync).
+    """
     with path.open("rb") as fh:
         fh.seek(byte_offset)
         raw = fh.read(byte_len)
+    if zlib.crc32(raw) != crc32:
+        return None
     return raw.decode("utf-8", errors="replace").strip()

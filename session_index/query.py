@@ -7,16 +7,18 @@ import re
 import sqlite3
 import subprocess
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from session_index.indexer import sync_index
-from session_index.parsers import read_raw_record_at_offset
+from session_index.indexer import INDEX_FORMAT, sync_index
+from session_index.parsers import read_indexed_raw_record
 from session_index.schema import (
     EDGE_SCHEMA,
     EVENT_SCHEMA,
     SESSION_SCHEMA,
+    canonical_utc_ts,
     empty_select_sql,
     schema_column_names,
     sql_quote,
@@ -27,15 +29,15 @@ _DURATION_RE = re.compile(r"^(\d+(?:\.\d+)?)([smhdw])$", re.IGNORECASE)
 _ISO_DATE_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$"
 )
-_READONLY_WRAP_PREFIXES = ("SELECT", "WITH", "VALUES", "FROM")
-_READONLY_DIRECT_PREFIXES = ("DESCRIBE", "SHOW", "SUMMARIZE", "EXPLAIN")
-_SQL_COMMENT_OR_STR_RE = re.compile(
-    r"'([^']|'')*'|\"([^\"]|\"\")*\"|--[^\n]*|/\*.*?\*/", re.DOTALL
-)
+_EXPLAIN_PREFIX_RE = re.compile(r"\s*EXPLAIN\s+(?:ANALYZE\s+)?", re.IGNORECASE)
 
 
 def parse_since_iso(value: str) -> str:
-    """Convert a relative duration (e.g. '7d', '12h') or ISO date into an ISO-8601 UTC string."""
+    """Convert a duration ('7d', '12h') or ISO date into a canonical UTC timestamp.
+
+    The result compares as a string against stored timestamps, which share its
+    form. An ISO value without a zone is read as UTC.
+    """
     raw = value.strip()
     match = _DURATION_RE.match(raw)
     if match:
@@ -43,9 +45,9 @@ def parse_since_iso(value: str) -> str:
         unit = match.group(2).lower()
         mult = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[unit]
         dt = datetime.now(timezone.utc) - timedelta(seconds=amount * mult)
-        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        return canonical_utc_ts(dt.isoformat())
     if _ISO_DATE_RE.match(raw):
-        return raw
+        return canonical_utc_ts(raw)
     raise ValueError(
         f"Invalid --since value {value!r}: expected a duration like 7d/12h or ISO date YYYY-MM-DD"
     )
@@ -59,52 +61,54 @@ def _contains_cs(col_sql: str, needle: str) -> str:
     return f"contains(COALESCE({col_sql}, ''), {sql_quote(needle)})"
 
 
-def _active_snapshot(paths: IndexPaths) -> tuple[list[str], float, dict[str, int]]:
-    """Read exact active Parquet file list and freshness metadata from manifest.sqlite."""
+@dataclass(frozen=True)
+class _ActiveSnapshot:
+    """The manifest's current view of the index: what a query may read."""
+
+    event_files: list[str]
+    last_sync: float
+    file_gens: list[int]
+
+
+def _active_snapshot(paths: IndexPaths) -> _ActiveSnapshot:
+    """Read active Parquet files, live transcript incarnations, and freshness.
+
+    An index stored in another format reads as empty until a sync rebuilds it.
+    """
     if not paths.manifest_db.is_file():
-        return [], 0.0, {}
+        return _ActiveSnapshot([], 0.0, [])
     conn = sqlite3.connect(f"file:{paths.manifest_db}?mode=ro", uri=True, timeout=2.0)
     conn.row_factory = sqlite3.Row
     try:
+        meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+        last_sync = float(meta.get("last_sync_ts", "0"))
+        if meta.get("index_format") != INDEX_FORMAT:
+            return _ActiveSnapshot([], last_sync, [])
         rows = conn.execute(
             "SELECT path FROM parquet_files WHERE retired_at IS NULL ORDER BY generation, path"
         ).fetchall()
         files = [str(r["path"]) for r in rows if Path(r["path"]).is_file()]
-        meta = conn.execute(
-            "SELECT value FROM meta WHERE key = 'last_sync_ts'"
-        ).fetchone()
-        last_sync = float(meta["value"]) if meta else 0.0
-        gen_map = {
-            str(r["source_path"]): int(r["file_gen"])
-            for r in conn.execute("SELECT source_path, file_gen FROM files")
-        }
-        return files, last_sync, gen_map
+        file_gens = [
+            int(r["file_gen"]) for r in conn.execute("SELECT file_gen FROM files")
+        ]
+        return _ActiveSnapshot(files, last_sync, file_gens)
     finally:
         conn.close()
 
 
-def _views_prelude_sql(
-    paths: IndexPaths,
-    event_files: list[str],
-    gen_map: dict[str, int] | None = None,
-) -> str:
-    """Build DuckDB TEMP VIEWs over the exact active Parquet files + lineage macro."""
-    if event_files:
-        flist = "[" + ", ".join(sql_quote(p) for p in event_files) + "]"
-        superseded = {sp: g for sp, g in (gen_map or {}).items() if g > 1}
-        if superseded:
-            predicates = " AND ".join(
-                f"(source_path != {sql_quote(sp)} OR file_gen = {int(g)})"
-                for sp, g in superseded.items()
-            )
-            events_view = (
-                f"CREATE TEMP VIEW events AS SELECT * FROM read_parquet({flist}) "
-                f"WHERE {predicates};"
-            )
-        else:
-            events_view = (
-                f"CREATE TEMP VIEW events AS SELECT * FROM read_parquet({flist});"
-            )
+def _views_prelude_sql(paths: IndexPaths, snapshot: _ActiveSnapshot) -> str:
+    """Build DuckDB TEMP VIEWs over the exact active Parquet files + lineage macro.
+
+    `events` admits only rows of a live transcript incarnation, so a deleted or
+    replaced transcript's rows stay out even while a Parquet file still holds them.
+    """
+    if snapshot.event_files and snapshot.file_gens:
+        flist = "[" + ", ".join(sql_quote(p) for p in snapshot.event_files) + "]"
+        gens = ", ".join(str(g) for g in sorted(snapshot.file_gens))
+        events_view = (
+            f"CREATE TEMP VIEW events AS SELECT * FROM read_parquet({flist}) "
+            f"WHERE file_gen IN ({gens});"
+        )
     else:
         events_view = f"CREATE TEMP VIEW events AS {empty_select_sql(EVENT_SCHEMA)};"
 
@@ -145,9 +149,7 @@ def _views_prelude_sql(
     return f"{events_view}\n{sessions_view}\n{edges_view}\n{lineage_macro}"
 
 
-def _exec_duckdb_json(
-    paths: IndexPaths, prelude: str, query_sql: str
-) -> list[dict[str, Any]]:
+def _exec_duckdb_stdout(paths: IndexPaths, prelude: str, query_sql: str) -> str:
     full_sql = f"{prelude}\n{query_sql}\n"
     proc = subprocess.run(
         [paths.duckdb_bin, "-light-mode", "-json"],
@@ -160,19 +162,23 @@ def _exec_duckdb_json(
         raise RuntimeError(
             f"DuckDB query failed ({proc.returncode}): {proc.stderr.strip()}"
         )
-    out = proc.stdout.strip()
-    if not out:
-        return []
-    return json.loads(out)
+    return proc.stdout.strip()
 
 
-def _maybe_sync(
-    paths: IndexPaths, *, no_sync: bool = False, fresh: bool = False
-) -> list[str]:
-    if no_sync:
-        return []
-    rep = sync_index(paths, force=fresh)
-    return rep.warnings
+def _exec_duckdb_json(
+    paths: IndexPaths, prelude: str, query_sql: str
+) -> list[dict[str, Any]]:
+    out = _exec_duckdb_stdout(paths, prelude, query_sql)
+    return json.loads(out) if out else []
+
+
+def _synced_views_prelude(
+    paths: IndexPaths, *, no_sync: bool, fresh: bool
+) -> tuple[str, list[str], _ActiveSnapshot]:
+    """Sync unless told not to, then build the view prelude over the result."""
+    warnings = [] if no_sync else sync_index(paths, force=fresh).warnings
+    snapshot = _active_snapshot(paths)
+    return _views_prelude_sql(paths, snapshot), warnings, snapshot
 
 
 def _extract_snippet(
@@ -203,32 +209,32 @@ def _extract_snippet(
     return f"{prefix}{clean[start:end]}{suffix}"
 
 
-def _validate_readonly_sql(query: str) -> tuple[str, bool]:
-    """Validate that `query` is a single read-only SQL statement.
+def _readonly_select_sql(paths: IndexPaths, query: str) -> tuple[str, str]:
+    """Split `query` into `(explain_prefix, select_sql)` or raise ValueError.
 
-    Returns `(cleaned_sql, should_wrap_limit)`.
+    DuckDB's own parser decides: `json_serialize_sql` accepts SELECT statements
+    only (including FROM-first, VALUES, DESCRIBE, SHOW, and SUMMARIZE), so no
+    quoting or comment trick can pass a statement that writes. A leading
+    EXPLAIN [ANALYZE] is split off and its operand held to the same rule.
     """
-    stripped = query.strip()
-    if not stripped:
+    explain = _EXPLAIN_PREFIX_RE.match(query)
+    explain_prefix = explain.group(0) if explain else ""
+    select_sql = query[len(explain_prefix) :].strip().rstrip(";").strip()
+    if not select_sql:
         raise ValueError("SQL query must not be empty")
-    no_trailing_semi = stripped.rstrip(";").strip()
-    # Check for embedded semicolons outside string literals and comments.
-    scrubbed = _SQL_COMMENT_OR_STR_RE.sub(" ", no_trailing_semi)
-    if ";" in scrubbed:
+    parsed = _exec_duckdb_json(
+        paths, "", f"SELECT json_serialize_sql({sql_quote(select_sql)}) AS parsed;"
+    )[0]["parsed"]
+    if parsed["error"]:
+        raise ValueError(
+            "sessions sql runs one read-only SELECT statement (optionally under "
+            f"EXPLAIN); DuckDB rejected the query: {parsed['error_message']}"
+        )
+    if len(parsed["statements"]) != 1:
         raise ValueError(
             "Multiple SQL statements are not allowed in read-only sessions sql"
         )
-    first_token = (
-        scrubbed.lstrip().split(None, 1)[0].upper() if scrubbed.strip() else ""
-    )
-    if first_token in _READONLY_WRAP_PREFIXES:
-        return no_trailing_semi, True
-    if first_token in _READONLY_DIRECT_PREFIXES:
-        return no_trailing_semi, False
-    raise ValueError(
-        f"Only read-only queries ({', '.join(_READONLY_WRAP_PREFIXES + _READONLY_DIRECT_PREFIXES)}) "
-        f"are allowed; got {first_token!r}"
-    )
+    return explain_prefix, select_sql
 
 
 def list_sessions(
@@ -246,9 +252,7 @@ def list_sessions(
     fresh: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """List indexed sessions filtered by project, harness, model, recency, or title."""
-    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
-    event_files, _, gen_map = _active_snapshot(paths)
-    prelude = _views_prelude_sql(paths, event_files, gen_map)
+    prelude, warnings, _ = _synced_views_prelude(paths, no_sync=no_sync, fresh=fresh)
 
     clauses: list[str] = []
     if project:
@@ -321,9 +325,7 @@ def search_events(
     two_phase = case_mode == "smart" and has_upper
     strict_case = case_mode == "sensitive"
 
-    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
-    event_files, _, gen_map = _active_snapshot(paths)
-    prelude = _views_prelude_sql(paths, event_files, gen_map)
+    prelude, warnings, _ = _synced_views_prelude(paths, no_sync=no_sync, fresh=fresh)
 
     if regex:
         exact_expr = f"regexp_matches(e.text, {sql_quote(pattern)})"
@@ -396,15 +398,25 @@ def _postprocess_read_rows(
     warnings: list[str],
 ) -> None:
     for row in rows:
+        crc32 = row.pop("source_crc32", None)
         if full_raw and row.get("source_path") and row.get("source_byte_len"):
-            sp = Path(str(row["source_path"]))
-            if sp.is_file():
-                try:
-                    row["raw_record"] = read_raw_record_at_offset(
-                        sp, int(row["source_byte_offset"]), int(row["source_byte_len"])
+            try:
+                raw_record = read_indexed_raw_record(
+                    Path(str(row["source_path"])),
+                    int(row["source_byte_offset"]),
+                    int(row["source_byte_len"]),
+                    int(crc32),
+                )
+            except OSError as exc:
+                warnings.append(f"raw_read_failed: {exc}")
+            else:
+                if raw_record is None:
+                    warnings.append(
+                        f"raw_record_changed: {row['source_path']} seq {row['seq']} "
+                        "no longer holds the indexed record; rerun with --fresh"
                     )
-                except OSError as exc:
-                    warnings.append(f"raw_read_failed: {exc}")
+                else:
+                    row["raw_record"] = raw_record
         text = str(row.get("text") or "")
         if not full_raw and len(text) > max_chars:
             row["text"] = (
@@ -431,9 +443,7 @@ def read_session(
     fresh: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Read a bounded window of events for a session (optionally following fork ancestors)."""
-    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
-    event_files, _, gen_map = _active_snapshot(paths)
-    prelude = _views_prelude_sql(paths, event_files, gen_map)
+    prelude, warnings, _ = _synced_views_prelude(paths, no_sync=no_sync, fresh=fresh)
 
     sid_rows = _exec_duckdb_json(
         paths,
@@ -459,7 +469,7 @@ def read_session(
     sql = (
         "SELECT session_id, seq, turn_id, ts, harness, model, role, kind, "
         "tool_name, tool_call_id, is_error, text, text_truncated, "
-        "source_path, source_byte_offset, source_byte_len "
+        "source_path, source_byte_offset, source_byte_len, source_crc32 "
         f"FROM events WHERE {' AND '.join(clauses)} ORDER BY seq ASC LIMIT {int(limit)};"
     )
     rows = _exec_duckdb_json(paths, prelude, sql)
@@ -493,9 +503,7 @@ def session_tree(
     fresh: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Return fork/subagent lineage nodes around a session (accepts native or YA UUID)."""
-    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
-    event_files, _, gen_map = _active_snapshot(paths)
-    prelude = _views_prelude_sql(paths, event_files, gen_map)
+    prelude, warnings, _ = _synced_views_prelude(paths, no_sync=no_sync, fresh=fresh)
 
     resolved = _exec_duckdb_json(
         paths,
@@ -527,14 +535,14 @@ def run_sql(
     fresh: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Execute a read-only DuckDB SQL query against the session views."""
-    cleaned, should_wrap = _validate_readonly_sql(query)
-    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
-    event_files, _, gen_map = _active_snapshot(paths)
-    prelude = _views_prelude_sql(paths, event_files, gen_map)
-    if should_wrap:
-        exec_sql = f"SELECT * FROM (\n{cleaned}\n) _q LIMIT {int(limit)};"
-    else:
-        exec_sql = f"{cleaned};"
+    explain_prefix, select_sql = _readonly_select_sql(paths, query)
+    prelude, warnings, _ = _synced_views_prelude(paths, no_sync=no_sync, fresh=fresh)
+    exec_sql = (
+        f"{explain_prefix}SELECT * FROM (\n{select_sql}\n) _q LIMIT {int(limit)};"
+    )
+    if explain_prefix:
+        # DuckDB prints a plan as text even in JSON output mode.
+        return [{"explain": _exec_duckdb_stdout(paths, prelude, exec_sql)}], warnings
     return _exec_duckdb_json(paths, prelude, exec_sql), warnings
 
 
@@ -542,9 +550,10 @@ def describe_schema(
     paths: IndexPaths, *, no_sync: bool = False, fresh: bool = False
 ) -> tuple[dict[str, Any], list[str]]:
     """Return table schemas, counts, freshness lag, and example SQL queries."""
-    warnings = _maybe_sync(paths, no_sync=no_sync, fresh=fresh)
-    event_files, last_sync, gen_map = _active_snapshot(paths)
-    prelude = _views_prelude_sql(paths, event_files, gen_map)
+    prelude, warnings, snapshot = _synced_views_prelude(
+        paths, no_sync=no_sync, fresh=fresh
+    )
+    event_files, last_sync = snapshot.event_files, snapshot.last_sync
 
     counts = _exec_duckdb_json(
         paths,

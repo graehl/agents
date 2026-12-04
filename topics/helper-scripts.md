@@ -1175,7 +1175,7 @@ acli JSONL/pretty/text/TOON/CSV/MD output (`acli: 1 complete +toon
   (Two-phase smart-case by default: all-lowercase `<pattern>` is case-insensitive by recency; mixed/uppercase `<pattern>` ranks exact-case hits first and backfills remaining slots with case-folded hits (`exact_case: true|false`) in a single scan. `-i` ranks purely by recency; `-s` requires exact case. `list` and `search` exclude the calling session by default via `current_session_ids()`; pass `--include-self` or `--session ID` to include it.)
 - `read <session_id> [--from-seq N] [--to-seq M] [--around-seq N --context 5] [--include-thinking] [--max-chars 8000] [--full] [--follow-fork]`
 - `tree <session_id>` — fork/subagent lineage around a session.
-- `sql "<SELECT ...>" [--limit 200]` — read-only DuckDB SQL over `sessions`, `events`, `session_edges`, and `session_lineage(sid)`.
+- `sql "<SELECT ...>" [--limit 200]` — read-only DuckDB SQL over `sessions`, `events`, `session_edges`, and `session_lineage(sid)`: one statement DuckDB parses as a SELECT (including `FROM`-first, `VALUES`, `DESCRIBE`, `SHOW`, `SUMMARIZE`), optionally under `EXPLAIN [ANALYZE]`.
 - `schema` — table schemas, counts, freshness lag, and example queries.
 - `sync [--force] [--workers N]` / `compact` — explicit incremental catch-up or monthly ZSTD Parquet compaction.
 
@@ -1184,14 +1184,24 @@ All read verbs accept `--no-sync` (skip TTL catch-up) and `--fresh`
 `flock` serialization; when another sync holds the lock, readers fall
 back to the active Parquet snapshot with a stderr warning.
 
+Timestamps are stored as UTC `YYYY-MM-DDTHH:MM:SS.mmmZ`, so string order
+is time order. An ISO `--since` value is an instant: its zone offset is
+honored, and a value without one is read as UTC.
+
 **Post-conditions**:
 - Read-only against native transcripts and YA `discovery.sqlite`. Never
   hard-fails or blocks on missing/locked/schema-drifted YA DB (warns on
   stderr and serves native index).
 - Byte-offset tailing stops at the last complete `\n` so live sessions
   are safe mid-write; `--full` on `read` retrieves the verbatim native
-  JSONL record by `(source_path, source_byte_offset, source_byte_len)`.
-- Requires only Python 3.10+ stdlib and the `duckdb` CLI on `PATH` (or
+  JSONL record by `(source_path, source_byte_offset, source_byte_len)`
+  and omits it with a `raw_record_changed` warning when those bytes no
+  longer match the indexed record's checksum.
+- A deleted transcript's events leave query results at the next sync, and
+  archived Codex rollouts (`archived_sessions/`) stay indexed.
+- A sync that finds an index written in an older format reindexes every
+  transcript once (minutes on a multi-gigabyte corpus).
+- Requires only Python 3.11+ stdlib and the `duckdb` CLI on `PATH` (or
   `DUCKDB_BIN`). Index defaults to `/local/$USER/agent-sessions` when
   writable, else `${XDG_DATA_HOME:-~/.local/share}/agent-sessions` (or
   `AGENT_SESSIONS_INDEX_DIR`).

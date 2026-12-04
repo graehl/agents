@@ -548,3 +548,183 @@ def test_truncation_dedup_and_sql_guardrails(tmp_path: Path) -> None:
         run_sql(paths, "SELECT 1; DROP TABLE events", no_sync=True)
     with pytest.raises(ValueError):
         run_sql(paths, "COPY (SELECT 1) TO '/tmp/evil.csv'", no_sync=True)
+    with pytest.raises(ValueError):
+        run_sql(
+            paths, "EXPLAIN ANALYZE COPY (SELECT 1) TO '/tmp/evil.csv'", no_sync=True
+        )
+    with pytest.raises(ValueError):
+        # Dollar quoting hides the statement break from a regex-level check.
+        run_sql(
+            paths,
+            "SELECT $$ ' $$ ) _q ; COPY (SELECT 1) TO '/tmp/evil.csv' ; SELECT ('",
+            no_sync=True,
+        )
+    assert run_sql(paths, "EXPLAIN SELECT count(*) FROM events", no_sync=True)[0]
+
+    # A cutoff is an instant: 03:30+02:00 is 01:30Z, before the 02:00Z event.
+    def found_since(cutoff: str) -> bool:
+        return bool(
+            search_events(paths, "rewritten_only_one", since=cutoff, no_sync=True)[0]
+        )
+
+    assert found_since("2026-12-02T03:30:00+02:00")
+    assert not found_since("2026-12-02T02:30:00Z")
+
+
+def _claude_user_record(text: str, ts: str = "2026-12-03T01:00:00Z") -> dict:
+    return {
+        "type": "user",
+        "timestamp": ts,
+        "cwd": "/proj",
+        "message": {"role": "user", "content": text},
+    }
+
+
+def _sync_claude_only(paths, tmp_path: Path, **kwargs) -> None:
+    sync_index(
+        paths,
+        force=True,
+        claude_dir=tmp_path / "claude",
+        codex_dir=tmp_path / "codex" / "sessions",
+        antigravity_dir=tmp_path / "agy",
+        max_workers=1,
+        **kwargs,
+    )
+
+
+def test_deleted_transcript_stays_out_after_path_is_reused(tmp_path: Path) -> None:
+    transcript = tmp_path / "claude" / "-proj" / "s1.jsonl"
+    paths = resolve_index_paths(
+        tmp_path / "index", ya_discovery_db=tmp_path / "none.sqlite"
+    )
+    _write_jsonl(transcript, [_claude_user_record("deleted_incarnation_text")])
+    _sync_claude_only(paths, tmp_path)
+    assert search_events(paths, "deleted_incarnation_text", no_sync=True)[0]
+
+    transcript.unlink()
+    _sync_claude_only(paths, tmp_path)
+    assert not search_events(paths, "deleted_incarnation_text", no_sync=True)[0]
+
+    _write_jsonl(transcript, [_claude_user_record("second_incarnation_text")])
+    _sync_claude_only(paths, tmp_path)
+    assert compact_index(paths).compacted
+    assert not search_events(paths, "deleted_incarnation_text", no_sync=True)[0]
+    assert search_events(paths, "second_incarnation_text", no_sync=True)[0]
+    assert (
+        run_sql(paths, "SELECT count(*) AS n FROM events", no_sync=True)[0][0]["n"] == 1
+    )
+
+
+def _raise_export_failed(*_args: object) -> None:
+    raise RuntimeError("export failed")
+
+
+def test_failed_catalog_export_is_published_by_next_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = resolve_index_paths(
+        tmp_path / "index", ya_discovery_db=tmp_path / "none.sqlite"
+    )
+    claude_proj = tmp_path / "claude" / "-proj"
+    _write_jsonl(claude_proj / "s1.jsonl", [_claude_user_record("first session")])
+    _sync_claude_only(paths, tmp_path)
+
+    _write_jsonl(claude_proj / "s2.jsonl", [_claude_user_record("second session")])
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            "session_index.indexer._export_sessions_and_edges",
+            _raise_export_failed,
+        )
+        with pytest.raises(RuntimeError):
+            _sync_claude_only(paths, tmp_path)
+    _sync_claude_only(paths, tmp_path)
+    listed, _ = list_sessions(paths, no_sync=True)
+    assert {s["session_id"] for s in listed} == {"s1", "s2"}
+
+
+def test_archived_codex_rollout_is_indexed(tmp_path: Path) -> None:
+    paths = resolve_index_paths(
+        tmp_path / "index", ya_discovery_db=tmp_path / "none.sqlite"
+    )
+    _write_jsonl(
+        tmp_path / "codex" / "archived_sessions" / "rollout-archived-1.jsonl",
+        [
+            {
+                "type": "session_meta",
+                "timestamp": "2026-12-01T10:00:00Z",
+                "payload": {"id": "codex-archived-1", "cwd": "/work/alpha"},
+            },
+            {
+                "type": "response_item",
+                "timestamp": "2026-12-01T10:00:02Z",
+                "payload": {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {"type": "input_text", "text": "archived_rollout_text"}
+                    ],
+                },
+            },
+        ],
+    )
+    _sync_claude_only(paths, tmp_path)
+    hits, _ = search_events(paths, "archived_rollout_text", no_sync=True)
+    assert [h["session_id"] for h in hits] == ["codex-archived-1"]
+
+
+def test_full_read_withholds_a_record_replaced_since_sync(tmp_path: Path) -> None:
+    transcript = tmp_path / "claude" / "-proj" / "s1.jsonl"
+    paths = resolve_index_paths(
+        tmp_path / "index", ya_discovery_db=tmp_path / "none.sqlite"
+    )
+    _write_jsonl(transcript, [_claude_user_record("indexed text AAAA")])
+    _sync_claude_only(paths, tmp_path)
+    rows, warns = read_session(paths, "s1", full_raw=True, no_sync=True)
+    assert "indexed text AAAA" in rows[0]["raw_record"] and not warns
+
+    _write_jsonl(transcript, [_claude_user_record("another text BBBB")])
+    rows, warns = read_session(paths, "s1", full_raw=True, no_sync=True)
+    assert "raw_record" not in rows[0]
+    assert any(w.startswith("raw_record_changed") for w in warns)
+
+
+def test_ya_metadata_committed_to_wal_is_picked_up(tmp_path: Path) -> None:
+    codex_file = tmp_path / "codex" / "sessions" / "2026" / "12" / "01" / "r.jsonl"
+    _write_jsonl(
+        codex_file,
+        [
+            {
+                "type": "session_meta",
+                "timestamp": "2026-12-01T10:00:00Z",
+                "payload": {"id": "codex-s1", "cwd": "/work/alpha"},
+            },
+            {
+                "type": "response_item",
+                "timestamp": "2026-12-01T10:00:02Z",
+                "payload": {
+                    "type": "message",
+                    "role": "user",
+                    "content": [{"type": "input_text", "text": "hello"}],
+                },
+            },
+        ],
+    )
+    ya_db = tmp_path / "discovery.sqlite"
+    _create_fake_ya_db(ya_db, codex_path=codex_file)
+    paths = resolve_index_paths(tmp_path / "index", ya_discovery_db=ya_db)
+
+    # An open WAL connection keeps commits in the sidecar, off the main file.
+    ya = sqlite3.connect(ya_db)
+    try:
+        ya.execute("PRAGMA journal_mode=WAL")
+        _sync_claude_only(paths, tmp_path)
+        main_mtime = ya_db.stat().st_mtime_ns
+        ya.execute("UPDATE session_metadata SET custom_title = 'Renamed In WAL'")
+        ya.commit()
+        assert ya_db.stat().st_mtime_ns == main_mtime
+        _sync_claude_only(paths, tmp_path)
+    finally:
+        ya.close()
+    listed, _ = list_sessions(paths, no_sync=True)
+    codex_row = next(s for s in listed if s["harness"] == "codex")
+    assert codex_row["title"] == "Renamed In WAL"
