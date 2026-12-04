@@ -47,3 +47,25 @@ Append-only notes supporting the field-survey and frontier-map contracts.
   `<key>.md` and hashes it).
 - **Not done:** `related-work audit` and `status` do not check or count
   per-paper summaries.
+
+## 2026-12-04 — survey tooling environments
+
+Contributing-model: fable-5.2
+
+- **Incident (user-attributed):** a session correcting two surveys after
+  a review left `related-work audit` unrun and reported "exits 69 because
+  PyYAML is missing from the default Python". graehl: "'pyyaml missing'
+  is not an excuse", and for field-survey work "you should have used the
+  correct uv or other python env — there are sig requirements to be able
+  to extract from pdfs that will not be satisfied by the default python".
+- **Tool fix first:** `scripts/related-work` now carries a `uv run
+  --script` header declaring PyYAML, like `pdf-figures-svg`, so the
+  command provisions itself. PyYAML was also installed into the host's
+  default Python, which the tests use through `sys.executable`.
+- **Instruction:** one Contracts bullet names the three environments
+  (the script's own, `marker-pdf`, `uvx html2text`) and makes repair the
+  response to a missing dependency. Traces: an agent running
+  `python3 scripts/related-work audit` now gets an error pointing at the
+  script's own header; an agent whose `marker_single` is absent is sent
+  to `pdf.md` rather than to `pdftotext`; a host without `uv` still
+  fails, which is correct, since nothing else there can extract either.

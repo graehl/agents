@@ -33,6 +33,15 @@ Governs: surveying a research field, mapping its frontier, or fetching related w
   surveys are discoverable from the shared vocabulary; beside a
   `GLOSSARY.agents.md` a row is optional, since `surveys/` itself and
   cross-links reach them ([glossary](glossary.md) § Contracts).
+- **Survey tooling runs in its own environments, and a missing dependency
+  is repaired, never a reason to skip a step.** Invoke `related-work` as a
+  command, not as `python3 scripts/related-work`: its `uv` script header
+  supplies its Python and PyYAML. PDF extraction needs the isolated
+  `marker-pdf` tool environment of [pdf](pdf.md) with its model and GPU
+  stack, and HTML derivation runs a pinned `html2text` through `uvx`; the
+  default `python3` provides none of these. When `audit`, `fetch` or an
+  extraction stops on a missing module or tool, install or select that
+  environment and rerun before committing survey edits.
 - **`related-work/` is driven by the shared `related-work` engine, never by a
   per-survey script.** `~/agents/scripts/related-work` (on `PATH`) owns fetch,
   extraction, and reconciliation for every survey: `init` scaffolds a new
