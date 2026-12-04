@@ -45,6 +45,20 @@ where \(Y = \operatorname{Concat}(\text{head}_1, \dots, \text{head}_q) \in \math
 - **Massive activations are not necessary for attention sinks:** Value gating (`G2`) slashes `M-Act` (`1053 → 125`) yet leaves substantial first-token attention sinks (`F-Attn 29.7%`).
 - **Residual clipping does not replicate `G1`'s LR stability:** Clipping attention/FFN outputs to `(-100, 100)` or `(-300, 300)` still diverges at LR \(8\times 10^{-3}\), showing that bounding residual magnitude alone is insufficient.
 - **Open scope limits:** Unverified above 15B total / 2.5B active parameters, untested with MLA or QK-Norm, and RULER gains are shown only for training-free YaRN on 1.7B dense (within the native 32k training window, `G1` beats baseline by only `+0.27` to `+1.67` pts).
+- **Post-hoc CPT grafting onto converged checkpoints fails naively:** Adding near-identity `G1` (\(b_\theta = +3.5\)) during short/medium continued pretraining does not spontaneously dislodge pretrained attention sinks (cross-entropy actively pushes \(b_\theta\) upward toward identity while sitting in the flat sigmoid tail \(\sigma'(3.5) \approx 0.028\); unregularized high `gate_lr` blows up `W_theta`; and even regularized L1 sparsity that reaches mean gate `0.20` can be absorbed by `W_O`/residual rescaling without clearing softmax sink mass or non-attention PTQ outliers).
+
+## Adoption & Architecture Guidance
+
+- **Where `G1` pays off most:**
+  - **From-scratch pretraining** (co-adapts before attention sinks form; avoids the converged-basin trap of post-hoc CPT).
+  - **Deep stacks, aggressive GQA, and MoE** — where \(W_V^k W_O^k\) rank sharing is tightest and deep-PreNorm training instability binds.
+  - **Long-context / RoPE-YaRN extrapolation** — sink removal is the primary driver of the `31.65 → 58.82` 128k RULER lift.
+  - **Activation-quantized inference (`W8A8` / `W4A8`)** — the ~10× `M-Act` reduction directly targets activation outliers (less relevant when per-channel weight-only `int8` is already lossless).
+  - **Causal / autoregressive decoders** benefit most from sink elimination; bidirectional encoders still gain the \(W_V^k W_O^k\) nonlinearity and BOS/silence-frame sink relief.
+- **Capacity vs. optimization cost:** At fixed parameter count (narrowed FFN), from-scratch `G1` makes a model strictly more capable (`1.7B` dense @ 3.5T tokens) and **reduces optimization effort** (nearly eliminates loss spikes and converts 2× higher LR / larger batch sizes into better final quality, for `<2%` step-time overhead).
+- **Architectural relatives (do not conflate with `G1`):**
+  - *Literal `G1`:* `Qwen3.5` (`Qwen3_5Attention`, doubled `q_proj` split into `(Q, gate)` with post-SDPA `sigmoid(gate)`).
+  - *Partial nonlinearity without sparse query gating:* `Gemma 4` (`v_norm` = parameterless RMSNorm on \(V\), pre-SDPA; retains strong attention sinks); `Zipformer` (`NonlinAttention` branch \(O = (y \odot A(\tanh(s) \odot v)) W_O\), linear query gate \(y\) rather than sparse sigmoid); `Conformer` / `FastConformer` / `w2v-BERT` (GLU gating is in the conv module, not attention).
 
 ---
 
