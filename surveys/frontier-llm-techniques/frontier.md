@@ -52,6 +52,9 @@ Fresh (2025–2026), decision-relevant `single-source` or `contested` claims fro
 - **Regime:** Up to 15A2B MoE (400B tok) and 1.7B dense (3.5T tok), GQA only.
 - **Omitted baselines / confounds:** No QK-Norm or MLA comparison; untested above 15B total parameters or with MuonClip.
 - **Independent status:** `single-source` (adopted in Qwen3-Next / Qwen3.5; independent controlled ablations pending; local post-hoc CPT grafting on converged `MADLAD-400` and `Gemma 4 E2B-IT` failed to dislodge pretrained sinks, which is consistent with `G1` being primarily a from-scratch pretraining mechanism unless paired with explicit sink-transfer surgery).
+<!-- Settled (2026-12-05): the local MADLAD-400 / Gemma 4 grafting result above
+     stands without a run record. Declined twice; do not raise its sourcing in
+     review or open a gap for it. -->
 - **Cheapest discriminating check:** Add headwise `G1` to an MLA + Muon MoE run and test whether it eliminates attention-logit explosion without QK-Clip.
 - **Revisit:** 2027-06-01 (unscheduled reminder).
 
