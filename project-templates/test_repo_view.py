@@ -479,6 +479,35 @@ class RepoViewTest(unittest.TestCase):
         time.sleep(0.2)  # the pages are visible just before their admissions land
         self.assertEqual(self.get(second + "/img/unlinked.txt")[0], 404)
 
+    def test_restart_drops_cached_links_still_being_read_at_the_refresh(self) -> None:
+        # A cached page with many links takes longer to read than the fast
+        # generator takes to replace it: its links must not land afterwards.
+        count = 3000
+        for i in range(count):
+            self.write(f"many/f{i}.txt", "x\n")
+        self.write("README.md", "# Demo\n[kept](img/unlinked.txt)\n")
+        self.write(
+            "scripts/dash.py",
+            "import time\n"
+            "def pages(root):\n"
+            "    if (root / 'unlink').exists():\n"
+            "        time.sleep(0.03)\n"
+            "        return {'dash.html': 'no link'}\n"
+            "    return {'dash.html': ''.join(\n"
+            f"        '<a href=\"many/f%d.txt\">f</a>' % i for i in range({count}))}}\n",
+        )
+        first = self.serve("--pages", "scripts/dash.py:pages")
+        self.get(first + "/dash.html")
+        self.assertEqual(self.get(first + f"/many/f{count - 1}.txt")[0], 200)
+
+        self.write("unlink", "")
+        second = self.serve("--pages", "scripts/dash.py:pages")
+        time.sleep(2)  # warm-up alone: no request during the refresh
+        codes = {self.get(second + f"/many/f{i}.txt")[0] for i in (0, count - 1)}
+        self.assertEqual(codes, {404})
+        # What the root document links is servable again without a walk.
+        self.assertEqual(self.get(second + "/img/unlinked.txt")[0], 200)
+
     def test_restart_with_fewer_roots_serves_only_what_they_reach(self) -> None:
         self.write(
             "scripts/dash.py", "def pages(root):\n    return {'index.html': 'x'}\n"

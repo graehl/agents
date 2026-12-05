@@ -45,6 +45,7 @@ from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import Future
 from dataclasses import dataclass
+from functools import partial
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -976,8 +977,9 @@ def seed_nodes(graph: LinkGraph, roots: list[str]) -> list[str]:
 class Reachability:
     """Paths servable because links reach them from the seeds. The set only
     grows (graehl, 2026-10-15): a path stays servable after its last link goes.
-    The one exception is `restart` (graehl, 2026-12-04): a warm start admits
+    The one exception is `reseed` (graehl, 2026-12-04): a warm start admits
     from the previous run's cached pages only until this run's first pages.
+    Links are therefore admitted only into the set they were read under.
     Concurrent misses share one walk and use links as soon as they are found.
     A miss within `rewalk_after` seconds of a successful walk's start reuses
     its answer, so a burst of unlinked requests costs one walk, not one each."""
@@ -990,7 +992,7 @@ class Reachability:
     ):
         self.graph, self.seeds, self.rewalk_after = graph, seeds, rewalk_after
         self.allowed: set[str] = set(seeds())
-        self._restarts = 0
+        self._reseeds = 0
         self._changed = threading.Condition()
         self._scan: Future[None] | None = None
         self._scan_started = 0.0
@@ -1029,10 +1031,10 @@ class Reachability:
             if until is None or until not in self.allowed:
                 scan.result()
 
-    def restart(self) -> None:
+    def reseed(self) -> None:
         """Forget every admission and begin again from the current seeds."""
         with self._changed:
-            self._restarts += 1
+            self._reseeds += 1
             self.allowed = set(self.seeds())
             self._scan_started = -float("inf")
             self._changed.notify_all()
@@ -1040,9 +1042,9 @@ class Reachability:
     def _discover(self, scan: Future[None]) -> None:
         try:
             started = time.monotonic()
-            while True:  # walk again from the new seeds if restarted meanwhile
+            while True:  # walk again from the new seeds if reseeded meanwhile
                 with self._changed:
-                    restarts = self._restarts
+                    reseeds = self._reseeds
                     self.allowed.update(self.seeds())
                     reached = set(self.allowed)
                     self._changed.notify_all()
@@ -1050,7 +1052,7 @@ class Reachability:
                 while frontier:
                     links = self.graph.links(frontier.popleft())
                     with self._changed:
-                        if restarts != self._restarts:
+                        if reseeds != self._reseeds:
                             break
                         self.allowed.update(links)
                         self._changed.notify_all()
@@ -1071,18 +1073,25 @@ class Reachability:
                 scan.set_result(None)
                 self._changed.notify_all()
 
-    def admit_links_of(self, rel: str, links: Iterable[str]) -> None:
-        """Allow a served page's current links at once; `rel` must be allowed."""
+    def admit_links_of(self, rel: str, links: Callable[[], Iterable[str]]) -> None:
+        """Allow a served page's current links at once; `rel` must be allowed.
+        `links` reads them here, so that links read before a `reseed` (from a
+        cached page, say) are dropped instead of outliving it."""
         with self._changed:
-            if rel in self.allowed:
-                self.allowed.update(links)
+            reseeds = self._reseeds
+        found = set(links())
+        with self._changed:
+            if reseeds == self._reseeds and rel in self.allowed:
+                self.allowed.update(found)
                 self._changed.notify_all()
 
-    def admit(self, rels: Iterable[str]) -> None:
-        """Allow the given paths at once."""
+    def admit_seeds(self) -> list[str]:
+        """Allow the current seeds at once, and return them."""
         with self._changed:
-            self.allowed.update(rels)
+            seeds = list(self.seeds())
+            self.allowed.update(seeds)
             self._changed.notify_all()
+        return seeds
 
 
 @dataclass
@@ -1163,10 +1172,8 @@ class LiveSite:
     def _on_pages_generated(self, pages: dict[str, str]) -> None:
         if self._admitted_from_cache:
             self._admitted_from_cache = False
-            self.reach.restart()
-        self.reach.admit(pages)
-        for rel in pages:
-            self.reach.admit_links_of(rel, self.graph.links(rel))
+            self.reach.reseed()
+        self.admit_entries()
         self.pages.save_cache()
 
     def warm(self) -> None:
@@ -1176,19 +1183,22 @@ class LiveSite:
             self.pages.current()
         except Exception as error:  # noqa: BLE001 -- the first request retries and reports it
             log("pages", f"first generation failed; requests will retry: {error!r}")
+        self.admit_entries()
+
+    def admit_entries(self) -> None:
+        """Admit the root, the project pages and each `--root`, with what they
+        and their directory documents link: what is servable without a walk."""
         try:
-            seeds = ["", *self.pages.latest(), *self.roots]
-            self.reach.admit(seeds)
-            for rel in seeds:
-                self.reach.admit_links_of(rel, self.graph.links(rel))
+            for rel in self.reach.admit_seeds():
+                self.reach.admit_links_of(rel, partial(self.graph.links, rel))
                 if self.repo.kind(rel) == "dir":
                     document = self.graph.directory_document(rel)
                     if document.rel is not None:
                         self.reach.admit_links_of(
-                            document.rel, self.graph.links(document.rel)
+                            document.rel, partial(self.graph.links, document.rel)
                         )
         except (OSError, RepoViewError) as error:
-            log("reach", f"warm-up failed; requests will retry: {error}")
+            log("reach", f"entry admission failed; requests will retry: {error}")
 
     def locate(self, rel: str) -> str | None:
         return crumb_locator(self.pages.sections, self.reach.contains)(rel)
@@ -1211,7 +1221,7 @@ class LiveSite:
         # Only a request for a project page regenerates the pages.
         page = self.pages.current().get(rel) if rel in self.pages.latest() else None
         if page is not None:
-            self.reach.admit_links_of(rel, self.graph.links(rel))
+            self.reach.admit_links_of(rel, partial(self.graph.links, rel))
             reply, source = html_reply(page), None
         else:
             node = self.graph.canonical(rel)
@@ -1295,14 +1305,16 @@ class LiveSite:
         return document.rel if document.kind in ("index", "readme") else None
 
     def page(self, node: str, kind: str) -> Reply:
-        self.reach.admit_links_of(node, self.graph.links(node))
+        self.reach.admit_links_of(node, partial(self.graph.links, node))
         if kind == "dir":
             return self.directory(node)
         if is_document(node):
             rendered = self.renderer.render(node)
             self.reach.admit_links_of(
                 node,
-                self.graph.resolve(parent_rel(node), link_urls(rendered.body, ".html")),
+                lambda: self.graph.resolve(
+                    parent_rel(node), link_urls(rendered.body, ".html")
+                ),
             )
             name = node.rpartition("/")[2]
             return html_reply(
@@ -1322,14 +1334,15 @@ class LiveSite:
             self.pages.current()  # a project page shows this directory: refresh it
         document = self.graph.directory_document(rel)
         if document.kind == "page":
-            self.reach.admit_links_of(rel, self.graph.links(document.rel))
+            self.reach.admit_links_of(rel, partial(self.graph.links, document.rel))
             return html_reply(self.pages.latest()[document.rel])
         if document.kind == "index":
             return self.file(document.rel, rel, None)
         if document.kind == "readme":
             rendered = self.renderer.render(document.rel)
             self.reach.admit_links_of(
-                rel, self.graph.resolve(rel, link_urls(rendered.body, ".html"))
+                rel,
+                lambda: self.graph.resolve(rel, link_urls(rendered.body, ".html")),
             )
             return html_reply(
                 document_page(self.repo, rendered, rel, None, self.locate)
