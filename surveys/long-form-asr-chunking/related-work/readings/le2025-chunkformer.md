@@ -1,0 +1,13 @@
+**Source:** *ChunkFormer: Masked Chunking Conformer For Long-Form Speech Transcription* — [PDF](https://arxiv.org/pdf/2502.14673v1) · [arXiv](https://arxiv.org/abs/2502.14673v1)
+
+# le2025-chunkformer
+
+2026-12-05, 4-neon-high. Purpose: evaluate chunk-wise Conformer encoding (Overlapping Chunk Transformation, cumulative relative right context, masked batching) as a native-architecture alternative to post-hoc overlapping window stitching. Read: lines 1–412 (full paper).
+
+**Claims.** Proposes ChunkFormer, a Conformer encoder trained with masked chunk-wise attention/convolution (`[l_att, c, r]` frames) and LayerNorm replacing BatchNorm in convolution modules, decoded via Overlapping Chunk Transformation (OCT) with cumulative relative right context \(r_{\text{rel}} = r + \max(c, r)(N - 1)\) ([extract](../extract/le2025-chunkformer/html/2502.14673v1.md):48-134). On an 80 GB GPU at batch=1, ChunkFormer `[128, 64, 128]` processes up to 980 min (16+ h) vs. 15 min for Conformer and 675 min for FastConformer `[128, 1, 128]` ([extract](../extract/le2025-chunkformer/html/2502.14673v1.md):300-328,382). With masked batching on a mixed batch (1 s to 1 h), full-model memory drops from 73.4 GB (FastConformer) and 34.5 GB (naive ChunkFormer) to 19.6 GB, time from 2.4 s / 2.7 s to 0.8 s, and FLOPs from 64.3 T / 65.2 T to 19.3 T ([extract](../extract/le2025-chunkformer/html/2502.14673v1.md):336-377). On LibriSpeech-trained models evaluated zero-shot on long-form, ChunkFormer `[128, 64, 128]` achieves 21.32% (TED-LIUM3), 31.73% (Earnings-21), and 48.56% (Earnings-22), beating Conformer 20 s buffered (54.91% on Earnings-22) and larger chunks (`[128, 256, 128]` gives 48.68%) because utterances shorter than a 20 s chunk revert to full-context training and never learn chunk-boundary transitions ([extract](../extract/le2025-chunkformer/html/2502.14673v1.md):213,256-290,334).
+
+**Means for us.** Crucial training insight directly applicable to our differentiable chunked-encoding trainer (`scripts/asr_chunked_encoding.py`): if the training chunk width exceeds training utterance durations, the model degrades to full-context training and never learns chunk boundaries! Also validates replacing BatchNorm with LayerNorm (or handling BN running-stat parity carefully during chunked/checkpointed training) and confirms chunked encoders shine with CTC/streaming decoders.
+
+**Not shown.** AED cross-attention decoders; comparison against external VAD/pause-splitting + batch decoding on the same checkpoints.
+
+**Leads worth fetching.** Zeineldeen et al. 2024 (`arXiv:2309.08436`, *Chunked Attention-Based Encoder-Decoder Model for Streaming Speech Recognition*) if we extend stitching to streaming monotonic chunked AED.

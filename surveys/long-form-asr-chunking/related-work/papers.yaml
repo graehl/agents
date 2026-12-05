@@ -1,0 +1,165 @@
+# Metadata manifest for surveys/long-form-asr-chunking.
+# Grounded field survey: long-form ASR splitting heuristics, chunked/overlapping
+# encoder stitching, and bounded-context decoding.
+
+meta:
+  field_slug: long-form-asr-chunking
+  coverage_cutoff: 2026-12-05
+  grounding_mode: grounded
+
+papers:
+  - key: narayanan2019-longform
+    title: Recognizing Long-Form Speech Using Streaming End-to-End Models
+    authors: [Arun Narayanan, Rohit Prabhavalkar, Chung-Cheng Chiu, David Rybach, Tara N. Sainath, Trevor Strohman]
+    venue: IEEE ASRU
+    year: 2019
+    arxiv: 1910.11455v1
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: long-form-context-and-training-bounds
+    concept_page: concepts/long-form-context-and-training-bounds.md
+    cluster: context-limits
+
+  - key: gaido2021-hybrid
+    title: "Beyond Voice Activity Detection: Hybrid Audio Segmentation for Direct Speech Translation"
+    authors: [Marco Gaido, Matteo Negri, Mauro Cettolo, Marco Turchi]
+    venue: ICNLSP
+    year: 2021
+    arxiv: 2104.11710v2
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: pause-splitting-heuristics
+    concept_page: concepts/pause-splitting-heuristics.md
+    cluster: splitting-heuristics
+
+  - key: tsiamas2022-shas
+    title: "SHAS: Approaching optimal Segmentation for End-to-End Speech Translation"
+    authors: [Ioannis Tsiamas, Gerard I. Gállego, José A. R. Fonollosa, Marta R. Costa-jussà]
+    venue: Interspeech
+    year: 2022
+    arxiv: 2202.04774v3
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: supervised-audio-segmentation
+    concept_page: concepts/supervised-audio-segmentation.md
+    cluster: splitting-heuristics
+
+  - key: bain2023-whisperx
+    title: "WhisperX: Time-Accurate Speech Transcription of Long-Form Audio"
+    authors: [Max Bain, Jaesung Huh, Tengda Han, Andrew Zisserman]
+    venue: Interspeech
+    year: 2023
+    arxiv: 2303.00747v2
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: pause-splitting-heuristics
+    concept_page: concepts/pause-splitting-heuristics.md
+    cluster: splitting-heuristics
+
+  - key: koluguri2024-longform
+    title: Investigating End-to-End ASR Architectures for Long Form Audio Transcription
+    authors: [Nithin Rao Koluguri, Samuel Kriman, Georgy Zelenfroind, Somshubra Majumdar, Dima Rekesh, Vahid Noroozi, Jagadeesh Balam, Boris Ginsburg]
+    venue: IEEE ICASSP
+    year: 2024
+    arxiv: 2309.09950v2
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: chunked-and-local-attention-encoders
+    concept_page: concepts/chunked-and-local-attention-encoders.md
+    cluster: chunked-encoding
+
+  - key: flynn2024-context
+    title: How Much Context Does My Attention-Based ASR System Need?
+    authors: [Robert Flynn, Anton Ragni]
+    venue: Interspeech
+    year: 2024
+    arxiv: 2310.15672v2
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: long-form-context-and-training-bounds
+    concept_page: concepts/long-form-context-and-training-bounds.md
+    cluster: context-limits
+
+  - key: gandhi2023-distilwhisper
+    title: "Distil-Whisper: Robust Knowledge Distillation via Large-Scale Pseudo Labelling"
+    authors: [Sanchit Gandhi, Patrick von Platen, Alexander M. Rush]
+    venue: arXiv
+    year: 2023
+    arxiv: 2311.00430v1
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: chunked-vs-sequential-aed
+    concept_page: concepts/chunked-vs-sequential-aed.md
+    cluster: chunked-encoding
+
+  - key: lee2024-lightweight
+    title: Lightweight Audio Segmentation for Long-form Speech Translation
+    authors: [Jaesong Lee, Soyoon Kim, Hanbyul Kim, Joon Son Chung]
+    venue: Interspeech
+    year: 2024
+    arxiv: 2406.10549v1
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: supervised-audio-segmentation
+    concept_page: concepts/supervised-audio-segmentation.md
+    cluster: splitting-heuristics
+
+  - key: koluguri2024-longer
+    title: "Longer is (Not Necessarily) Stronger: Punctuated Long-Sequence Training for Enhanced Speech Recognition and Translation"
+    authors: [Nithin Rao Koluguri, Travis Bartley, Hainan Xu, Oleksii Hrinchuk, Jagadeesh Balam, Boris Ginsburg, Georg Kucsko]
+    venue: IEEE SLT
+    year: 2024
+    arxiv: 2409.05601v1
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: long-form-context-and-training-bounds
+    concept_page: concepts/long-form-context-and-training-bounds.md
+    cluster: context-limits
+
+  - key: le2025-chunkformer
+    title: "ChunkFormer: Masked Chunking Conformer For Long-Form Speech Transcription"
+    authors: [Khanh Le, Tuan Vu Ho, Dung Tran, Duc Thanh Chau]
+    venue: IEEE ICASSP
+    year: 2025
+    arxiv: 2502.14673v1
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: chunked-and-local-attention-encoders
+    concept_page: concepts/chunked-and-local-attention-encoders.md
+    cluster: chunked-encoding
+
+  - key: swietojanski2026-segmental
+    title: Segmental Attention Decoding With Long Form Acoustic Encodings
+    authors: [Pawel Swietojanski, Xinwei Li, Mingbin Xu, Takaaki Hori, Dogan Can, Xiaodan Zhuang]
+    venue: Interspeech
+    year: 2026
+    arxiv: 2512.14652v1
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: segmental-aed-positional-anchoring
+    concept_page: concepts/segmental-aed-positional-anchoring.md
+    cluster: chunked-encoding
+
+  - key: flynn2026-beyond
+    title: "Beyond the Utterance: An Empirical Study of Very Long Context Speech Recognition"
+    authors: [Robert Flynn, Anton Ragni]
+    venue: IEEE TASLP
+    year: 2026
+    arxiv: 2602.09044v1
+    verified: true
+    grounded: true
+    fetched: '2026-12-05'
+    short: long-form-context-and-training-bounds
+    concept_page: concepts/long-form-context-and-training-bounds.md
+    cluster: context-limits

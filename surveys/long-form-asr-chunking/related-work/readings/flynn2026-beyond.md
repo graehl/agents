@@ -1,0 +1,13 @@
+**Source:** *Beyond the Utterance: An Empirical Study of Very Long Context Speech Recognition* — [PDF](https://arxiv.org/pdf/2602.09044v1) · [arXiv](https://arxiv.org/abs/2602.09044v1)
+
+# flynn2026-beyond
+
+2026-12-05, 4-neon-high. Purpose: evaluate controlled long-context decoding schemes (buffered / overlap-save vs. moving-averaged / uniform overlap-add vs. SWA) and verify how context fragmentation confounds chunking comparisons. Read: lines 1–260 (methodology, context fragmentation, decoding schemes, Table I, main results).
+
+**Claims.** Formalizes **context fragmentation**—shorter chunks create more boundary frames lacking left or right context, so naive utterance-concatenation comparisons falsely credit longer windows for reducing edge cuts rather than using distant context ([extract](../extract/flynn2026-beyond/html/2602.09044v1.md):138-142). Compares three fragmentation-free evaluation schemes on 20 s Conformer-CTC models on Earnings-22 (Table I): Sliding Window Attention (SWA) gets 26.2% WER; **Buffered Window Decoding** (overlap-save: discard outer margins, keep central window) matches SWA's 26.2% WER at 75% stride (1.33× compute), whereas **Moving Averaged Window Decoding** (uniform overlap-add: average post-softmax predictions across overlapping windows) needs 12.5% stride (8× compute) to match 26.2% and degrades to 27.3% at 75% stride and 27.7% at 50% stride because corrupted edge frames pollute the unweighted average ([extract](../extract/flynn2026-beyond/html/2602.09044v1.md):144-155,200-235). Confirms in-domain Rev16 gains plateau at 20 s while OOD Earnings-22 improves up to 21.8 min (11.5–14.5% WERR vs. 10 s) with high-base RoPE, whereas sinusoidal/NoPos encoders *degrade* past 1.4 min on multi-speaker audio to worse than 10 s ([extract](../extract/flynn2026-beyond/html/2602.09044v1.md):245-259).
+
+**Means for us.** Directly validates our stitching design choice in `scripts/asr_chunked_encoding.py`: center-cropped (`cut`) or center-weighted (`center`, zero weight at edges like `~/x/topics/awesome-align.md`) overlap stitching avoids the edge-pollution failure of uniform overlap-add, matching SWA at ~1.33× compute rather than 8×. Also provides a mandatory methodological control for our paper: any comparison of split/window lengths must separate boundary context fragmentation from true long-range acoustic/linguistic gain.
+
+**Not shown.** Encoder-representation stitching (averages post-softmax CTC probabilities rather than encoder hidden states); AED or TDT decoders; silence-aligned adaptive window edges vs. fixed strides.
+
+**Leads worth fetching.** None required; canonical 2026 methodological anchor for chunked evaluation.

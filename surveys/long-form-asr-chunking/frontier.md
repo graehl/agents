@@ -1,0 +1,40 @@
+# Frontier: long-form ASR splitting heuristics and encoder stitching
+
+Grounded inputs: [survey.md](survey.md), 12 fetched and read primary sources through **2026-12-05** (`4-neon-high`). Claims below foreground lower-trustworthiness (`single-source`, 2025–2026, or untested-on-our-stack) regimes and identify concrete voids and discriminating experiments for `~/draft`'s encoder-stitching and pause-splitting work.
+
+## Provisional claims
+
+| Claim | Regime and evidence | Check status | Cheapest discriminating check |
+|---|---|---|---|
+| Per-model `maxlen` tuning drives most of the ASR gain of supervised segmentation—and can beat oracle splits | `lee2024-lightweight`, MuST-C En-{De,Ja}, SeamlessM4T-v2 AED (12.85 vs. 14.58 oracle; 23.61 at `maxlen=20`) | `single-source`, no zero-param RMS/VAD comparison at matched `maxlen` | Run `asr_window_probe.py decode-sweep` on our AED/CTC/TDT models comparing RMS pause-hunting vs. Gaido STRM vs. WhisperX Cut & Merge across `maxlen` ∈ {8, 10, 15, 20, 30} s |
+| Soft-target pause overshoot (`W_pref` → `W_max`, no forced cut) + unvoiced margin retention beats hard-cap forced cutting (`MAX_LEN` / `min-cut`) | Proposed in `~/draft` (`pause-hunting-segmenter.md`, `asr_chunked_encoding.py`); adjacent to `gaido2021-hybrid` & `bain2023-whisperx` | untested against matched baselines | Paired ablation on TED-LIUM + Lao/multilingual long-form dev sets: Gaido STRM forced-cut vs. WhisperX `min-cut` vs. pause-hunting overshoot vs. stripped vs. 200 ms retained unvoiced edges |
+| Center-cropped (`cut`) / edge-zeroed (`center`) encoder stitching matches SWA at ~1.33× compute while uniform overlap-add fails | `flynn2026-beyond` Table I (CTC post-softmax on Earnings-22, 26.2 vs. 27.3–27.7% WER) | `single-source`, probability-level only (not hidden-state stitching) | Compare `cut`, triangular `center`, and uniform overlap-add on hidden-state stitching in `scripts/asr_chunked_encoding.py` at 50% and 75% stride |
+| Continuous/stitched encodings collapse AED without both acoustic boundary context and cross-attention positional anchoring | `swietojanski2026-segmental` Table 1 (5.1% → 295% → 5.0%/4.5% with AC+PE) | `single-source` (Interspeech 2026, Apple internal datasets) | Evaluate `encode_nemo_aed_stitched` / Whisper `--global-positions` on 30–60 s inputs with and without `PostStitchPositionLayer` / global offsets, measuring IER + 5-gram duplicates + DER |
+| Continuous/stitched encoder + CTC-segmented AED decode (`_segE`) beats both split-recognize-concat and full single-pass stitched AED | `swietojanski2026-segmental` (4.3% CAT vs. 4.5% AC+PE vs. 4.7% SFE) | `single-source`, requires CTC head + AED decoder | Compare split-recognize-concat vs. single-pass stitched AED vs. stitched-encoder + pause/CTC-segmented AED decode on the same Canary/Whisper checkpoint |
+| Training chunks wider than training utterances prevent chunked encoders from learning seam behavior | `le2025-chunkformer` Table II (`[128, 64, 128]` beats `[128, 256, 128]`) | `single-source`, LibriSpeech-trained ChunkFormer | Check utterance-length CDF of CPT data against `window_seconds` before launching differentiable stitched CPT; concatenate short clips or lower `window_seconds` so ≥50% of batches cross ≥1 seam |
+| Extending training duration past ~40 s gives zero or negative returns for standard Conformer-TDT | `koluguri2024-longer` Tables 4–5 (0–40 s beats 0–20 s; 0–60 s regresses slightly) | `single-source`, 1.1B FastConformer-TDT | Validate via `asr_window_probe.py nll-sweep` across duration buckets before investing in >30 s stitched training |
+
+## Void map (axes: splitting/windowing regime × decoder family × boundary handling)
+
+- **Filled with grounded results:**
+  - *Neural VAD Cut & Merge (hard `min-cut`, stripped silence) × Whisper AED* (`bain2023-whisperx`).
+  - *Hybrid STRM (hard `MAX_LEN` cut) × Direct ST AED* (`gaido2021-hybrid`).
+  - *Supervised `pDAC`/`pSTRM` & punctuation-CTC × ST/AED* (`tsiamas2022-shas`, `lee2024-lightweight`).
+  - *Blind overlapping 30 s chunks + text LCS × Whisper AED* (`gandhi2023-distilwhisper`).
+  - *Local attention / masked chunking × CTC/RNN-T* (`koluguri2024-longform`, `le2025-chunkformer`).
+  - *Buffered (overlap-save) & SWA probability stitching × CTC* (`flynn2026-beyond`).
+  - *Continuous LFE + AC + PE (and CTC-segmented `_segE`) × AED* (`swietojanski2026-segmental`).
+- **Untried in located work, plausible and actionable:**
+  1. **Zero-parameter pause-hunting with soft-target overshoot (`W_pref` → `W_max`, no forced cut) + unvoiced edge retention** evaluated head-to-head against Gaido STRM, WhisperX Cut & Merge, and `lee2024-lightweight` at model-matched `maxlen` across CTC, TDT, and AED.
+     - `prior-art-checked:` OpenAlex forward citations from `gaido2021-hybrid` (2021–2026), `bain2023-whisperx` (2023–2026), `tsiamas2022-shas` (2022–2026), plus arXiv/web queries for `"pause hunting" ASR`, `"soft target" audio segmentation ASR`, `"unvoiced margin" VAD WhisperX`, `"no forced cut" speech segmentation`. Closest matches are Gaido STRM (forced cut at `MAX_LEN`), WhisperX `min-cut` (forced cut in `[max/2, max]`, stripped silence), and `lee2024-lightweight` (27M learned Conformer, forced split at `argmin(p)`).
+  2. **Silence-aware two-limit (`W_pref`, `W_max`) overlapping encoder-feature stitching** (differentiable through seam, with explicit global positional reconstitution for AED) compared head-to-head against tuned split-recognize-concat on identical checkpoints and fixed-shape mobile/TPU graphs.
+     - `prior-art-checked:` OpenAlex citations from `koluguri2024-longform` and `flynn2024-context`, plus web/arXiv queries for `"encoder stitching" ASR`, `"overlapping encoder" Whisper positional`, `"silence-aware" overlapping windows ASR`, `"differentiable" chunked encoder ASR`. Closest matches are `flynn2026-beyond` (fixed-stride post-softmax probability buffering on CTC), `le2025-chunkformer` (fixed masked chunks + OCT on CTC), and `swietojanski2026-segmental` (continuous LFE + AC + PE on AED, no overlapping window stitching or silence-snapped seams).
+  3. **Automated pre-deployment window-limit probing (cheap NLL/stability sweep predicting optimal split/window regime)** before fine-tuning or deployment.
+     - `prior-art-checked:` Queries for `"window limit" probe ASR`, `"maxlen" selection audio segmentation`, `"optimal chunk length" ASR`. `lee2024-lightweight` empirically discovers per-model `maxlen` sensitivity via full decode grid search on MuST-C, but provides no fast NLL/overlap-agreement diagnostic or training-alignment workflow.
+- **Not searched deeply in this pass:** end-to-end learned neural segmenters coupled jointly inside streaming RNN-T (`Huang et al. 2022/2023`, cited in `koluguri2024-longform`), chunked monotonic attention AED (`Zeineldeen et al. 2024`, `arXiv:2309.08436`), and contrastive decoding for long-form Whisper (`ahn2026-whisper-cd` in `surveys/asr-training-audio-enhancement`).
+
+## Candidate ranking for `encoder-stitching` paper
+
+1. **Rank 1 (highest leverage, lowest risk):** Head-to-head benchmark of **per-model split-regime probing + two-limit pause-hunting (no forced cut, retained unvoiced edges)** against Gaido STRM, WhisperX Cut & Merge, and fixed-length across CTC, TDT, and AED. Survives intact even on AED models where split-recognize-concat beats stitching.
+2. **Rank 2 (highest architectural upside on CTC/TDT & fixed-shape accelerators):** **Two-limit silence-aware overlapping encoder stitching** (`cut` / edge-zeroed `center`, zero-split \(\le W_{\max}\)) vs. fixed-stride buffered stitching (`flynn2026-beyond` baseline) and tuned silence-split + concat, documenting both WER and fixed-shape LiteRT/TPU latency & memory.
+3. **Rank 3 (high-risk / high-insight AED study):** **Differentiable stitched AED + global positional reconstitution** (`--global-positions` / `PostStitchPositionLayer`) vs. tuned split-recognize-concat and vs. stitched-encoder + pause-segmented AED decode (inspired by `swietojanski2026-segmental`'s `_segE`), reporting deletions, IER, and 5-gram duplicates alongside WER.
