@@ -643,6 +643,11 @@ def test_failed_catalog_export_is_published_by_next_sync(
     listed, _ = list_sessions(paths, no_sync=True)
     assert {s["session_id"] for s in listed} == {"s1", "s2"}
 
+    # A lost export file is owed work too, inside the TTL.
+    paths.edges_parquet.unlink()
+    _sync_claude_only(paths, tmp_path, force=False)
+    assert paths.edges_parquet.is_file()
+
 
 def test_index_in_another_format_is_rebuilt_despite_fresh_ttl(tmp_path: Path) -> None:
     paths = resolve_index_paths(

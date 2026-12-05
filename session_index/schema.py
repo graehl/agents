@@ -13,7 +13,8 @@ def canonical_utc_ts(raw: str) -> str:
 
     Every stored or compared timestamp takes this fixed-width form so that
     string order is instant order. A value without a zone is read as UTC; a
-    value that is not an ISO-8601 instant yields "".
+    value that is not an ISO-8601 instant yields "". A value already in the
+    canonical shape is returned as given, its fields unchecked.
     """
     if _CANONICAL_TS_RE.fullmatch(raw):
         return raw

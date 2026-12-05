@@ -182,8 +182,8 @@ def _synced_views_prelude(
     snapshot = _active_snapshot(paths)
     if not snapshot.format_current:
         warnings.append(
-            "index_format_mismatch: the index predates this version and reads "
-            "as empty; run `sessions sync`"
+            "index_format_mismatch: the index is not built in this version's "
+            "format yet and reads as empty; run `sessions sync`"
         )
     return _views_prelude_sql(paths, snapshot), warnings, snapshot
 

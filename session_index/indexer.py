@@ -606,6 +606,13 @@ def compact_index(paths: IndexPaths, *, lock_timeout: float = 10.0) -> SyncRepor
     return report
 
 
+def _catalog_owed(conn: sqlite3.Connection, paths: IndexPaths) -> bool:
+    """True while the session catalog and edges on disk trail the manifest."""
+    return _get_meta(conn, "catalog_pending") == "1" or not (
+        paths.sessions_parquet.is_file() and paths.edges_parquet.is_file()
+    )
+
+
 def _sync_is_fresh(
     conn: sqlite3.Connection, paths: IndexPaths, ttl_seconds: float
 ) -> bool:
@@ -616,8 +623,7 @@ def _sync_is_fresh(
     """
     return (
         _get_meta(conn, "index_format") == INDEX_FORMAT
-        and _get_meta(conn, "catalog_pending") != "1"
-        and paths.sessions_parquet.is_file()
+        and not _catalog_owed(conn, paths)
         and time.time() - float(_get_meta(conn, "last_sync_ts", "0")) < ttl_seconds
     )
 
@@ -818,9 +824,7 @@ def sync_index(
                 if rebuild or updated_summaries or removed_paths or ya is not None:
                     _set_meta(conn, "catalog_pending", "1")
 
-            catalog_pending = _get_meta(conn, "catalog_pending") == "1" or not (
-                paths.sessions_parquet.is_file() and paths.edges_parquet.is_file()
-            )
+            catalog_pending = _catalog_owed(conn, paths)
             if catalog_pending:
                 _export_sessions_and_edges(conn, paths)
 
