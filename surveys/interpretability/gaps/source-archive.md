@@ -56,4 +56,9 @@ The positive SAE-steering counterpoint in `frontier.md` was read online and
 deliberately left outside this bounded extraction set. Foundational sources
 already archived in `surveys/llm-intelligence/` are reused by link.
 
+2026-12-05: Vaidyanathan et al. (2606.27510v2) was read in the primary HTML.
+The shared extractor rejected 3 of 133 visible blocks, above its allowance of
+two. The manifest therefore records a verified citation without a completed
+local extract. Contributing-model: 6.2-astra
+
 Contributing-model: 6-astra

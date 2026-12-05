@@ -17,13 +17,14 @@ Vocabulary is indexed in [GLOSSARY.md](GLOSSARY.md).
 **Grounding: source-backed, with incomplete local archival coverage.** Primary
 full texts were fetched and their relevant methods, results, and limitations
 read; this is not a claim to have audited every appendix or rerun experiments.
-The [manifest](related-work/papers.yaml) records 25 checked citations, ten
+The [manifest](related-work/papers.yaml) records 27 checked citations, ten
 accepted full-text extracts, and ten concept digests. Foundational
 extracts already held in the [LLM-intelligence survey](../llm-intelligence/survey.md)
 are linked rather than duplicated. Goodfire's interactive page was read, but
 its faithful local conversion failed; its [text edition](https://already-clean.goodfire.com/essay.md)
-was also fetched and read. Thirteen further paper conversions are incomplete;
-one provisional counterpoint was deliberately read online only. The
+was also fetched and read. Fourteen further paper conversions are incomplete.
+The provisional SAE counterpoint and the later Plato's Key blog entry were
+read online. The
 [archive gap](gaps/source-archive.md) records these boundaries. Search horizon:
 17 October 2026, with bounded coverage rather than
 a claim of field completeness. Results below are author-reported unless a
@@ -273,6 +274,12 @@ restoration effects. Natural donor activations reduce one source of artificial
 state, but combining donor and recipient components can still create an
 unnatural joint state. [Heimersheim and Nanda](https://arxiv.org/html/2404.15255v1)
 provide the most useful short practical introduction.
+
+On GPT-2 small's indirect-object task, corrupting each head in a clean run
+places all nine duplicate-token, induction, and previous-token heads in the
+top 26. Restoring each head in a corrupted run places only one there. The
+[interaction between a head and its bypass](concepts/intervention-validity.md#what-a-single-head-patch-measures)
+explains why the choice of patch direction can change which circuit one recovers.
 
 **Steering** tests whether a chosen manipulation can influence behavior.
 Large injected values may recruit a pathway rarely used in ordinary inference.

@@ -283,3 +283,13 @@ papers:
     verified: true
     source: "Neon read full blog HTML 2026-11-26"
     cluster: cross-model-alignment
+  - key: vaidyanathan2026-multiple-mediators
+    title: 'The Curse of Multiple Mediators: Hidden Interaction Effects in Activation Patching'
+    authors: [Sankaran Vaidyanathan, David Arbour, Aaron Mueller, Scott Niekum, David Jensen]
+    venue: NeurIPS
+    year: 2026
+    url: https://arxiv.org/html/2606.27510v2
+    source: https://arxiv.org/abs/2606.27510v2
+    verified: true
+    grounded: false
+    concept_page: concepts/intervention-validity.md

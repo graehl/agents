@@ -44,3 +44,29 @@ Reading coverage: relevant primary method, result, and discussion sections;
 not all proofs or appendices. The Makelov HTML is the older three-author v2;
 the [published ICLR version](https://proceedings.iclr.cc/paper_files/paper/2024/hash/70b8505ac79e3e131756f793cd80eb8d-Abstract-Conference.html)
 also names Atticus Geiger. The survey has not rerun these experiments.
+
+## What a single-head patch measures
+
+For a fixed clean/corrupt prompt pair and output metric, compare the loss from
+corrupting a head in the clean run with the gain from restoring it in the
+corrupt run. Both contrasts measure the effect of switching the head from
+corrupt to clean. What differs is the information reaching downstream layers
+along paths that bypass the head. Subtracting the second contrast from the
+first gives the head–bypass interaction exactly. It vanishes when those two
+inputs contribute additively to the measured output over the patch rectangle.
+[Vaidyanathan et al., §§3–4](https://arxiv.org/html/2606.27510v2#S3)
+
+The authors test both directions against Wang et al.'s independently mapped
+GPT-2 small indirect-object circuit. With a three-distinct-name corruption,
+the four backup heads most like ordinary name movers rank 4–12 by restoration
+and 15–128 by disruption. The opposite ranking failure affects heads that
+detect and route the repeated subject's position. Restoring one head leaves
+the rest of the model processing a prompt with no repeated name.
+
+A large interaction with the bypass leaves the partner unidentified. In a
+targeted joint knockout, three of those four backup heads change their effect
+by at most 0.02 logit-difference units when the name movers are knocked out.
+Another backup head, L11H2, switches from hurting the task to helping it.
+Joint patches can test a proposed dependency this way. Finding all such
+dependencies in an unknown circuit can require testing higher-order groups.
+[IOI experiments, §§5.2–5.4](https://arxiv.org/html/2606.27510v2#S5.SS2)
