@@ -1,0 +1,302 @@
+# Metadata manifest for surveys/decode-hyperparam-tuning.
+#
+# Clusters: mert-and-risk, survival-and-oracle, length-and-fusion, robust-hpo-and-cv.
+# Build and check extracts with `related-work fetch` / `related-work audit`.
+
+meta:
+  field_slug: decode-hyperparam-tuning
+  coverage_cutoff: 2026-12-05
+  grounding_mode: grounded
+
+papers:
+  - key: och2003-mert
+    title: 'Minimum Error Rate Training in Statistical Machine Translation'
+    authors: ['Franz Josef Och']
+    venue: ACL 2003
+    year: 2003
+    url: 'https://aclanthology.org/P03-1021.pdf'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/mert-and-risk.md
+    cluster: mert-and-risk
+  - key: smith2006-mra
+    title: 'Minimum Risk Annealing for Training Log-Linear Models'
+    authors: ['David A. Smith', 'Jason Eisner']
+    venue: COLING/ACL 2006
+    year: 2006
+    url: 'https://aclanthology.org/P06-2101.pdf'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/mert-and-risk.md
+    cluster: mert-and-risk
+  - key: cer2008-reg-mert
+    title: 'Regularization and Search for Minimum Error Rate Training'
+    authors: ['Daniel Cer', 'Daniel Jurafsky', 'Christopher D. Manning']
+    venue: WMT 2008
+    year: 2008
+    url: 'https://aclanthology.org/W08-0304.pdf'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/mert-and-risk.md
+    cluster: mert-and-risk
+  - key: macherey2008-lattice-mert
+    title: 'Lattice-based Minimum Error Rate Training for Statistical Machine Translation'
+    authors: ['Wolfgang Macherey', 'Franz Josef Och', 'Ignacio Thayer', 'Jakob Uszkoreit']
+    venue: EMNLP 2008
+    year: 2008
+    url: 'https://aclanthology.org/D08-1076.pdf'
+    verified: true
+    grounded: false
+    fetched: null
+    read: verified metadata only
+    source: ACL Anthology BibTeX + OpenAlex W2105891181
+    cluster: mert-and-risk
+  - key: tromble2008-lattice-mbr
+    title: 'Lattice Minimum Bayes-Risk Decoding for Statistical Machine Translation'
+    authors: ['Roy Tromble', 'Shankar Kumar', 'Franz Och', 'Wolfgang Macherey']
+    venue: EMNLP 2008
+    year: 2008
+    url: 'https://aclanthology.org/D08-1065.pdf'
+    verified: true
+    grounded: false
+    fetched: null
+    read: verified metadata only
+    source: ACL Anthology BibTeX + OpenAlex
+    cluster: mert-and-risk
+  - key: clark2011-instability
+    title: 'Better Hypothesis Testing for Statistical Machine Translation: Controlling for Optimizer Instability'
+    authors: ['Jonathan H. Clark', 'Chris Dyer', 'Alon Lavie', 'Noah A. Smith']
+    venue: ACL 2011
+    year: 2011
+    url: 'https://aclanthology.org/P11-2031.pdf'
+    verified: true
+    grounded: false
+    fetched: null
+    read: verified metadata only
+    source: ACL Anthology BibTeX + OpenAlex W2144600658
+    cluster: robust-hpo-and-cv
+  - key: cherry2012-batch-tuning
+    title: 'Batch Tuning Strategies for Statistical Machine Translation'
+    authors: ['Colin Cherry', 'George Foster']
+    venue: NAACL-HLT 2012
+    year: 2012
+    url: 'https://aclanthology.org/N12-1047.pdf'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/mert-and-risk.md
+    cluster: mert-and-risk
+  - key: huang2012-violation
+    title: 'Structured Perceptron with Inexact Search'
+    authors: ['Liang Huang', 'Suphan Fayong', 'Yang Guo']
+    venue: NAACL-HLT 2012
+    year: 2012
+    url: 'https://aclanthology.org/N12-1015.pdf'
+    verified: true
+    grounded: false
+    fetched: null
+    read: verified metadata only
+    source: ACL Anthology BibTeX + OpenAlex W162171320
+    cluster: survival-and-oracle
+  - key: galley2013-reg-mert
+    title: 'Regularized Minimum Error Rate Training'
+    authors: ['Michel Galley', 'Chris Quirk', 'Colin Cherry', 'Kristina Toutanova']
+    venue: EMNLP 2013
+    year: 2013
+    url: 'https://aclanthology.org/D13-1201.pdf'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/mert-and-risk.md
+    cluster: mert-and-risk
+  - key: liu2014-search-aware
+    title: 'Search-Aware Tuning for Machine Translation'
+    authors: ['Lemao Liu', 'Liang Huang']
+    venue: EMNLP 2014
+    year: 2014
+    url: 'https://aclanthology.org/D14-1209.pdf'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/survival-and-diff-beam.md
+    cluster: survival-and-oracle
+  - key: erdmann2015-drem
+    title: 'Drem: The AFRL Submission to the WMT15 Tuning Task'
+    authors: ['Grant Erdmann', 'Jeremy Gwinnup']
+    venue: WMT 2015
+    year: 2015
+    url: 'https://aclanthology.org/W15-3054.pdf'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/mert-and-risk.md
+    cluster: mert-and-risk
+  - key: jawaid2016-wmt16-tuning
+    title: 'Results of the WMT16 Tuning Shared Task'
+    authors: ['Bushra Jawaid', 'Amir Kamran', 'Miloš Stanojević', 'Ondřej Bojar']
+    venue: WMT 2016
+    year: 2016
+    url: 'https://aclanthology.org/W16-2303.pdf'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/mert-and-risk.md
+    cluster: mert-and-risk
+  - key: shen2016-mrt
+    title: 'Minimum Risk Training for Neural Machine Translation'
+    authors: ['Shiqi Shen', 'Yong Cheng', 'Zhongjun He', 'Wei He', 'Hua Wu', 'Maosong Sun', 'Yang Liu']
+    venue: ACL 2016
+    year: 2016
+    arxiv: '1512.02433'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/mert-and-risk.md
+    cluster: mert-and-risk
+  - key: li2018-hyperband
+    title: 'Hyperband: A Novel Bandit-Based Approach to Hyperparameter Optimization'
+    authors: ['Lisha Li', 'Kevin Jamieson', 'Giulia DeSalvo', 'Afshin Rostamizadeh', 'Ameet Talwalkar']
+    venue: JMLR 2018
+    year: 2018
+    arxiv: '1603.06560'
+    verified: true
+    grounded: false
+    fetched: null
+    read: verified metadata only
+    source: arXiv API + OpenAlex W2963815651
+    cluster: robust-hpo-and-cv
+  - key: wiseman2016-bso
+    title: 'Sequence-to-Sequence Learning as Beam-Search Optimization'
+    authors: ['Sam Wiseman', 'Alexander M. Rush']
+    venue: EMNLP 2016
+    year: 2016
+    arxiv: '1606.02960'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/survival-and-diff-beam.md
+    cluster: survival-and-oracle
+  - key: murray2018-length-bias
+    title: 'Correcting Length Bias in Neural Machine Translation'
+    authors: ['Kenton Murray', 'David Chiang']
+    venue: WMT 2018
+    year: 2018
+    arxiv: '1808.10006'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/length-and-fusion-scales.md
+    cluster: length-and-fusion
+  - key: bogunovic2018-arbo
+    title: 'Adversarially Robust Optimization with Gaussian Processes'
+    authors: ['Ilija Bogunovic', 'Jonathan Scarlett', 'Stefanie Jegelka', 'Volkan Cevher']
+    venue: NeurIPS 2018
+    year: 2018
+    arxiv: '1810.10775'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/robust-hpo-and-cv.md
+    cluster: robust-hpo-and-cv
+  - key: collobert2019-diff-beam
+    title: 'A Fully Differentiable Beam Search Decoder'
+    authors: ['Ronan Collobert', 'Awni Hannun', 'Gabriel Synnaeve']
+    venue: ICML 2019
+    year: 2019
+    arxiv: '1902.06022'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/survival-and-diff-beam.md
+    cluster: survival-and-oracle
+  - key: stahlberg2019-search-errors
+    title: 'On NMT Search Errors and Model Errors: Cat Got Your Tongue?'
+    authors: ['Felix Stahlberg', 'Bill Byrne']
+    venue: EMNLP 2019
+    year: 2019
+    arxiv: '1908.10090'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/length-and-fusion-scales.md
+    cluster: length-and-fusion
+  - key: sagawa2020-group-dro
+    title: 'Distributionally Robust Neural Networks for Group Shifts: On the Importance of Regularization for Worst-Case Generalization'
+    authors: ['Shiori Sagawa', 'Pang Wei Koh', 'Tatsunori B. Hashimoto', 'Percy Liang']
+    venue: ICLR 2020
+    year: 2020
+    arxiv: '1911.08731'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/robust-hpo-and-cv.md
+    cluster: robust-hpo-and-cv
+  - key: cakmak2020-bo-risk
+    title: 'Bayesian Optimization of Risk Measures'
+    authors: ['Sait Cakmak', 'Raul Astudillo', 'Peter Frazier', 'Enlu Zhou']
+    venue: NeurIPS 2020
+    year: 2020
+    arxiv: '2007.05554'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/robust-hpo-and-cv.md
+    cluster: robust-hpo-and-cv
+  - key: meister2020-beam-search
+    title: 'If beam search is the answer, what was the question?'
+    authors: ['Clara Meister', 'Tim Vieira', 'Ryan Cotterell']
+    venue: EMNLP 2020
+    year: 2020
+    arxiv: '2010.02650'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/length-and-fusion-scales.md
+    cluster: length-and-fusion
+  - key: bates2024-cv
+    title: 'Cross-validation: what does it estimate and how well does it do it?'
+    authors: ['Stephen Bates', 'Trevor Hastie', 'Robert Tibshirani']
+    venue: JASA 2024
+    year: 2024
+    arxiv: '2104.00673'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/robust-hpo-and-cv.md
+    cluster: robust-hpo-and-cv
+  - key: zeineldeen2021-ilm
+    title: 'Investigating Methods to Improve Language Model Integration for Attention-based Encoder-Decoder ASR Models'
+    authors: ['Mohammad Zeineldeen', 'Aleksandr Glushko', 'Wilfried Michel', 'Albert Zeyer', 'Ralf Schlüter', 'Hermann Ney']
+    venue: Interspeech 2021
+    year: 2021
+    arxiv: '2104.05544'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/length-and-fusion-scales.md
+    cluster: length-and-fusion
+  - key: zhou2022-ilm-rnnt
+    title: 'On Language Model Integration for RNN Transducer based Speech Recognition'
+    authors: ['Wei Zhou', 'Zuoyun Zheng', 'Ralf Schlüter', 'Hermann Ney']
+    venue: ICASSP 2022
+    year: 2022
+    arxiv: '2110.06841'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/length-and-fusion-scales.md
+    cluster: length-and-fusion
+  - key: daulton2022-robust-mobo
+    title: 'Robust Multi-Objective Bayesian Optimization Under Input Noise'
+    authors: ['Samuel Daulton', 'Sait Cakmak', 'Maximilian Balandat', 'Michael A. Osborne', 'Enlu Zhou', 'Eytan Bakshy']
+    venue: ICML 2022
+    year: 2022
+    arxiv: '2202.07549'
+    verified: true
+    grounded: true
+    fetched: 2026-12-05
+    concept_page: concepts/robust-hpo-and-cv.md
+    cluster: robust-hpo-and-cv
