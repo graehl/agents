@@ -36,3 +36,9 @@
 - **Du et al. (2025)**, *Making LLMs Better Many-to-Many Speech-to-Text Translators with Curriculum Learning* (ACL 2025, `10.18653/v1/2025.acl-long.610`) — cited for E2E surpassing cascade and curriculum schedules (`:285`).
 - **Chen et al. (2024)**, *LLaST: Improved End-to-End Speech Translation System Leveraged by Large Language Models* (Findings of ACL 2024) — cited for adapting translation-tuned LLMs to speech (`:281`).
 - **Du et al. (2024)**, *CoT-ST: Enhancing LLM-based Speech Translation with Multimodal Chain-of-Thought* (arXiv:2409.19510) — cited for CoT S2TT (`:284`).
+
+## 2026-12-04 — fable-5.2 (correction to the entry above)
+
+**Read:** §5 Conclusions only (`extract/pareras2026-revisiting-direct/html/2510.03093.md:266-273`).
+
+The entry's **Purpose** line and its **Efficiency** bullet were reworded in this correction, so their text is not 4-neon's: the original presented the halved cost as a finding, while the paper only asserts "roughly half the computational resources of CoT" (`:270`) and reports no token counts or timings. "Our inference" in that bullet is this correction's. "Half the inference tokens" under *What it means for our survey* is 4-neon's wording and restates the same unmeasured claim.
