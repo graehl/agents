@@ -28,7 +28,11 @@ the current host remain governed by [`RUNS.md`](../RUNS.md) and
   GCP spend near or past `$40`, never leave stopped clusters or orphaned
   persistent disks/buckets accruing storage charges (`sky down`, not `sky stop`),
   and shift short GPU runs to Colab compute units (`colab usage`, separate pool)
-  when conserving GCP credit. **Keep the credit's current view reliable
+  when conserving GCP credit. **Prefer GCP over paid AWS Spot while free credit
+  remains:** check `gcp-credit --text` before falling back to paid AWS Spot, and
+  do not skip GCP solely because of a naive price comparison against GCP A100s
+  (always compare `RTXPRO6000:1` or `L4:1` on GCP). **Keep the credit's current
+  view reliable
   (2026-12-04):** run `gcp-credit --text` before launching on GCP and budget
   against its estimate, since the billing export behind the exported figure
   is up to a day stale. Rent GCP machines through `sky`, whose cluster history
@@ -82,15 +86,49 @@ means missing tier entitlement or regional capacity—fall back to `--gpu L4`,
   overrides are ignored by the local API server; write `~/.sky/config.yaml` on
   the host (`workspaces.default.gcp.project_id: <project-id>`) and set
   `gcloud config set project <project-id>`.
-- **Fresh GCP project preflight:** `sky check gcp` calls Cloud Resource Manager
-  before its own API auto-enable loop. On a new project, enable once:
+- **Fresh GCP project preflight & known `graehl-auth` quotas (verified 2026-12-05):**
+  `sky check gcp` calls Cloud Resource Manager before its own API auto-enable
+  loop. On a new project, enable once:
   `gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com iam.googleapis.com compute.googleapis.com --project <project-id>`.
   New GCP projects also default to `GPUS_ALL_REGIONS = 0` until a quota increase
-  is approved; verify quota before assuming a GCP GPU will allocate.
-- **Daemon `PATH` after `gcloud` install:** SkyPilot's `google.auth` spawns
-  `gcloud` to read project state. Ensure `gcloud`/`gsutil` are in `~/.local/bin`
-  (or `~/local.sh` was sourced before `sky api start`); restart with
-  `sky api stop && sky api start` after SDK path changes.
+  is approved; verify quota before assuming a GCP GPU will allocate. On the
+  current `graehl-auth` project:
+  - **`GPUS_ALL_REGIONS = 1` globally** — run **at most one** GCP GPU cluster at
+    a time (`sky status` before launching); launching a second concurrent GPU
+    cluster fails on quota.
+  - **`A100` / `A100-80GB` Spot quota = `0`** — never list `A100` in GCP
+    `accelerators:` (it wastes minutes cycling through dead regions).
+  - **Working GCP Spot tiers:** **`RTXPRO6000:1`** (`g4-standard-48`, 96 GB
+    Blackwell, 48 vCPU, 180 GB RAM, `~$1.23–$2.09/hr` Spot) for heavy/large-VRAM
+    jobs and **`L4:1`** (`g2-standard-4`/`8`, 24 GB, `~$0.30–$0.39/hr` Spot) for
+    small/medium jobs. US zones frequently stock out; let SkyPilot auto-failover
+    across regions (`--infra gcp`, without pinning one US zone).
+- **Never run on SkyPilot's default GCP `miniconda3` Python 3.10 or bare `pip install`:**
+  SkyPilot's default GCP GPU image puts `/home/gcpuser/miniconda3/bin/python`
+  (**Python 3.10**) on `PATH`, which breaks Python 3.11+ stdlib (e.g.
+  `hashlib.file_digest`) and silently drifts from local Python 3.12 / PyTorch /
+  Transformers pins. Always create a **pinned Python 3.12 `uv` venv** in `setup:`
+  (never compile `flash-attn` / full Pixi from source on ephemeral Spot VMs; use
+  binary wheels with `--extra-index-url https://download.pytorch.org/whl/cu130
+  --index-strategy unsafe-best-match`, or the project's pinned bootstrap such as
+  `~/draft/scripts/gcp/setup-env.sh`), activate it in `run:`, and smoke-check
+  `sys.version_info[:2] == (3, 12)` and `torch.cuda.is_available()`. For audio/ASR
+  workloads, install `libsndfile1` and `ffmpeg` via `apt-get` in `setup:`.
+- **Blackwell runtime env (`g4-standard-*` / `RTXPRO6000`):** export
+  `DISABLE_ADDMM_CUDA_LT=1` (prevents cuBLASLt `CUBLAS_STATUS_NOT_INITIALIZED`
+  on odd-width matmuls, same as AWS `g7e.*`) and
+  `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` in `run:`.
+- **Daemon `PATH` and config reload:** SkyPilot's `google.auth` spawns `gcloud`
+  to read project state. Symlink `gcloud` and `gsutil` into `~/.local/bin` (not
+  only `~/.bashrc`/`~/.profile`) so non-login shells and the `sky api` daemon
+  never report `GCP: disabled`. After any `PATH` change or edit to
+  `~/.sky/config.yaml`, restart with `sky api stop && sky api start` (stale API
+  server config causes `InvalidSkyPilotConfigError: Failed to override the
+  SkyPilot config on API server`).
+- **Current CLI flags & teardown guard:** Use `sky gpus list --infra gcp` (not
+  deprecated `sky show-gpus --cloud gcp`). Always pass `-i <mins> --down` (e.g.
+  `-i 5 --down`) on ephemeral `sky launch` so a crashed script or forgotten
+  cluster cannot leak credit.
 - **AWS host IAM role trap:** an EC2 workstation's instance profile (e.g. a
   storage-only role) can pass `sky check aws` yet fail `sky launch --infra aws`
   with `AccessDenied` on `iam:GetInstanceProfile` (`skypilot-v1`). Verify with a

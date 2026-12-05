@@ -1,0 +1,63 @@
+# Cloud GPU dispatch — evidence ledger
+
+Companion to [`cloud-gpu.md`](cloud-gpu.md) (`topics/evidence-ledger.md`).
+
+## 2026-12-05 — Audit of recent Neon GCP/SkyPilot sessions (`$4.60` spent of `$40/mo` credit)
+
+Contributing-model: 4-neon-medium
+
+User noted that peers frequently gave up on GCP (`sky`) and fell back to AWS, with
+complaints about Python 3.10, leaving ~$35.43 of the `$40/mo` free GCP credit unused
+(`gcp-credit --text`: `$36.36` exported minus `$0.93` machine time since
+`2026-12-04T22:04:33Z`).
+
+### Observed failure modes across Neon sessions (`sessions sql` audit)
+
+1. **Default GCP image Python 3.10 trap (`/home/gcpuser/miniconda3`):**
+   - `20c9166d` (`gla-spot-b`, 2026-12-05): used bare `pip install -q torch ...` and
+     `python3 run_batch.py`. Training ran on GCP L4, then export crashed with
+     `AttributeError: module 'hashlib' has no attribute 'file_digest'` (added in
+     Python 3.11). Agent tore down `gla-spot-b` and moved work back to local `gpu0`
+     instead of pinning Python 3.12.
+   - `20a51f86` (`g1-asr-smoke`, 2026-12-04): tracebacks showed
+     `/home/gcpuser/miniconda3/lib/python3.10/site-packages/torch/...` with unpinned
+     `pip install` packages.
+   - `e12eb009` (`gla-cont-1.yaml`, 2026-12-05): launched with bare
+     `python3 -m pip install -q torch ...` (same Python 3.10 trap) and without
+     `-i <mins> --down`.
+   - `4c0d1fe0` (`sr-g4-v2`, 2026-12-02): worked around Python 3.10 via
+     `uv venv --python 3.12 /tmp/sr-venv`, but kept it in an untracked one-off YAML
+     (`~/draft/untracked/aws-repro/sr-gcp-g4-v2.yaml`) and also had to patch
+     `libsndfile1`/`ffmpeg` + `LD_LIBRARY_PATH` mid-run; never promoted the pattern.
+
+2. **GCP quota shape (`graehl-auth`, live-verified 2026-12-05 via `gcloud`):**
+   - `gcloud compute project-info describe --project graehl-auth`:
+     `GPUS_ALL_REGIONS` limit = `1.0` (global). Attempting two concurrent GCP L4
+     clusters (`20c9166d` `gla-spot-a` + `gla-spot-b`, `e12eb009` `gla-cont-1` +
+     `gla-cont-2`) always fails the second cluster.
+   - `gcloud compute regions describe us-east1 --project graehl-auth`:
+     `NVIDIA_A100_GPUS = 0.0`, `PREEMPTIBLE_NVIDIA_A100_GPUS = 0.0`,
+     `NVIDIA_A100_80GB_GPUS = 0.0`, `PREEMPTIBLE_NVIDIA_A100_80GB_GPUS = 0.0`;
+     `NVIDIA_L4_GPUS = 1.0`, `PREEMPTIBLE_NVIDIA_L4_GPUS = 1.0`.
+   - `20c9166d` (`gla-spot-a`): `accelerators: {L4: 1, A100: 1}` wasted minutes
+     failing across `asia-southeast1`, `asia-northeast1`, `me-west1` with
+     `Found no quota for a2-highgpu-1g spot instances`.
+   - `4c0d1fe0` (`sr-g4-smoke`, `sr-g4-v2`, `sr-g4-v3`, 2026-12-02): proved
+     `RTXPRO6000:1` (`g4-standard-48`, 96 GB Blackwell, 48 vCPU, 180 GB RAM) works
+     end-to-end on GCP Spot (`$1.23/hr` `us-east1-b`, `$2.09/hr` `europe-north1-a`
+     after US zone stockout failover).
+
+3. **Misleading GCP vs AWS price comparisons:**
+   - `e12eb009` (2026-12-05 seq 945–954): ran `sky show-gpus --cloud gcp | grep -i -E "L4|A100|H100|T4"` (omitting `RTXPRO6000`), compared AWS `RTXPRO6000:1`
+     (`$0.482/hr`) against GCP `A100:1` (`$2.204/hr`), and decided AWS was cheaper
+     despite `$35.43` free GCP credit.
+
+4. **Host/daemon setup & config reload pitfalls:**
+   - `d3f4b024` (seq 1307) and `4c0d1fe0` (seq 645): `sky check gcp` reported
+     `GCP: disabled (GCP tools are not installed)` because
+     `/home/graehl/google-cloud-sdk/bin` was not on non-login `PATH` and not
+     symlinked into `~/.local/bin`. Fixed on this host by symlinking
+     `~/.local/bin/{gcloud,gsutil}` on 2026-12-05.
+   - `fc7b8256` (2026-11-28 seq 1065): editing `~/.sky/config.yaml` without
+     `sky api stop && sky api start` caused `InvalidSkyPilotConfigError: Failed to
+     override the SkyPilot config on API server`.
