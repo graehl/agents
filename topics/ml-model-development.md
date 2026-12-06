@@ -52,6 +52,13 @@ accumulating every run here.
   small corpus-quality smoke, read [training data](training-data.md).
   Reserve whole source documents/recordings across splits where possible;
   segmentation must not turn related portions into independent examples.
+- On pretrained model intake, audit `tokenizer.json`'s `normalizer` and the
+  vocabulary's NFC/NFD/NFKC split
+  ([research-program-setup](research-program-setup.md#text-normalization-is-a-representation-decision)):
+  favor any form covering `>= 99%` of tokens (default NFC), enforce it across
+  train, eval, runtime, and ASR↔LM/MT boundaries rather than mutating
+  pretrained vocab strings in place, and preserve NFC/NFD equivalence closure
+  when pruning a `normalizer: null` vocabulary.
 - Retention makes quality work part of authorized future use:
   [Retained prototypes](design-thinking.md#retained-prototypes). Judge the
   training and evaluation code, data/resources and orientation material by

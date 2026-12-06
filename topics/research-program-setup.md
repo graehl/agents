@@ -84,6 +84,22 @@ its alignment. Keep raw hashes distinct from derived hashes. An existing
 checkpoint's preprocessing is part of its interface; introduce a named new
 policy and explicit migration rather than changing an old policy in place.
 
+**Pretrained tokenizer intake and boundary parity (graehl, 2026-12-06):**
+External models often ship with `normalizer: null` and a small tail of
+unnormalized tokens; treat that as an external model defect and compensate at
+our boundaries rather than mutating pretrained vocab strings in place (which
+causes token-ID collisions). On intake, inspect `tokenizer.json`'s `normalizer`
+and measure the vocabulary's NFC / NFD / NFKC distribution (overall and per
+active script). Whenever one form covers `>= 99%` of the vocabulary, favor
+that form (default **NFC** for models and tokenizers we build from scratch)
+and enforce it uniformly across training corpora, dev/test benchmarks, and
+inference inputs—never rely on a `normalizer: null` tokenizer to hide
+corpus-source normalization skew (e.g., NFC HPLT vs. NFD FLORES-200 Bengali).
+When pruning a `normalizer: null` vocabulary, preserve canonical-equivalence
+(NFC/NFD) closure as defense-in-depth. For coupled components (ASR output ↔
+LM fusion, ASR output ↔ MT input), declare and assert an identical Unicode
+form across the boundary.
+
 For MT, also define language direction, scripts, domain, code-switching,
 translation versus transliteration, sentence/document boundaries, parallel
 alignment and source/target presentation. Keep these choices independent on
