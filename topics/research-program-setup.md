@@ -95,10 +95,13 @@ that form (default **NFC** for models and tokenizers we build from scratch)
 and enforce it uniformly across training corpora, dev/test benchmarks, and
 inference inputs—never rely on a `normalizer: null` tokenizer to hide
 corpus-source normalization skew (e.g., NFC HPLT vs. NFD FLORES-200 Bengali).
-When pruning a `normalizer: null` vocabulary, preserve canonical-equivalence
-(NFC/NFD) closure as defense-in-depth. For coupled components (ASR output ↔
-LM fusion, ASR output ↔ MT input), declare and assert an identical Unicode
-form across the boundary.
+When pruning a `normalizer: null` vocabulary, either preserve
+canonical-equivalence (NFC/NFD) closure as defense-in-depth, or—when the
+runtime contract is strictly NFC-only—attach an explicit NFC normalizer to
+`tokenizer.json` and prune non-NFC vocabulary and embedding rows so the
+decoder cannot emit NFD tokens. For coupled components (ASR output ↔ LM
+fusion, ASR output ↔ MT input), declare and assert an identical Unicode form
+across the boundary.
 
 For MT, also define language direction, scripts, domain, code-switching,
 translation versus transliteration, sentence/document boundaries, parallel
