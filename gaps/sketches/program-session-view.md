@@ -49,6 +49,26 @@ the moment a session moves.
   touched. Session ids in either view become YA session links inside YA's
   viewer (`~/ya` `gaps/sketches/session-links-in-viewer.md`).
 
+### YA session links and cost in the summary list (2026-12-07)
+
+Example row, with an illustrative charge:
+
+> `38a204bd` · Done · Rebuild paper index · $0.18
+
+Make the short ID a link when YA can resolve the full ID and authorize the
+viewer to read that session. Clicking it opens the conversation. A standalone
+export keeps the ID as text. The existing YA sketch in
+`~/ya/gaps/sketches/session-links-in-viewer.md` covers the viewer bridge and
+the distinction between native IDs and YA IDs.
+
+Put the session's metered USD charge at the end of the row. Omit the amount
+for subscription-only sessions. For a session that used both routes, sum only
+its metered charges. Show a confirmed zero as $0.00 and leave unknown cost
+blank. YA would supply the amounts and session targets when an authorized
+viewer opens the page. The portable HTML can then omit billing data.
+
+Contributing-model: 6.2-Astra
+
 **Unresolved decisions:**
 - **History of activity.** `active/` keeps only current entries (plus
   `stale/`); "last session active on X" for uncommitted work needs either

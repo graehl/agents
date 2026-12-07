@@ -207,7 +207,12 @@ class ProgramViewTest(unittest.TestCase):
                 f"# Extra {i}\n", encoding="utf-8"
             )
         now = time.time()
-        for identifier, days in (("current", 0), ("old", 8)):
+        for identifier, days in (
+            ("current", 0),
+            ("yesterday", 1),
+            ("third", 2),
+            ("old", 8),
+        ):
             path = self.repo / ".agentctl/active" / identifier
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("Working\nscope: research/mt\n")

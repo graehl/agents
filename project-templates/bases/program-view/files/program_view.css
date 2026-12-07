@@ -382,6 +382,20 @@ table.files td.d {
   border-top: 1px solid #cfd3c7;
   padding-top: 1rem;
 }
+.kind-panel {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.kind-panel legend {
+  font-weight: 650;
+  padding: 0;
+  margin-bottom: 0.35rem;
+}
+.kind-panel .control-help {
+  margin-bottom: 0;
+}
 .browser-controls fieldset {
   border: 0;
   padding: 0;
@@ -440,8 +454,7 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 .sort-options,
-.radio-options,
-.kind-controls {
+.radio-options {
   display: flex;
   gap: 4px;
 }
@@ -480,15 +493,19 @@ summary:focus-visible {
   color: #a53829;
 }
 .kind-controls {
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.kind-controls button {
-  font-size: 0.75rem;
-  white-space: nowrap;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0 0.2rem;
-  line-height: 1;
+.kind-controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.9rem;
+  cursor: pointer;
+}
+.kind-controls input {
+  margin: 0;
+  accent-color: #2f6b52;
 }
 .list-actions {
   display: flex;
@@ -547,11 +564,11 @@ nav.outline a {
   margin-top: 1rem;
   padding-top: 0.5rem;
 }
-nav.outline .mobile-controls-link {
-  display: none;
-}
 .browser-controls [name="search"] {
   font-size: 1rem;
+}
+nav.outline .controls-link {
+  display: none;
 }
 .program > summary::before {
   content: "▸";
@@ -593,23 +610,22 @@ nav.outline .mobile-controls-link {
     gap: 1rem;
   }
   .browser-controls {
-    order: -1;
     border: 0;
     padding: 0;
+  }
+  nav.outline .controls-link {
+    display: block;
+    font-size: 0.8rem;
+    float: right;
   }
   .browser-header .fresh {
     margin-left: 0;
     width: 100%;
   }
-  nav.outline .mobile-controls-link {
-    display: block;
-    font-size: 0.8rem;
-    float: right;
-  }
   .outline {
     scroll-margin-top: 0.5rem;
   }
-  .kind-controls button {
+  .kind-controls label {
     min-height: 36px;
   }
 }

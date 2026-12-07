@@ -44,12 +44,49 @@ try {
 		assert.ok(kind.rows > kind.folded, "a folded kind still shows rows");
 	}
 	const sessions = page.locator("main details.sessions");
+	const projectList = page.locator("#sessions ~ .session-list");
+	assert.deepEqual(
+		await projectList.locator(":scope > ul code").allTextContents(),
+		["current", "yesterda"],
+	);
+	const more = projectList.getByText("1 more session", { exact: true });
+	await more.click();
+	assert.ok(await projectList.getByText("third", { exact: true }).isVisible());
+	assert.equal(
+		await projectList.getByText("old", { exact: true }).isVisible(),
+		false,
+	);
+	const checkboxes = page.locator(".kind-controls input");
+	const solo = page.getByRole("checkbox", { name: "Documents", exact: true });
+	await solo.uncheck();
+	await solo.click({ button: "right" });
+	assert.deepEqual(
+		await checkboxes.evaluateAll((inputs) =>
+			inputs.filter((i) => i.checked).map((i) => i.value),
+		),
+		["Documents"],
+	);
+	assert.equal(
+		await page
+			.locator('details.kind:not([hidden]):not([data-kind="Documents"])')
+			.count(),
+		0,
+	);
+	await page.getByRole("checkbox", { name: "Sketches", exact: true }).check();
+	assert.equal(await page.locator(".kind-controls :checked").count(), 2);
+	assert.ok(await projectList.getByText("third", { exact: true }).isVisible());
+	await more.click();
 	assert.ok(await sessions.count());
-	const openCount = () => sessions.evaluateAll((ds) => ds.filter((d) => d.open).length);
+	const openCount = () =>
+		sessions.evaluateAll((ds) => ds.filter((d) => d.open).length);
 	assert.equal(await openCount(), 0);
-	await page.getByRole("button", { name: "Expand all items", exact: true }).click();
+	await page
+		.getByRole("button", { name: "Expand all items", exact: true })
+		.click();
 	assert.equal(await openCount(), await sessions.count());
-	await page.getByRole("button", { name: "Collapse all items", exact: true }).click();
+	await page
+		.getByRole("button", { name: "Collapse all items", exact: true })
+		.click();
 	assert.equal(await openCount(), 0);
 	assert.equal(await page.locator("details.program[open]").count(), 0);
 	assert.deepEqual(errors, []);

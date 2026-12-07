@@ -1,6 +1,4 @@
 (() => {
-  // The generator lists every row and session unfolded; the folds, their
-  // limits and the age cutoff are decided here only.
   const dayMs = 864e5;
   const defaultCutoffDays = 7;
   const rowsBeforeMore = 4;
@@ -30,8 +28,9 @@
       const older = rows.filter(
         (r) => Number(r.dataset.sessionActivity) < cutoff,
       );
+      const limit = Number(node.dataset.previewLimit);
       const list = document.createElement("ul");
-      list.append(...recent);
+      list.append(...recent.slice(0, limit));
       node.replaceChildren(list);
       if (!recent.length) {
         const empty = document.createElement("p");
@@ -39,14 +38,18 @@
         empty.textContent = "No sessions in this period.";
         node.append(empty);
       }
-      if (older.length) {
+      for (const [remaining, noun] of [
+        [recent.slice(limit), "more session"],
+        [older, "older session"],
+      ]) {
+        if (!remaining.length) continue;
         const fold = disclosure(
-          plural(older.length, "older session"),
-          "more",
+          plural(remaining.length, noun),
+          "more sessions",
           expandAll,
         );
         const list = document.createElement("ul");
-        list.append(...older);
+        list.append(...remaining);
         fold.append(list);
         node.append(fold);
       }
@@ -65,7 +68,7 @@
   const since = controls.querySelector("[name=since]");
   const range = controls.querySelector("[type=range]");
   const status = controls.querySelector("[role=status]");
-  const kindButtons = controls.querySelector(".kind-controls");
+  const kindControls = document.querySelector(".kind-controls");
   const programs = [...host.querySelectorAll("details.program")].map(
     (node) => ({
       node,
@@ -109,33 +112,33 @@
     query = "";
   let beforeSearch;
   const collapsedKinds = new Set();
+  const hiddenKinds = new Set();
   const kinds = [
     ...new Set(programs.flatMap((p) => p.groups.map((g) => g.kind))),
   ];
-  const shortKind = {
-    Papers: "Paper",
-    "Field surveys": "Survey",
-    Sketches: "Sketch",
-    Handouts: "Handout",
-    "Paper skeletons": "Draft",
-    Documents: "Doc",
-    Gaps: "Gap",
-    Handoffs: "Handoff",
-  };
   for (const kind of kinds) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.kind = kind;
-    button.textContent = shortKind[kind] || kind;
-    button.setAttribute("aria-label", `Show ${kind.toLowerCase()} previews`);
-    button.addEventListener("click", () => {
-      collapsedKinds.has(kind)
-        ? collapsedKinds.delete(kind)
-        : collapsedKinds.add(kind);
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = kind;
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) {
+        hiddenKinds.delete(kind);
+        collapsedKinds.delete(kind);
+      } else hiddenKinds.add(kind);
       expandAll = false;
       render();
     });
-    kindButtons.append(button);
+    label.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      hiddenKinds.clear();
+      for (const other of kinds) if (other !== kind) hiddenKinds.add(other);
+      collapsedKinds.delete(kind);
+      expandAll = false;
+      render();
+    });
+    label.append(checkbox, kind);
+    kindControls.append(label);
   }
   const compare = (a, b) =>
     order === "alpha"
@@ -162,6 +165,10 @@
     return t;
   };
   function renderGroup(group, programMatch) {
+    if (hiddenKinds.has(group.kind)) {
+      group.node.hidden = true;
+      return 0;
+    }
     const rows = group.rows.filter(
       (r) =>
         !query ||
@@ -199,7 +206,6 @@
     return rows.length;
   }
   function render() {
-    renderSessions();
     if (query && !beforeSearch)
       beforeSearch = new Map(programs.map((p) => [p.id, p.node.open]));
     if (!query && beforeSearch) {
@@ -308,8 +314,8 @@
     status.textContent = query
       ? `${plural(visible.size, "program")} · ${plural(fileCount, "file")} · Esc to clear`
       : "Includes collapsed items · / to search · Esc to clear";
-    for (const b of kindButtons.children)
-      b.setAttribute("aria-pressed", !collapsedKinds.has(b.dataset.kind));
+    for (const checkbox of kindControls.querySelectorAll("input"))
+      checkbox.checked = !hiddenKinds.has(checkbox.value);
     controls.querySelector("[data-action=expand]").textContent = expandAll
       ? "Collapse all items"
       : "Expand all items";
@@ -348,6 +354,7 @@
     expandAll = false;
     range.value = Math.max(1, Math.min(90, (Date.now() - cutoff) / dayMs));
     feedback.textContent = `Since ${new Date(cutoff).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    renderSessions();
     render();
   }
   since.addEventListener("change", applyCutoff);
@@ -386,14 +393,12 @@
         for (const p of programs) p.node.open = false;
         for (const kind of kinds) collapsedKinds.add(kind);
       }
-      for (const fold of main.querySelectorAll("details.sessions"))
-        fold.open = expandAll;
+      renderSessions();
       render();
     }
     if (button.dataset.action === "recent") {
       expandAll = false;
-      for (const fold of main.querySelectorAll("details.sessions"))
-        fold.open = false;
+      renderSessions();
       render();
     }
   });
@@ -526,11 +531,7 @@
   since.value = `${defaultCutoffDays}d`;
   applyCutoff();
   window.addEventListener("pageshow", () => {
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (location.hash) reveal(location.hash.slice(1));
-        else if (matchMedia("(max-width:860px)").matches) toc.scrollIntoView();
-      }),
-    );
+    if (location.hash)
+      requestAnimationFrame(() => reveal(location.hash.slice(1)));
   });
 })();

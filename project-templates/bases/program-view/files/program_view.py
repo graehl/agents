@@ -69,9 +69,7 @@ SUBTREE_TOOLS = (
     '<button type="button" data-subtree="close">collapse all</button></span>'
 )
 
-# The pages list every row and session unfolded. program_view.js owns the
-# folds ("N more", "N older") and the age cutoff with its initial value,
-# because sorting, search and these controls regroup the rows in the browser.
+# The page embeds every row so the browser can regroup them without a fetch.
 BROWSER_CONTROLS = """
 <section class="browser-controls" id="browser-controls" aria-label="Display controls">
 <label class="control-label" for="browser-search">Search programs &amp; files</label>
@@ -89,9 +87,6 @@ BROWSER_CONTROLS = """
 <div class="range-labels"><span>1 day</span><span>90 days</span></div>
 <p class="control-help" id="since-help">7 = 7 days · 12h · 2w<br>Since a date: 11-01 or 2026-11-01</p>
 <p class="control-help cutoff" id="since-date"></p>
-<div class="control-label" id="kinds-label">Show previews</div>
-<div class="kind-controls" role="group" aria-labelledby="kinds-label"></div>
-<p class="control-help">Filled = shown · outlined = collapsed. Applies to all views.</p>
 <div class="list-actions"><button type="button" data-action="expand">Expand all items</button>
 <button type="button" data-action="recent">Reapply age cutoff</button></div>
 <p class="control-help">Expand all includes older items and “more” lists.</p>
@@ -667,8 +662,8 @@ def commit_cell(commit: dict[str, str], uncommitted: int) -> str:
     return cell
 
 
-def sessions_cell(sessions: list) -> str:
-    """The sessions given, in their order; the page script folds the older ones."""
+def sessions_cell(sessions: list, preview: int = 1) -> str:
+    """Show the newest rows first, with a compact fallback before JS runs."""
     items = []
     for s in sessions:
         date = datetime.fromtimestamp(s["updated"], timezone.utc).strftime(
@@ -679,13 +674,13 @@ def sessions_cell(sessions: list) -> str:
             f"{session_id(s['id'])} <strong>{s['status']}</strong> · {esc(s['banner'])} "
             f'<span class="dim">({date})</span></li>'
         )
-    listing = f'<div class="session-list"><ul>{"".join(items)}</ul></div>'
-    if len(items) <= 1:
-        return listing
-    return (
-        f'<details class="more sessions"><summary>{len(items)} sessions</summary>'
-        f"{listing}</details>"
-    )
+    listing = f"<ul>{''.join(items[:preview])}</ul>"
+    if remaining := items[preview:]:
+        listing += (
+            f'<details class="more sessions"><summary>{plural(len(remaining), "more session")}</summary>'
+            f"<ul>{''.join(remaining)}</ul></details>"
+        )
+    return f'<div class="session-list" data-preview-limit="{preview}">{listing}</div>'
 
 
 def render_page(title: str, subtitle: str, body: str, header: str = "") -> str:
@@ -1291,11 +1286,12 @@ class Dashboard:
                 '<h2 id="sessions">Recent sessions</h2>'
                 '<p class="dim">Registered work, including done sessions. Uses the age cutoff above; '
                 "unfinished does not necessarily mean running.</p>"
-                + sessions_cell(self.sessions)
+                + sessions_cell(self.sessions, preview=2)
             )
         sidebar = (
             '<nav class="outline" id="program-toc" aria-label="Programs">'
-            '<a class="mobile-controls-link" href="#browser-controls">Controls ↑</a><details open><summary>Programs</summary>'
+            '<a class="controls-link" href="#browser-controls">Search &amp; controls ↓</a>'
+            "<details open><summary>Programs</summary>"
             f'<ul class="tree">{outline(root)}</ul><ul class="extra">{extra_nav}</ul></details></nav>'
         )
         title = self.project.config.get("title") or "Programs"
@@ -1307,7 +1303,11 @@ class Dashboard:
         self.pages[page] = render_page(
             title,
             "",
-            f'<div class="layout"><aside class="browser-rail">{sidebar}{BROWSER_CONTROLS}</aside>'
+            '<div class="layout"><aside class="browser-rail">'
+            '<fieldset class="kind-panel"><legend>Show these kinds</legend>'
+            '<div class="kind-controls"></div>'
+            '<p class="control-help">Right-click a kind to show only that kind.</p></fieldset>'
+            f"{sidebar}{BROWSER_CONTROLS}</aside>"
             f"<main data-program-browser>{main}</main></div>",
             header,
         )
