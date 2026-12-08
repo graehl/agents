@@ -345,6 +345,36 @@ Choose for the program's existing language and the artifact's real need:
 Prefer the project's already competent stack over ecosystem churn. A tool
 choice never relaxes the same-data web/print contract.
 
+## Host toolchain, visual inspection, and installing visual aids
+
+Do not assume bare `python3` on `PATH` carries plotting libraries (on hosts
+with Conda/Mise shims, bare `python3` often lacks `matplotlib`). On graehl's
+primary hosts, the verified visual and paper-building stack is:
+
+- **Python plotting:** `/usr/bin/python3` (`matplotlib`, `seaborn`, `PIL`,
+  `plotly`, `scipy`, `numpy`, `pandas`), or `uv run --with matplotlib ...`
+  when a portable self-contained environment is cleaner.
+- **Quarto & HTML/PDF builds:** `quarto` (`~/bin/quarto`) and
+  `~/agents/scripts/qmd-html --config qmd-html.json` (self-contained HTML plus
+  headless Chrome print-PDF via `/usr/bin/google-chrome`).
+- **Diagrams & raster inspection on `PATH`:** `d2` (`~/.local/bin/d2`,
+  declarative architecture/system diagrams to SVG/PDF), `cairosvg`
+  (`~/.local/bin/cairosvg`, fast SVG→PNG/PDF), and `pdftoppm`
+  (`/usr/bin/pdftoppm`, PDF→PNG).
+
+**Installing visual tools (graehl, 2026-12-08):** Agents are authorized to
+install user-space visualization, diagramming, SVG/PDF rendering, or
+typesetting tools into `~/.local/bin` or via `uv tool install` / `uv run --with`
+(e.g., `d2`, `cairosvg`, `resvg`, `typst`, `altair`, `vl-convert-python`)
+whenever they produce clearer visual-understanding aids. Keep installs
+user-scoped (never `sudo`/system-wide) and verify on a tiny smoke before use.
+
+**Inspect rendered pixels before delivery:** Rasterize each generated SVG
+(`cairosvg figures/x.svg -o /tmp/x.png`) or PDF page
+(`pdftoppm -png -r 150 figures/x.pdf /tmp/x`) and visually inspect the PNG
+with the image reader to verify there are no clipped labels, colliding
+annotations, illegible ticks, or missing glyphs before finalizing.
+
 ## Build and freshness contract
 
 A small Quarto project can make regeneration explicit through Quarto's
