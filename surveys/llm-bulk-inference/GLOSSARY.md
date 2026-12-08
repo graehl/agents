@@ -1,0 +1,11 @@
+# Glossary: LLM Bulk Inference (`llm-bulk-inference`)
+
+Survey-scoped vocabulary governing `~/agents/surveys/llm-bulk-inference/`.
+
+- **Arithmetic intensity (ridge point):** Ratio of compute FLOPs to bytes moved from HBM/GDDR; for dense GEMMs of weight precision \(b\) bytes/param at batch size \(B\), intensity is \(2B/b\) FLOP/byte. On RTX PRO 6000 Blackwell (~1,000 TFLOPS FP8, ~2,000 TFLOPS NVFP4, ~1.7 TB/s GDDR7), the compute ridge is \(B \approx 294\) (BF16), \(B \approx 588\) (FP8), and \(B \approx 294\) (NVFP4 W4A4).
+- **Cascade / Hydragen shared-prefix attention:** Exact online-softmax decomposition of attention into a shared-prefix GEMM (reading prefix KV once per batch) and a per-sequence suffix pass, eliminating the \(B\times\) redundant prefix KV reads of standard PagedAttention (`ye2025-flashinfer`, `juravsky2024-hydragen`).
+- **Block diffusion speculative decoding (`DFlash` / `DSpark`):** Non-autoregressive parallel drafting of an entire block of \(\gamma\) speculative tokens in a single forward pass conditioned on injected target-model context KV features (`chen2026-dflash`), optionally combined with semi-autoregressive refinement and confidence-scheduled verification (`cheng2026-dspark`).
+- **NVFP4:** NVIDIA Blackwell 4-bit microscaling format (E2M1 data with per-16-element E4M3 FP8 block scales plus a global FP32 tensor scale; `nvidia2025-nvfp4`), natively accelerated by 5th-gen Tensor Cores on SM100/SM120.
+- **TurboQuant / QJL:** Training-free online vector quantization using random orthogonal rotation + Beta-distribution Lloyd-Max scalar quantizers + 1-bit Quantized Johnson-Lindenstrauss residual inner-product correction (`zandieh2025-turboquant`), reaching 3–4 bit KV cache within \(2.7\times\) of Shannon's distortion lower bound.
+- **MHA2MLA / TransMLA:** Post-hoc architectural conversion of standard MHA/GQA checkpoints into DeepSeek-style Multi-Head Latent Attention via SVD/RoRoPE initialization and lightweight fine-tuning (`ji2025-mha2mla`, `meng2025-transmla`).
+- **MagicDec regime:** High-batch / long-context speculative decoding regime where verifying \(K+1\) tokens amortizes target KV-cache reads across \(K+1\) queries, raising *throughput* (not just \(B=1\) latency) when KV bandwidth bottlenecks decode (`sadhukhan2025-magicdec`).

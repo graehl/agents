@@ -1,0 +1,214 @@
+# Metadata manifest for surveys/llm-bulk-inference.
+# Built via citation snowballing (OpenAlex + arXiv API) on 2026-12-08.
+
+meta:
+  field_slug: llm-bulk-inference
+  coverage_cutoff: 2026-12-08
+  grounding_mode: grounded
+
+papers:
+  - key: kwon2023-vllm
+    title: "Efficient Memory Management for Large Language Model Serving with PagedAttention"
+    authors: [Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, Ion Stoica]
+    venue: SOSP
+    year: 2023
+    url: https://arxiv.org/html/2309.06180v1
+    source: https://arxiv.org/abs/2309.06180
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: paged-attention
+    cluster: serving-engines
+
+  - key: zheng2024-sglang
+    title: "SGLang: Efficient Execution of Structured Language Model Programs"
+    authors: [Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, Chuyue Sun, Jeff Huang, Cody Hao Yu, Shiyi Cao, Christos Kozyrakis, Ion Stoica, Joseph E. Gonzalez, Clark Barrett, Ying Sheng]
+    venue: NeurIPS
+    year: 2024
+    url: https://arxiv.org/html/2312.07104v2
+    source: https://arxiv.org/abs/2312.07104
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: radix-attention
+    cluster: serving-engines
+
+  - key: ye2025-flashinfer
+    title: "FlashInfer: Efficient and Customizable Attention Engine for LLM Inference Serving"
+    authors: [Zihao Ye, Lequn Chen, Ruihang Lai, Wuwei Lin, Yineng Zhang, Stephanie Wang, Tianqi Chen, Baris Kasikci, Vinod Grover, Arvind Krishnamurthy, Luis Ceze]
+    venue: MLSys
+    year: 2025
+    url: https://arxiv.org/html/2501.01005v2
+    source: https://arxiv.org/abs/2501.01005
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: flashinfer-cascade
+    cluster: serving-engines
+
+  - key: juravsky2024-hydragen
+    title: "Hydragen: High-Throughput LLM Inference with Shared Prefixes"
+    authors: [Jordan Juravsky, Bradley Brown, Ryan Ehrlich, Daniel Y. Fu, Christopher Ré, Azalia Mirhoseini]
+    venue: arXiv
+    year: 2024
+    url: https://arxiv.org/html/2402.05099v2
+    source: https://arxiv.org/abs/2402.05099
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: hydragen
+    cluster: shared-prefix
+
+  - key: li2025-eagle3
+    title: "EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test"
+    authors: [Yuhui Li, Fangyun Wei, Chao Zhang, Hongyang Zhang]
+    venue: NeurIPS
+    year: 2025
+    url: https://arxiv.org/html/2503.01840v3
+    source: https://arxiv.org/abs/2503.01840
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: eagle3
+    cluster: speculative-decoding
+
+  - key: sadhukhan2025-magicdec
+    title: "MagicDec: Breaking the Latency-Throughput Tradeoff for Long Context Generation with Speculative Decoding"
+    authors: [Ranajoy Sadhukhan, Jian Chen, Zhuoming Chen, Vashisth Tiwari, Ruihang Lai, Jinyuan Jia, Beidi Chen]
+    venue: ICLR
+    year: 2025
+    url: https://arxiv.org/html/2408.11049v5
+    source: https://arxiv.org/abs/2408.11049
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: magicdec
+    cluster: speculative-decoding
+
+  - key: chen2026-dflash
+    title: "DFlash: Block Diffusion for Flash Speculative Decoding"
+    authors: [Jian Chen, Yesheng Liang, Zhijian Liu]
+    venue: arXiv
+    year: 2026
+    url: https://arxiv.org/html/2602.06036v2
+    source: https://arxiv.org/abs/2602.06036
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: dflash
+    cluster: speculative-decoding
+
+  - key: cheng2026-dspark
+    title: "DSpark: Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation"
+    authors: [Xin Cheng, Xingkai Yu, Chenze Shao]
+    venue: arXiv
+    year: 2026
+    url: https://arxiv.org/html/2607.05147v1
+    source: https://arxiv.org/abs/2607.05147
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: dspark
+    cluster: speculative-decoding
+
+  - key: liu2024-kivi
+    title: "KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache"
+    authors: [Zirui Liu, Jiayi Yuan, Hongye Jin, Shaochen Zhong, Zhaozhuo Xu, Vladimir Braverman, Beidi Chen, Xia Hu]
+    venue: ICML
+    year: 2024
+    url: https://arxiv.org/html/2402.02750v2
+    source: https://arxiv.org/abs/2402.02750
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: kivi
+    cluster: kv-quantization
+
+  - key: hooper2024-kvquant
+    title: "KVQuant: Towards 10 Million Context Length LLM Inference with KV Cache Quantization"
+    authors: [Coleman Hooper, Sehoon Kim, Hiva Mohammadzadeh, Michael W. Mahoney, Yakun Sophia Shao, Kurt Keutzer, Amir Gholami]
+    venue: NeurIPS
+    year: 2024
+    url: https://arxiv.org/html/2401.18079v6
+    source: https://arxiv.org/abs/2401.18079
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: kvquant
+    cluster: kv-quantization
+
+  - key: zandieh2025-turboquant
+    title: "TurboQuant: Online Vector Quantization with Near-optimal Distortion Rate"
+    authors: [Amir Zandieh, Majid Daliri, Majid Hadian, Vahab Mirrokni]
+    venue: arXiv
+    year: 2025
+    url: https://arxiv.org/html/2504.19874v1
+    source: https://arxiv.org/abs/2504.19874
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: turboquant
+    cluster: kv-quantization
+
+  - key: zhou2026-oscar
+    title: "OSCAR: Offline Spectral Covariance-Aware Rotation for 2-bit KV Cache Quantization"
+    authors: [Zhongzhu Zhou, Donglin Zhuang, Jisen Li]
+    venue: arXiv
+    year: 2026
+    source: https://arxiv.org/abs/2605.17757
+    verified: true
+    grounded: false
+    short: oscar
+    cluster: kv-quantization
+
+  - key: sun2024-yoco
+    title: "You Only Cache Once: Decoder-Decoder Architectures for Language Models"
+    authors: [Yutao Sun, Li Dong, Yi Zhu, Shaohan Huang, Wenhui Wang, Shuming Ma, Quanlu Zhang, Jianyong Wang, Furu Wei]
+    venue: NeurIPS
+    year: 2024
+    url: https://arxiv.org/html/2405.05254v2
+    source: https://arxiv.org/abs/2405.05254
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: yoco
+    cluster: kv-architecture
+
+  - key: ji2025-mha2mla
+    title: "Towards Economical Inference: Enabling DeepSeek's Multi-Head Latent Attention in Any Transformer-based LLMs"
+    authors: [Tao Ji, Bin Guo, Yuanbin Wu]
+    venue: ACL
+    year: 2025
+    url: https://arxiv.org/html/2502.14837v2
+    source: https://arxiv.org/abs/2502.14837
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: mha2mla
+    cluster: kv-architecture
+
+  - key: meng2025-transmla
+    title: "TransMLA: Multi-Head Latent Attention Is All You Need"
+    authors: [Fanxu Meng, Pingzhi Tang, Xiaojuan Tang]
+    venue: arXiv
+    year: 2025
+    url: https://arxiv.org/html/2502.07864v5
+    source: https://arxiv.org/abs/2502.07864
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: transmla
+    cluster: kv-architecture
+
+  - key: nvidia2025-nvfp4
+    title: "Pretraining Large Language Models with NVFP4"
+    authors: [NVIDIA, Felix Abecassis, Anjulie Agrusa]
+    venue: arXiv
+    year: 2025
+    url: https://arxiv.org/html/2509.25149v2
+    source: https://arxiv.org/abs/2509.25149
+    verified: true
+    grounded: true
+    fetched: 2026-12-08
+    short: nvfp4
+    cluster: precision-quantization

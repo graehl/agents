@@ -1,0 +1,7 @@
+**Source:** *MagicDec: Breaking the Latency-Throughput Tradeoff for Long Context Generation with Speculative Decoding* — [PDF](https://arxiv.org/pdf/2408.11049v5) · [arXiv](https://arxiv.org/abs/2408.11049v5)
+
+## 2026-12-08 — 4-neon-high (purpose: high-batch speculative decoding analysis for bulk MT; read: abstract, Sec 1, Sec 3.1)
+
+- **Claims & mechanism:** Establishes theoretically and empirically that speculative decoding can improve **high-batch throughput** (not just B=1 latency) once KV-cache read bandwidth bottlenecks decode (`extract/sadhukhan2025-magicdec/html/2408.11049v5.md:L45-L55, L79-L113`). Because verifying \(K+1\) tokens reads each sequence's KV cache once across \(K+1\) queries, KV bandwidth per generated token drops by the acceptance length; pairing the target with a sparse-KV draft model prevents the drafter itself from hitting the KV wall.
+- **Meaning for our MT teacher:** Gemma 4 31B's oversized 50 sliding-window layers (`901 KB/tok` BF16) push it into the KV-bandwidth-bound regime even at short MT lengths (`L≈156`) and moderate batch sizes (`B=256–512`). When KV dominates (especially on 48 GB L40S or BF16 KV), speculative decoding (`eagle3`, `assistant`, `DFlash`) can lift bulk throughput; once FP8/4-bit KV + Hydragen eliminate the KV wall and dense GEMMs become compute-bound, speculative decoding must be A/B-tested rather than assumed faster.
+- **Not shown:** Short-context (`L≈156`) dense 31B models on SM120 Blackwell; multilingual acceptance rates.

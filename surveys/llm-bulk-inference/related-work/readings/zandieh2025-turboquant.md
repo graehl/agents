@@ -1,0 +1,8 @@
+**Source:** *TurboQuant: Online Vector Quantization with Near-optimal Distortion Rate* — [PDF](https://arxiv.org/pdf/2504.19874v1) · [arXiv](https://arxiv.org/abs/2504.19874v1)
+
+## 2026-12-08 — 4-neon-high (purpose: training-free KV compression for Gemma 4 31B-IT's 901 KB/tok KV cache; read: abstract, Sec 1–2)
+
+- **Claims & mechanism:** Applies random orthogonal rotation to high-dimensional key/value vectors so coordinates follow a near-Beta distribution, quantizes via continuous 1D Lloyd-Max scalar quantizers (`Q_mse`, `extract/zandieh2025-turboquant/html/2504.19874v1.md:L87-L92`), and adds a 1-bit Quantized Johnson-Lindenstrauss (QJL) residual for unbiased inner-product estimation (`Q_prod`, `L100-L106`). Provably achieves MSE distortion within \(\frac{\sqrt{3}\pi}{2} \approx 2.7\times\) of Shannon's lower bound (`L112-L119`) with zero offline calibration or finetuning.
+- **Meaning for our MT teacher:** Directly implemented in our installed `vLLM 0.34.0` (`turboquant_k8v4`, `turboquant_4bit_nc`, `turboquant_k3v4_nc`). For Gemma 4 31B's oversized 50 sliding-window layers (`901 KB/tok` BF16), 4-bit TurboQuant cuts KV VRAM by ~4×, potentially lifting max concurrency from `B≈256` to `B≈1024` on Blackwell 96 GB (and `B≈90 → 360` on 48 GB L40S).
+- **Not shown:** Short-context (`L≈156`) end-to-end throughput speedup vs FP8 KV on SM120 (rotation/dequant kernel overhead may outweigh bandwidth savings at short `L` unless capacity-limited); multilingual MT MetricX-24 sensitivity untested (measuring live on `mt-bw-bench`).
+- **Leads:** `zhou2026-oscar` (covariance-aware rotation for 2-bit KV).
