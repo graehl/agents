@@ -1,6 +1,6 @@
 # Session management
 
-Always-loaded binding policy (wins over optional `~/agents/AGENTS/*.md`). Never request a separate read of `~/agents/AGENTS.global.md`. Unqualified `<name>.md` / `topics/<name>.md` and `gaps/README.md` resolve project-first, else `~/agents/…`; project paths (`AGENTS*.md`, `GLOSSARY*.md`, `PROGRAM.md`, `ROOT.handoff`, `handoffs/`, `gaps/`, `research/`, `tasks/`, `.agentctl/active/`) are project-local.
+Always-loaded binding policy (wins over optional `~/agents/AGENTS/*.md`). Never request a separate read of `~/agents/AGENTS.global.md`. Unqualified `<name>.md` / `topics/<name>.md` and `gaps/README.md` resolve project-first, else `~/agents/…`; project paths (`AGENTS*.md`, `GLOSSARY*.md`, `PROGRAM.md`, `ROOT.handoff`, `handoffs/`, `gaps/`, `research/`, `.agentctl/active/`) are project-local.
 
 <!-- BEGIN on-compact -->
 Routed files read before compaction/resume are unprotected: re-obey triggers at the next governed boundary (skip only if a boot supplement sets a cadence or the harness verifiably reconstructs the exact packet). Retain `Mandatory-reread:` paths/triggers across compaction; after compaction/resume, tool-read the full compiled `<topic>.mandatory-reread.recursive.md` (or base + essentials if missing/stale) before the next matching action.
@@ -54,7 +54,7 @@ Never run repo-wide discard/head-moving commands in a shared workdir: `git reset
 
 # Untracked authored files
 
-Never delete, move, truncate, or overwrite untracked/git-ignored user-authored files (notes, sketches, `tasks/`, handoffs, drafts, local config, placed data) without explicit approval of listed paths (exempt: regenerable outputs and your own scratch; when unsure, treat as authored).
+Never delete, move, truncate, or overwrite untracked/git-ignored user-authored files (notes, sketches, handoffs, drafts, local config, placed data) without explicit approval of listed paths (exempt: regenerable outputs and your own scratch; when unsure, treat as authored).
 
 # Never reach system-wide
 
