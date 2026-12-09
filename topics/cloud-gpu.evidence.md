@@ -61,3 +61,12 @@ complaints about Python 3.10, leaving ~$35.43 of the `$40/mo` free GCP credit un
    - `fc7b8256` (2026-11-28 seq 1065): editing `~/.sky/config.yaml` without
      `sky api stop && sky api start` caused `InvalidSkyPilotConfigError: Failed to
      override the SkyPilot config on API server`.
+
+## 2026-12-09 — Proactive peer handover & teardown ownership on idle Spot workers
+
+Contributing-model: 4-neon-high
+
+After Stage-3 MT runs finished on AWS `g7e.12xlarge` `i-0795fe31e44db91b1` (`$3.9632/hr`, 2× 96 GB Blackwell) at `13:34 UTC`, session `4e1dafd2` held a `0.5 GiB` `hold-sync-and-asr-handover` lease and asked the user which ASR session should take over—leaving the host at `0%` GPU utilization for `~3.5 h` (`~$14` wasted) until the user manually notified sibling ASR session `761ae109` at `17:50 UTC`. Both `agentctl others` (listing `761ae109` in `research/speech-recognition/`) and Yep Anywhere `/v0/me` (`peerAccess: true`) were already available to `4e1dafd2`.
+
+- **Change:** Expanded `cloud-gpu.md` § Cross-session Spot GPU sharing and priority (`Refcounted teardown & proactive peer handover`): require the finishing owner to proactively discover and message same-project sibling sessions via YA to transfer lease + teardown responsibility, tear down after ~10–15 min if unclaimed, or (as a last resort under an explicit keep-alive) keep the GPUs busy on safe `priority=normal` project backlog rather than burning idle spend.
+- **Trace simulation:** (1) Sibling needs GPU → direct YA offer transfers lease + teardown owner within minutes; (2) No sibling needs GPU, no keep-alive → tears down after 10–15 min grace with zero idle leak; (3) Explicit keep-alive with unresponsive peers → yields immediately to incoming leases while avoiding 0% GPU burn; scoping discovery to same-project sessions prevents cross-project spam.
