@@ -1,7 +1,7 @@
 """Cross-session Spot GPU worker registry and refcounted per-GPU VRAM leases.
 
 Provides `agentctl spot {register,list,lease,release,priority,terminate,prune}`
-backed by an flock-guarded JSON registry (default `~/.agentctl/spot/workers.json`,
+backed by an flock-guarded JSON registry (default `$AGENTCTL_HOME/spot/workers.json`,
 overridable via `AGENTCTL_SPOT_STATE`).
 """
 
@@ -11,23 +11,66 @@ import argparse
 import contextlib
 import fcntl
 import json
+import math
 import os
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import acli
+import agentctl
 
 DEFAULT_HEADROOM_GIB = 8.0
 DEFAULT_GRACE_SECONDS = 90
+
+
+def _positive_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected integer, got {value!r}") from exc
+    if parsed < 1:
+        raise argparse.ArgumentTypeError(f"expected >= 1, got {parsed}")
+    return parsed
+
+
+def _positive_float(value: str) -> float:
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected finite number, got {value!r}") from exc
+    if not math.isfinite(parsed) or parsed <= 0.0:
+        raise argparse.ArgumentTypeError(f"expected finite > 0, got {value!r}")
+    return parsed
+
+
+def _nonnegative_finite_float(value: str) -> float:
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected finite number, got {value!r}") from exc
+    if not math.isfinite(parsed) or parsed < 0.0:
+        raise argparse.ArgumentTypeError(f"expected finite >= 0, got {value!r}")
+    return parsed
+
+
+def _nonnegative_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected integer, got {value!r}") from exc
+    if parsed < 0:
+        raise argparse.ArgumentTypeError(f"expected >= 0, got {parsed}")
+    return parsed
 
 
 def _state_path() -> Path:
     override = os.environ.get("AGENTCTL_SPOT_STATE")
     if override:
         return Path(override).expanduser()
-    return Path.home() / ".agentctl" / "spot" / "workers.json"
+    return agentctl.AGENTCTL_HOME / "spot" / "workers.json"
 
 
 def _now_ts() -> float:
@@ -38,15 +81,62 @@ def _iso_utc(ts: float) -> str:
     return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _parse_iso_utc(ts_str: str | None) -> float | None:
+    if not ts_str:
+        return None
+    try:
+        return datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
 def _session_id(explicit: str | None = None) -> str:
     if explicit:
         return explicit
-    return (
-        os.environ.get("AGENTCTL_SESSION_ID")
-        or os.environ.get("CLAUDE_SESSION_ID")
-        or os.environ.get("CODEX_THREAD_ID")
-        or f"pid-{os.getpid()}"
-    )
+    return agentctl.agent_session_id() or os.environ.get("AGENTCTL_SESSION_ID") or "unknown"
+
+
+def _load_json_strict(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"schema_version": 1, "workers": {}}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        acli.die(f"corrupt Spot registry at {path}: {exc}", acli.ExitCode.DATA)
+    if not isinstance(data, dict) or not isinstance(data.get("workers"), dict):
+        acli.die(f"malformed Spot registry at {path}: expected top-level 'workers' object", acli.ExitCode.DATA)
+    return data
+
+
+def _atomic_write_json(path: Path, data: dict[str, Any]) -> None:
+    payload = json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        tmp_path.replace(path)
+    except Exception:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
+
+
+def _read_state() -> dict[str, Any]:
+    path = _state_path()
+    if not path.exists():
+        return {"schema_version": 1, "workers": {}}
+    lock_path = path.with_suffix(".lock")
+    if lock_path.exists():
+        with open(lock_path, "r", encoding="utf-8") as lock_f:
+            fcntl.flock(lock_f.fileno(), fcntl.LOCK_SH)
+            try:
+                return _load_json_strict(path)
+            finally:
+                fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN)
+    return _load_json_strict(path)
 
 
 @contextlib.contextmanager
@@ -57,21 +147,18 @@ def _locked_state():
     with open(lock_path, "a+", encoding="utf-8") as lock_f:
         fcntl.flock(lock_f.fileno(), fcntl.LOCK_EX)
         try:
-            if path.exists():
-                try:
-                    data = json.loads(path.read_text(encoding="utf-8"))
-                except json.JSONDecodeError:
-                    data = {"schema_version": 1, "workers": {}}
-            else:
-                data = {"schema_version": 1, "workers": {}}
-            if "workers" not in data or not isinstance(data["workers"], dict):
-                data["workers"] = {}
+            data = _load_json_strict(path)
             yield data
-            tmp = path.with_suffix(".json.tmp")
-            tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            tmp.replace(path)
+            _atomic_write_json(path, data)
         finally:
             fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN)
+
+
+def _resolve_fmt(args: argparse.Namespace) -> str:
+    try:
+        return acli.resolve_format(args)
+    except ValueError as exc:
+        acli.die(str(exc), acli.ExitCode.USAGE)
 
 
 def _gpu_summary(worker: dict[str, Any]) -> list[dict[str, Any]]:
@@ -185,11 +272,23 @@ def _format_list_text(payload: dict[str, Any]) -> str:
 
 
 def _cmd_register(args: argparse.Namespace) -> None:
+    fmt = _resolve_fmt(args)
     now = _now_ts()
     sess = _session_id(args.session)
     caches = [c.strip() for c in (args.caches or "").split(",") if c.strip()]
     with _locked_state() as state:
         prev = state["workers"].get(args.worker_id, {})
+        prev_leases = prev.get("leases", [])
+        if prev_leases:
+            max_leased_gpu = max(int(ls.get("gpu", 0)) for ls in prev_leases)
+            if args.gpus <= max_leased_gpu:
+                acli.die(
+                    f"cannot shrink {args.worker_id} to {args.gpus} GPU(s): active lease exists on gpu{max_leased_gpu}",
+                    acli.ExitCode.CONFLICT,
+                )
+        priority = args.priority if args.priority is not None else prev.get("priority", "normal")
+        exclusive = args.exclusive if args.exclusive is not None else bool(prev.get("exclusive", False))
+        deadline_note = args.deadline_note if args.deadline_note is not None else prev.get("deadline_note")
         worker = {
             "worker_id": args.worker_id,
             "provider": args.provider,
@@ -197,20 +296,20 @@ def _cmd_register(args: argparse.Namespace) -> None:
             "instance_type": args.instance_type,
             "gpus": args.gpus,
             "vram_gib": args.vram_gib,
-            "price_hr": args.price_hr,
-            "host": args.host,
-            "access": args.access,
-            "priority": args.priority,
-            "deadline_note": args.deadline_note,
-            "exclusive": bool(args.exclusive),
-            "caches": caches,
-            "notes": args.notes,
+            "price_hr": args.price_hr if args.price_hr is not None else prev.get("price_hr"),
+            "host": args.host if args.host is not None else prev.get("host"),
+            "access": args.access if args.access is not None else prev.get("access"),
+            "priority": priority,
+            "deadline_note": deadline_note,
+            "exclusive": exclusive,
+            "caches": caches if args.caches is not None else prev.get("caches", []),
+            "notes": args.notes if args.notes is not None else prev.get("notes"),
             "owner_session": prev.get("owner_session", sess),
             "state": "active",
             "created_at": prev.get("created_at", _iso_utc(now)),
             "updated_at": _iso_utc(now),
             "terminate_after": None,
-            "leases": prev.get("leases", []),
+            "leases": prev_leases,
         }
         state["workers"][args.worker_id] = worker
     payload = {
@@ -218,12 +317,13 @@ def _cmd_register(args: argparse.Namespace) -> None:
         "ok": True,
         "worker": {**worker, "active_leases": len(worker["leases"]), "per_gpu": _gpu_summary(worker)},
     }
-    acli.emit(payload, fmt=acli.resolve_format(args))
+    acli.emit(payload, fmt=fmt)
 
 
 def _cmd_list(args: argparse.Namespace) -> None:
-    with _locked_state() as state:
-        raw_workers = list(state["workers"].values())
+    fmt = _resolve_fmt(args)
+    state = _read_state()
+    raw_workers = list(state["workers"].values())
     items = []
     for w in sorted(raw_workers, key=lambda x: (x.get("state") == "terminated", x.get("worker_id", ""))):
         if not args.all and w.get("state") == "terminated":
@@ -247,36 +347,32 @@ def _cmd_list(args: argparse.Namespace) -> None:
             }
         )
     payload = {"kind": "spot_list", "count": len(items), "workers": items}
-    fmt = acli.resolve_format(args)
-    if fmt == "text":
-        print(_format_list_text(payload))
-    else:
-        acli.emit(payload, fmt=fmt)
+    acli.emit(payload, fmt=fmt, text=_format_list_text(payload))
 
 
 def _cmd_lease(args: argparse.Namespace) -> None:
+    fmt = _resolve_fmt(args)
     now = _now_ts()
     sess = _session_id(args.session)
     with _locked_state() as state:
         worker = state["workers"].get(args.worker_id)
         if worker is None:
-            acli.die(f"unknown Spot worker: {args.worker_id}", acli.ExitCode.NOINPUT)
+            acli.die(f"unknown Spot worker: {args.worker_id}", acli.ExitCode.NOT_FOUND)
         if worker.get("state") == "terminated":
-            acli.die(f"Spot worker {args.worker_id} is terminated", acli.ExitCode.SOFTWARE)
-        # Replace any existing lease for the same (session, job) idempotently
+            acli.die(f"Spot worker {args.worker_id} is terminated", acli.ExitCode.CONFLICT)
         existing = [
             ls for ls in worker.get("leases", []) if not (ls.get("job") == args.job and ls.get("session") == sess)
         ]
-        worker["leases"] = existing
+        probe_worker = {**worker, "leases": existing}
         gpu_idx, err = _select_gpu(
-            worker,
+            probe_worker,
             requested_gpu=args.gpu,
             vram_gib=args.vram_gib,
             headroom_gib=args.headroom_gib,
             allow_deadline_colocate=args.allow_deadline,
         )
         if gpu_idx is None:
-            acli.die(f"cannot lease {args.vram_gib}G on {args.worker_id}: {err}", acli.ExitCode.TEMPFAIL)
+            acli.die(f"cannot lease {args.vram_gib}G on {args.worker_id}: {err}", acli.ExitCode.CONFLICT)
         lease = {
             "job": args.job,
             "session": sess,
@@ -288,7 +384,7 @@ def _cmd_lease(args: argparse.Namespace) -> None:
             "exclusive": bool(args.exclusive),
             "leased_at": _iso_utc(now),
         }
-        worker["leases"].append(lease)
+        worker["leases"] = [*existing, lease]
         worker["state"] = "active"
         worker["terminate_after"] = None
         worker["updated_at"] = _iso_utc(now)
@@ -301,30 +397,38 @@ def _cmd_lease(args: argparse.Namespace) -> None:
         "lease": lease,
         "per_gpu": per_gpu,
     }
-    acli.emit(payload, fmt=acli.resolve_format(args))
+    acli.emit(payload, fmt=fmt)
 
 
 def _cmd_release(args: argparse.Namespace) -> None:
+    fmt = _resolve_fmt(args)
     now = _now_ts()
-    sess = _session_id(args.session) if args.session else None
+    caller_sess = _session_id(args.session)
     with _locked_state() as state:
         worker = state["workers"].get(args.worker_id)
         if worker is None:
-            acli.die(f"unknown Spot worker: {args.worker_id}", acli.ExitCode.NOINPUT)
+            acli.die(f"unknown Spot worker: {args.worker_id}", acli.ExitCode.NOT_FOUND)
+        if worker.get("state") == "terminated":
+            acli.die(f"Spot worker {args.worker_id} is already terminated", acli.ExitCode.CONFLICT)
         before = worker.get("leases", [])
         kept = []
         removed = []
         for ls in before:
             match_job = ls.get("job") == args.job
-            match_sess = (sess is None) or (ls.get("session") == sess)
+            match_sess = args.all_sessions or (ls.get("session") == caller_sess)
             if match_job and match_sess:
                 removed.append(ls)
             else:
                 kept.append(ls)
+        if not removed:
+            scope = "any session" if args.all_sessions else f"session {caller_sess!r}"
+            acli.die(
+                f"no active lease for job {args.job!r} ({scope}) on {args.worker_id}",
+                acli.ExitCode.NOT_FOUND,
+            )
         worker["leases"] = kept
         worker["updated_at"] = _iso_utc(now)
         remaining = len(kept)
-        caller_sess = _session_id(args.session)
         other_sess = sum(1 for ls in kept if ls.get("session") != caller_sess)
         if remaining == 0:
             if args.immediate or args.grace_seconds <= 0:
@@ -350,15 +454,18 @@ def _cmd_release(args: argparse.Namespace) -> None:
         "terminate_after": worker["terminate_after"],
         "can_terminate": can_terminate,
     }
-    acli.emit(payload, fmt=acli.resolve_format(args))
+    acli.emit(payload, fmt=fmt)
 
 
 def _cmd_priority(args: argparse.Namespace) -> None:
+    fmt = _resolve_fmt(args)
     now = _now_ts()
     with _locked_state() as state:
         worker = state["workers"].get(args.worker_id)
         if worker is None:
-            acli.die(f"unknown Spot worker: {args.worker_id}", acli.ExitCode.NOINPUT)
+            acli.die(f"unknown Spot worker: {args.worker_id}", acli.ExitCode.NOT_FOUND)
+        if worker.get("state") == "terminated":
+            acli.die(f"Spot worker {args.worker_id} is terminated", acli.ExitCode.CONFLICT)
         worker["priority"] = args.priority
         if args.deadline_note is not None:
             worker["deadline_note"] = args.deadline_note
@@ -373,25 +480,35 @@ def _cmd_priority(args: argparse.Namespace) -> None:
         "deadline_note": worker.get("deadline_note"),
         "exclusive": worker["exclusive"],
     }
-    acli.emit(payload, fmt=acli.resolve_format(args))
+    acli.emit(payload, fmt=fmt)
 
 
 def _cmd_terminate(args: argparse.Namespace) -> None:
+    fmt = _resolve_fmt(args)
     now = _now_ts()
     with _locked_state() as state:
         worker = state["workers"].get(args.worker_id)
         if worker is None:
-            acli.die(f"unknown Spot worker: {args.worker_id}", acli.ExitCode.NOINPUT)
+            acli.die(f"unknown Spot worker: {args.worker_id}", acli.ExitCode.NOT_FOUND)
         leases = worker.get("leases", [])
         if leases and not args.force:
             holders = ", ".join(f"{ls['job']}({ls['session']})" for ls in leases)
             acli.die(
                 f"refusing to mark {args.worker_id} terminated with {len(leases)} active lease(s): {holders} "
                 f"(pass --force to override)",
-                acli.ExitCode.TEMPFAIL,
+                acli.ExitCode.CONFLICT,
+            )
+        term_after = _parse_iso_utc(worker.get("terminate_after"))
+        if term_after is not None and term_after > now and not args.force:
+            wait_s = int(math.ceil(term_after - now))
+            acli.die(
+                f"Spot worker {args.worker_id} is in draining handoff window until {worker['terminate_after']} "
+                f"({wait_s}s remaining; pass --force to override)",
+                acli.ExitCode.CONFLICT,
             )
         worker["leases"] = []
         worker["state"] = "terminated"
+        worker["terminate_after"] = None
         worker["terminated_at"] = _iso_utc(now)
         worker["updated_at"] = _iso_utc(now)
     payload = {
@@ -400,26 +517,23 @@ def _cmd_terminate(args: argparse.Namespace) -> None:
         "worker_id": args.worker_id,
         "state": "terminated",
     }
-    acli.emit(payload, fmt=acli.resolve_format(args))
+    acli.emit(payload, fmt=fmt)
 
 
 def _cmd_prune(args: argparse.Namespace) -> None:
+    fmt = _resolve_fmt(args)
     cutoff = _now_ts() - args.older_than_hours * 3600.0
     removed = []
     with _locked_state() as state:
         for wid, w in list(state["workers"].items()):
             if w.get("state") != "terminated":
                 continue
-            ts_str = w.get("terminated_at") or w.get("updated_at")
-            try:
-                ts = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
-            except Exception:
-                ts = 0.0
+            ts = _parse_iso_utc(w.get("terminated_at") or w.get("updated_at")) or 0.0
             if ts <= cutoff:
                 del state["workers"][wid]
                 removed.append(wid)
     payload = {"kind": "spot_prune", "ok": True, "removed": removed, "count": len(removed)}
-    acli.emit(payload, fmt=acli.resolve_format(args))
+    acli.emit(payload, fmt=fmt)
 
 
 def register_verbs(subparsers: argparse._SubParsersAction) -> None:
@@ -427,7 +541,6 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
         "spot",
         help="Cross-session Spot GPU worker registry and refcounted per-GPU VRAM leases.",
     )
-    acli.add_standard_args(parser)
     sub = parser.add_subparsers(dest="spot_cmd", required=True)
 
     p_reg = sub.add_parser("register", help="Register or update a live Spot GPU worker.")
@@ -435,14 +548,14 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
     p_reg.add_argument("--provider", choices=("aws", "gcp", "other"), default="aws")
     p_reg.add_argument("--region", required=True, help="Cloud region/zone (e.g. us-east-2).")
     p_reg.add_argument("--type", dest="instance_type", required=True, help="Instance type (e.g. g7e.12xlarge).")
-    p_reg.add_argument("--gpus", type=int, default=1, help="Number of GPUs on the worker.")
-    p_reg.add_argument("--vram-gib", type=float, default=96.0, help="VRAM per GPU in GiB.")
-    p_reg.add_argument("--price-hr", type=float, default=None, help="Hourly Spot price in USD.")
+    p_reg.add_argument("--gpus", type=_positive_int, default=1, help="Number of GPUs on the worker (>= 1).")
+    p_reg.add_argument("--vram-gib", type=_positive_float, default=96.0, help="VRAM per GPU in GiB (> 0).")
+    p_reg.add_argument("--price-hr", type=_nonnegative_finite_float, default=None, help="Hourly Spot price in USD.")
     p_reg.add_argument("--host", default=None, help="Public IP, DNS name, or SSH alias.")
     p_reg.add_argument("--access", default=None, help="How peers connect (e.g. 'ssh ...' or 'ssm:i-...').")
-    p_reg.add_argument("--priority", choices=("normal", "deadline"), default="normal")
+    p_reg.add_argument("--priority", choices=("normal", "deadline"), default=None)
     p_reg.add_argument("--deadline-note", default=None, help="Explicit deadline reason if priority=deadline.")
-    p_reg.add_argument("--exclusive", action="store_true", help="Disallow co-locating jobs on active GPUs.")
+    p_reg.add_argument("--exclusive", action=argparse.BooleanOptionalAction, default=None)
     p_reg.add_argument("--caches", default=None, help="Comma-separated warm caches (e.g. draft,hf,gr6-el).")
     p_reg.add_argument("--notes", default=None)
     p_reg.add_argument("--session", default=None)
@@ -451,8 +564,8 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
 
     p_list = sub.add_parser("list", help="List registered Spot GPU workers and per-GPU VRAM leases.")
     p_list.add_argument("--all", action="store_true", help="Include terminated workers.")
-    p_list.add_argument("--min-free-vram", type=float, default=None, help="Only show workers that can fit N GiB.")
-    p_list.add_argument("--headroom-gib", type=float, default=DEFAULT_HEADROOM_GIB)
+    p_list.add_argument("--min-free-vram", type=_positive_float, default=None, help="Only show workers fitting N GiB.")
+    p_list.add_argument("--headroom-gib", type=_nonnegative_finite_float, default=DEFAULT_HEADROOM_GIB)
     p_list.add_argument("--allow-deadline", action="store_true", help="Include deadline GPUs when checking fit.")
     acli.add_standard_args(p_list)
     p_list.set_defaults(func=_cmd_list)
@@ -460,9 +573,9 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
     p_lease = sub.add_parser("lease", help="Atomically lease GPU VRAM on a registered Spot worker.")
     p_lease.add_argument("worker_id")
     p_lease.add_argument("--job", required=True, help="Logical job name holding this lease.")
-    p_lease.add_argument("--vram-gib", type=float, required=True, help="Required VRAM in GiB.")
+    p_lease.add_argument("--vram-gib", type=_positive_float, required=True, help="Required VRAM in GiB (> 0).")
     p_lease.add_argument("--gpu", default="any", help="GPU index or 'any' (default: any).")
-    p_lease.add_argument("--headroom-gib", type=float, default=DEFAULT_HEADROOM_GIB)
+    p_lease.add_argument("--headroom-gib", type=_nonnegative_finite_float, default=DEFAULT_HEADROOM_GIB)
     p_lease.add_argument("--eta", default=None, help="Estimated runtime (e.g. 45m, 2h).")
     p_lease.add_argument("--priority", choices=("normal", "deadline"), default="normal")
     p_lease.add_argument("--deadline-note", default=None)
@@ -476,7 +589,8 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
     p_rel.add_argument("worker_id")
     p_rel.add_argument("--job", required=True)
     p_rel.add_argument("--session", default=None)
-    p_rel.add_argument("--grace-seconds", type=int, default=DEFAULT_GRACE_SECONDS)
+    p_rel.add_argument("--all-sessions", action="store_true", help="Release matching job across all sessions.")
+    p_rel.add_argument("--grace-seconds", type=_nonnegative_int, default=DEFAULT_GRACE_SECONDS)
     p_rel.add_argument("--immediate", action="store_true", help="Mark ready to terminate immediately if refcount=0.")
     acli.add_standard_args(p_rel)
     p_rel.set_defaults(func=_cmd_release)
@@ -489,13 +603,13 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
     acli.add_standard_args(p_prio)
     p_prio.set_defaults(func=_cmd_priority)
 
-    p_term = sub.add_parser("terminate", help="Mark a worker terminated (refuses if active leases remain).")
+    p_term = sub.add_parser("terminate", help="Mark a worker terminated (refuses if active leases or draining).")
     p_term.add_argument("worker_id")
     p_term.add_argument("--force", action="store_true")
     acli.add_standard_args(p_term)
     p_term.set_defaults(func=_cmd_terminate)
 
     p_prune = sub.add_parser("prune", help="Remove old terminated workers from the registry.")
-    p_prune.add_argument("--older-than-hours", type=float, default=24.0)
+    p_prune.add_argument("--older-than-hours", type=_nonnegative_finite_float, default=24.0)
     acli.add_standard_args(p_prune)
     p_prune.set_defaults(func=_cmd_prune)
