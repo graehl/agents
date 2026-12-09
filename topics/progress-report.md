@@ -1,38 +1,54 @@
 # Progress report
 
 > A progress report (research progress report) is a dated installment in a
-> project's `research/` stream: a first-contact refresher followed by a
-> self-contained `Previously` and an honest current disposition for every
-> research thread promised by the prior report.
+> project's `research/` stream for colleagues from last Monday's meeting:
+> discussion and mild publicity with visual/typographic anchors worth
+> scrolling through and narrating, without repeating global context.
 
 Topic: progress-report
 Governs: writing a dated research progress report
 
-## Reader model
+## Reader model (graehl, 2026-12-09)
 
-Follow [`technical-writing`](technical-writing.md) for the common cold-reader,
-terminology, evidence-separation, display, and whole-document revision
-contract. Follow [`research-writing`](research-writing.md) for prior art that
-changes a current interpretation, baseline, decision, or publication claim;
-link the fuller survey or paper instead of copying its bibliography.
+Follow [`technical-writing`](technical-writing.md) for evidence-separation,
+display, and whole-document revision discipline. Follow
+[`research-writing`](research-writing.md) for prior art that changes a current
+interpretation, baseline, decision, or publication claim; link the fuller
+survey or paper instead of copying its bibliography.
 
-Write for a manager or peer research organization consuming the *stream* of
-reports. Treat each installment as a possible first contact for an effectively
-uninterested reader: they may have ignored the earlier updates until the
-program demonstrated something worth attention. They may have access to the
-project git but are unlikely to delve into it. Consequences:
+Write for **last Monday's meeting**: colleagues already in the room across the
+group's active programs. The purpose is **discussion and mild publicity**—to
+surface what moved, what surprised us, what is up for debate, and what peers on
+neighboring threads can reuse. Consequences:
 
-- Conclusions must be legible from the report alone. Links to papers, topic
-  docs, and run artifacts are optional depth for the rare delving reader,
-  never required context.
-- Project-internal shorthand (run names, split labels, recipe codenames) is
-  expanded or glossed at first use. Metrics state their direction
-  ("lower is better") at first mention. Conditions are stated in
-  newcomer-legible expanded fashion, at conclusion grain — the full
-  eval-condition precision standard (see `RESEARCH.md` § Reporting eval
-  conditions precisely) applies to the underlying artifacts, which the
-  report cites rather than reproduces.
-- Polish is unimportant; legibility is paramount.
+- **Do not repeat global context.** Colleagues already know the group's broad
+  mission, product shell, and standing metrics from last Monday; never spend
+  the opening re-explaining the overall program or app every week. Open with
+  `follows <previous-report>`, a brief legend only for newly introduced terms
+  or metric directions (`↓` / `↑`), and jump straight into the week's deltas.
+- **Give the room something interesting to look at while scrolling and
+  narrating.** As with [`handout-writing`](handout-writing.md), build a real
+  visual spine: crisp typographic anchors (claim-bearing headings, compact
+  callout/takeaway lines), embedded graphs and diagrams, representative
+  input/output or failure examples, and scannable results tables. We scroll
+  through the report live and talk over it—walls of prose defeat the meeting.
+- **Budget for a ~45-minute meeting (≤ 8 pages, preferably shorter).**
+  Multiple research programs may append deltas to the shared
+  `research/progress-YYYY-MM-DD.md` draft during the week; schedule an
+  **early Monday morning cleanup and audience-polish pass** before the meeting
+  to trim to length, merge overlapping updates, remove stale `[TBD]` stubs,
+  and verify all displays.
+- **Define every acronym, codename, and internal term at first use.** Never
+  assume the narrator or colleagues remember what a shorthand, metric, recipe,
+  split label, or run codename means (`ER3`, `GLA`, `MX24`, `CPT`, `biattn`,
+  `all18`, `WeakN`, etc.). Spell out or gloss each one inline on first mention
+  (or via a short inline footnote/key) so the narrator can explain it cleanly
+  on the spot without digging into git.
+- **Conclusions stay legible without digging into git.** Links to papers,
+  topic docs, and run artifacts are optional depth, never required to follow
+  the table or takeaway.
+- **Polish is unimportant during mid-week drafting; legibility, defined terms,
+  and discussion value are paramount by Monday morning.**
 
 ## Generate by reconciling the previous report
 
@@ -51,54 +67,33 @@ promised frontier; current evidence says what advanced, changed, stalled, or
 disappeared. Do not silently drop an old active/planned item because another
 thread became more interesting.
 
-## Refresher before the delta
+## Opening and thread delta shape
 
-After the `follows <previous-report>` pointer, open every installment with a
-clearly marked `## Refresher` or equivalent first-contact section. Restate why
-the program matters now, its current conclusion or baseline, the minimum shared
-vocabulary, and the decision context needed to understand this installment.
-This section pays the same introductory burden as a standalone handout even
-when a regular reader will skim it.
+Open with a `follows <previous-report>` pointer, a one-line metrics/new-terms
+legend (only for directions or terms not already shared last week), and an
+at-a-glance **Headline deltas** table or visual anchor so the room sees the
+week's movement in 15 seconds. Skip any global refresher re-stating the whole
+program; link a program charter or prior handout if a newcomer wants background.
 
-Use this compact opening shape by default:
+The body is delta- and discussion-oriented: organize by program or shared theme
+so coordinated work across threads is visible. It is still a curated report,
+not a raw log. Include chronology only when it changes evidence,
+interpretation, or plan; move routine run status and debugging elsewhere.
 
-```markdown
-## Refresher
-
-Context: <why this program and update matter now>
-Goal: <current program objective and success criterion>
-Prior baseline: <state or decision from which this installment departs>
-Reader aids: <glossary and essential prior-report/paper links>
-```
-
-The body may then be more delta- and chronology-oriented than a handout:
-organize by thread, changed result, or order of discovery when that makes the
-program's movement easiest to follow. It is still a curated report, not a raw
-log. Include chronology that changes evidence, interpretation, or plan; move
-routine run status and debugging elsewhere.
-
-When several threads share a real theme, group their sections under that theme
-so coordinated or potentially unifying work is visible. The report remains an
-account of what was done; prospective coordination belongs in concise,
-explicitly planned or speculative lines rather than becoming a paper-style
-backfill program.
-
-Give each continuing thread or aspect this delta shape:
+Give each continuing thread a compact delta shape:
 
 ```markdown
-## <thread>
+## <claim-bearing thread heading>
 
-Previously: <prior evidence, interpretation, and plan>
-Now: <new evidence and what changed, with caveats>
-<inline table or representative input/output example when illuminating>
+Previously: <one-sentence anchor of where this thread stood last Monday>
+Now: <new evidence and what changed, with caveats first>
+<inline figure, diagram, results table, or concrete example to narrate over>
 Planned: <next action, cost/likelihood when material, and
           pursue | hold | park | wrapped verdict>
 ```
 
-`Previously:` is self-contained: describe the whole thread, why it mattered,
-the prior evidence/state, and what had been active or planned. Do not write only
-“unchanged from the last report” or make the reader follow a link to understand
-the thread.
+Keep `Previously:` to one concrete sentence anchoring the delta (not
+"unchanged" and not a full historical recap).
 
 For every prior active/planned thread, use one of these dispositions:
 
@@ -125,20 +120,24 @@ When several deltas coalesce into a candidate publication claim, consult
 The report can preview that paper case while retaining its own dated-stream
 contract.
 
-## Scanability and typography
+## Scanability, visual anchors, and live narration
 
-Assume the report is *scanned*, not read. Headings, tables, and bold
-carry the story; prose is the supporting layer a scanner drills into
-once or twice. Concretely:
+Assume the report is **scrolled through and narrated live** in a meeting, and
+skimmed afterward. Typographic anchors, figures, diagrams, tables, and bold
+cells carry the room; prose supplies the speaking notes and caveats. Concretely:
 
-- Every major results claim appears in a **results table**, not only
-  in prose. Bold the runs/conditions that are **new since the previous
-  instalment** — the bolded cells are the stream's visual record of
-  exploration progress.
+- **Visual anchors welcome:** Embed or reference existing paper/experiment
+  graphs (SVG/PNG), lightweight architecture/pipeline diagrams (Mermaid or
+  SVG), and concrete input/output or error examples whenever they give
+  colleagues something sharper to look at than prose.
+- Every major results claim appears in a **results table**, not only in prose.
+  Bold the runs/conditions that are **new since last Monday** — the bolded
+  cells are the stream's visual record of weekly movement.
 - Apply the self-decoding display contract from `technical-writing`; emphasize
   what is new without making the prior baseline visually disappear.
-- A scanner reading only headings, tables, and bolded text must still
-  come away with the correct conclusions and triage verdicts.
+- A colleague glancing only at headings, figures/diagrams, tables, and bolded
+  text must still recover the conclusions, discussion prompts, and triage
+  verdicts.
 
 ## Self-contained terms (export targets)
 
@@ -156,19 +155,29 @@ itself:
   recurring across sections deserve the footnote form so a scanner
   landing mid-document is not stranded.
 
+## Multi-program accumulation and Monday polish
+
+During the week, different programs may add their own sections or update
+`[TBD]` cells in the shared `research/progress-YYYY-MM-DD.md` working draft.
+Before Monday's ~45-minute meeting, run a dedicated early-Monday cleanup pass:
+
+1. Trim or fold verbose tables/details so the full document stays at **≤ 8
+   printed pages (preferably shorter)**.
+2. Sweep every acronym, codename, split label, and recipe name to confirm it is
+   defined at first use.
+3. Resolve or drop `[TBD]` placeholders and verify every embedded figure or
+   diagram renders cleanly.
+
+Once disseminated, an installment is frozen. Commit it verbatim; never revise
+it afterward. Corrections and retractions go in the next installment.
+
 ## Stream contract (cumulative context)
 
-Each report implicitly contains all prior reports in the project. That means:
+Each report builds directly on last Monday's meeting and prior installments:
 
-- The marked refresher above provides enough orientation that an installment
-  can be someone's first.
-- But not full details: refer to older reports, topic docs, and papers for
-  anything already established. Do not re-derive prior conclusions; restate
-  them in a sentence and link.
+- Do not re-derive prior conclusions or repeat global project context; link
+  older reports, topic docs, and papers for depth.
 - Open with `follows <previous-report>` so the stream order is explicit.
-- Once disseminated, an instalment is frozen. Commit it verbatim; never
-  revise it afterward. Corrections and retractions go in the next
-  instalment.
 
 File naming: `research/<program>/progress-YYYY-MM-DD.md` in the project repo,
 in the program the report covers, or `research/progress-YYYY-MM-DD.md` for a
