@@ -199,6 +199,19 @@ means missing tier entitlement or regional capacity—fall back to `--gpu L4`,
   `rclone` with `--drive-root-folder-id <folder-id>`), rather than mounting all
   of `My Drive`.
 
+## Cross-session Spot GPU sharing and priority (2026-12-09)
+
+Single sessions already reuse a warm Spot worker across their own sequential queue. To share warm Spot workers **across concurrent sessions** without cold-start churn or premature teardown, use `agentctl spot` (registry at `~/.agentctl/spot/workers.json`, flock-guarded):
+
+- **Register on bring-up:** `agentctl spot register <id> --provider aws|gcp --region <R> --type <T> --gpus <N> --vram-gib 96 --price-hr <P> --access "<ssh/ssm/sky>" --priority normal [--caches draft,hf]`
+- **Check before launching a new Spot worker:** `agentctl spot list --min-free-vram <GB> --text`
+- **Acquire per-GPU VRAM lease:** `agentctl spot lease <id> --job <name> --vram-gib <GB> [--gpu any|0|1] [--eta 45m]` (prefers an idle GPU; otherwise co-locates on a `priority=normal`, non-exclusive GPU with `≥ 8 GiB` headroom).
+- **Refcounted teardown:** `agentctl spot release <id> --job <name>` — only terminate the cloud instance when `remaining_leases == 0` (and after the brief draining handoff window unless `--immediate`), then record `agentctl spot terminate <id>` (which refuses if any active lease remains).
+- **Priority & co-location policy:**
+  - **Default `priority=normal` (throughput-first):** wall-time latency is rarely critical; accepting up to ~40% slowdown to co-locate another job in free GPU VRAM (or extend a warm worker's lifetime) is preferred over paying 10–25 min of cold-start bootstrap + data staging on a new Spot launch.
+  - **Explicit `priority=deadline`:** set only when the user explicitly notes a hard deadline (*"for a meeting in X"*, *"paper submission deadline Y"*, recorded in `--deadline-note`). Even on a `deadline` worker, idle GPUs remain open to peers, and lightweight eval/inference bursts may share free VRAM unless `--exclusive` is set.
+- **Reuse-vs-launch heuristic:** prefer reusing or extending a warm worker whenever (1) an idle GPU or `priority=normal` VRAM slot fits with `≥ 8 GiB` headroom, (2) a GPU on it frees within `< 20 min`, or (3) it already holds warm caches (`~/draft`, HF weights, dataset slice).
+
 ## `agy` execution, permissions, and teardown verification
 
 - Keep `colab ...` and `sky ...` invocations prefix-direct (avoid `env VAR=...`

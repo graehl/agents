@@ -22,6 +22,13 @@ significant queued concurrent runs can occupy its GPUs (multi-GPU pools also
 often have deeper Spot capacity than `2xlarge`). Consider cross-session GPU
 reservations/sharing across active sessions so concurrent work packs onto one
 cheaper per-GPU worker instead of duplicating scarce 1-GPU launches (2026-12-09).
+Register live Spot workers and lease per-GPU VRAM via `agentctl spot`
+(`topics/cloud-gpu.md` § Cross-session Spot GPU sharing and priority): default
+`priority=normal` allows co-locating in free VRAM (accepting ~40% slowdown for
+higher total throughput and avoiding cold-start/staging overhead); mark
+`priority=deadline` only when an explicit wall-time deadline is noted (*"for a
+meeting in X"*, *"paper deadline Y"*), and never terminate a shared worker
+while another session holds a lease.
 
 ## Coordinated software-aesthetic rules
 
