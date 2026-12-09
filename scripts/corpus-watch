@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+# acli: 1
+"""corpus-watch — lock-free multi-session watcher and pull-query for new corpus DB rows.
+
+Tracks new batches appended to DuckDB corpus stores via tiny sibling `.events.jsonl`
+sidecar files (`<db_stem>.events.jsonl`), avoiding DuckDB read/write lock contention.
+Each event records `producer_session` (from `$AGENTCTL_SESSION_ID`), allowing a session
+to notice rows added by *other* sessions without re-reporting its own writes.
+
+Subcommands:
+  - `record`    : Atomically append a batch-addition event to `<db_stem>.events.jsonl`.
+  - `whats-new` : Pull-query unseen rows added by other sessions since this session's cursor.
+  - `watch`     : Background watcher gated by `--min-rows`, `--min-interval`, and `--flush-after`.
+  - `self-test` : Run built-in isolated verification tests.
+
+Spec: topics/helper-scripts.md § corpus-watch.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from acli import ExitCode, die, emit, resolve_format
+from acli.args import add_standard_args, argument_parser
+
+_ISO = "%Y-%m-%dT%H:%M:%SZ"
+_DUR_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([smhd]?)$", re.I)
+DEFAULT_CURSOR_DIR = Path.home() / ".cache" / "agentctl" / "corpus-watch"
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime(_ISO)
+
+
+def parse_duration(spec: str) -> float:
+    m = _DUR_RE.match(spec.strip())
+    if not m:
+        raise ValueError(f"Invalid duration {spec!r} (expected e.g. 15s, 10m, 1h)")
+    val = float(m.group(1))
+    unit = (m.group(2) or "s").lower()
+    mult = {"s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0}[unit]
+    return val * mult
+
+
+def events_path_for(db_or_events: Path) -> Path:
+    p = Path(db_or_events)
+    if p.name.endswith(".events.jsonl"):
+        return p
+    if p.suffix == ".duckdb":
+        return p.with_suffix(".events.jsonl")
+    return Path(f"{p}.events.jsonl")
+
+
+def default_session_id() -> str:
+    for var in ("AGENTCTL_SESSION_ID", "AGENT_SESSION_ID", "SESSION_ID"):
+        v = os.environ.get(var, "").strip()
+        if v:
+            return v
+    return "unknown"
+
+
+def cursor_path_for(session_id: str, cursor_dir: Path = DEFAULT_CURSOR_DIR) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", session_id or "default")
+    return cursor_dir / f"{safe}.json"
+
+
+def load_cursor(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"offsets": {}, "last_fire_ts": 0.0}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data.setdefault("offsets", {})
+            data.setdefault("last_fire_ts", 0.0)
+            return data
+    except Exception:
+        pass
+    return {"offsets": {}, "last_fire_ts": 0.0}
+
+
+def save_cursor(path: Path, state: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def append_event(
+    db_path: Path,
+    *,
+    batch_id: str,
+    rows_added: int,
+    annotators: list[str] | None = None,
+    dir_counts: dict[str, int] | None = None,
+    usd_cost: float = 0.0,
+    producer_session: str | None = None,
+    notes: str = "",
+) -> dict[str, Any]:
+    ev_path = events_path_for(db_path)
+    ev_path.parent.mkdir(parents=True, exist_ok=True)
+    event = {
+        "ts": _utc_now(),
+        "epoch": round(time.time(), 3),
+        "db": str(Path(db_path).resolve()) if not str(db_path).endswith(".events.jsonl") else str(db_path),
+        "batch_id": batch_id,
+        "producer_session": producer_session or default_session_id(),
+        "rows_added": int(rows_added),
+        "annotators": sorted({a for a in (annotators or []) if a}),
+        "dir_counts": {str(k): int(v) for k, v in (dir_counts or {}).items()},
+        "usd_cost": round(float(usd_cost), 4),
+        "notes": notes,
+    }
+    line = (json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    fd = os.open(str(ev_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o664)
+    try:
+        os.write(fd, line)
+    finally:
+        os.close(fd)
+    return event
+
+
+def _matches_filters(
+    ev: dict[str, Any],
+    *,
+    self_session: str,
+    exclude_self: bool,
+    annotators_filter: set[str],
+    dirs_filter: set[str],
+) -> tuple[bool, int]:
+    if exclude_self and self_session and ev.get("producer_session") == self_session:
+        return False, 0
+    if annotators_filter:
+        ev_anns = set(ev.get("annotators") or [])
+        if not (ev_anns & annotators_filter):
+            return False, 0
+    dc = ev.get("dir_counts") or {}
+    if dirs_filter:
+        if dc:
+            matched_rows = sum(int(v) for d, v in dc.items() if d in dirs_filter)
+            return (matched_rows > 0), matched_rows
+        return False, 0
+    return True, int(ev.get("rows_added") or 0)
+
+
+def read_new_events(
+    db_paths: list[Path],
+    offsets: dict[str, int],
+    *,
+    self_session: str,
+    exclude_self: bool = True,
+    annotators_filter: set[str] | None = None,
+    dirs_filter: set[str] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, int], int]:
+    """Read events past `offsets` across all `db_paths`, returning (matched_events, new_offsets, matched_rows)."""
+    ann_f = annotators_filter or set()
+    dir_f = dirs_filter or set()
+    new_offsets = dict(offsets)
+    matched: list[dict[str, Any]] = []
+    matched_rows = 0
+
+    for dbp in db_paths:
+        ev_path = events_path_for(dbp)
+        key = str(ev_path.resolve())
+        if not ev_path.exists():
+            continue
+        size = ev_path.stat().st_size
+        start = int(new_offsets.get(key, 0))
+        if start > size:
+            start = 0  # file was truncated/rotated
+        if start == size:
+            continue
+        with ev_path.open("rb") as fh:
+            fh.seek(start)
+            raw = fh.read()
+            end_pos = fh.tell()
+        new_offsets[key] = end_pos
+        for bline in raw.splitlines():
+            bline = bline.strip()
+            if not bline:
+                continue
+            try:
+                ev = json.loads(bline.decode("utf-8"))
+            except Exception:
+                continue
+            ok, n_rows = _matches_filters(
+                ev,
+                self_session=self_session,
+                exclude_self=exclude_self,
+                annotators_filter=ann_f,
+                dirs_filter=dir_f,
+            )
+            if ok and n_rows > 0:
+                ev_copy = dict(ev)
+                ev_copy["_matched_rows"] = n_rows
+                matched.append(ev_copy)
+                matched_rows += n_rows
+    return matched, new_offsets, matched_rows
+
+
+def summarize_events(events: list[dict[str, Any]], *, total_rows: int) -> dict[str, Any]:
+    by_db: Counter[str] = Counter()
+    by_annotator: Counter[str] = Counter()
+    by_dir: Counter[str] = Counter()
+    by_session: Counter[str] = Counter()
+    usd_total = 0.0
+    batches: list[dict[str, Any]] = []
+    for ev in events:
+        n = int(ev.get("_matched_rows", ev.get("rows_added", 0)))
+        by_db[Path(str(ev.get("db", "unknown"))).name] += n
+        anns = ev.get("annotators") or ["unknown"]
+        if len(anns) == 1:
+            by_annotator[anns[0]] += n
+        else:
+            by_annotator[",".join(anns)] += n
+        for d, c in (ev.get("dir_counts") or {}).items():
+            by_dir[d] += int(c)
+        by_session[str(ev.get("producer_session", "unknown"))] += n
+        usd_total += float(ev.get("usd_cost") or 0.0)
+        batches.append(
+            {
+                "ts": ev.get("ts"),
+                "db": Path(str(ev.get("db", ""))).name,
+                "batch_id": ev.get("batch_id"),
+                "producer_session": ev.get("producer_session"),
+                "annotators": anns,
+                "rows": n,
+                "usd_cost": ev.get("usd_cost", 0.0),
+            }
+        )
+    return {
+        "kind": "corpus_watch_delta",
+        "ts": _utc_now(),
+        "total_new_rows": int(total_rows),
+        "n_batches": len(events),
+        "usd_cost": round(usd_total, 4),
+        "by_db": dict(by_db.most_common()),
+        "by_annotator": dict(by_annotator.most_common()),
+        "by_session": dict(by_session.most_common()),
+        "top_dirs": dict(by_dir.most_common(12)),
+        "batches": batches,
+    }
+
+
+def _render_text(doc: dict[str, Any]) -> str:
+    n = doc.get("total_new_rows", 0)
+    if n == 0:
+        return "corpus-watch: no new rows from other sessions"
+    anns = ", ".join(f"{k}={v:,}" for k, v in (doc.get("by_annotator") or {}).items())
+    dbs = ", ".join(f"{k}={v:,}" for k, v in (doc.get("by_db") or {}).items())
+    sess = ", ".join(f"{k[:8]}={v:,}" for k, v in (doc.get("by_session") or {}).items())
+    lines = [
+        f"corpus-watch: +{n:,} new rows across {doc.get('n_batches', 0)} batch(es) (${doc.get('usd_cost', 0.0):.2f})",
+        f"  by_db:        {dbs}",
+        f"  by_annotator: {anns}",
+        f"  by_session:   {sess}",
+    ]
+    top_dirs = doc.get("top_dirs") or {}
+    if top_dirs:
+        lines.append("  top_dirs:     " + ", ".join(f"{d}:{c:,}" for d, c in top_dirs.items()))
+    return "\n".join(lines)
+
+
+def _cmd_record(args: Any, fmt: Any) -> int:
+    anns = [x.strip() for x in (args.annotators or "").split(",") if x.strip()]
+    dc = json.loads(args.dir_counts) if args.dir_counts else {}
+    ev = append_event(
+        Path(args.db),
+        batch_id=args.batch_id,
+        rows_added=args.rows,
+        annotators=anns,
+        dir_counts=dc,
+        usd_cost=args.usd_cost,
+        producer_session=args.session or default_session_id(),
+        notes=args.notes or "",
+    )
+    emit(
+        ev,
+        fmt=fmt,
+        text=f"recorded {ev['batch_id']} (+{ev['rows_added']:,} rows) -> {events_path_for(Path(args.db))}",
+    )
+    return ExitCode.OK
+
+
+def _cmd_whats_new(args: Any, fmt: Any) -> int:
+    sid = args.session or default_session_id()
+    cpath = Path(args.cursor) if args.cursor else cursor_path_for(sid)
+    state = load_cursor(cpath)
+    ann_f = {x.strip() for x in (args.annotators or "").split(",") if x.strip()}
+    dir_f = {x.strip() for x in (args.dirs or "").split(",") if x.strip()}
+    dbs = [Path(p) for p in args.db]
+
+    matched, new_offsets, total_rows = read_new_events(
+        dbs,
+        state["offsets"],
+        self_session=sid,
+        exclude_self=not args.include_self,
+        annotators_filter=ann_f,
+        dirs_filter=dir_f,
+    )
+    doc = summarize_events(matched, total_rows=total_rows)
+    if not args.peek:
+        state["offsets"] = new_offsets
+        if total_rows > 0:
+            state["last_fire_ts"] = time.time()
+        save_cursor(cpath, state)
+    emit(doc, fmt=fmt, text=_render_text(doc))
+    return ExitCode.OK
+
+
+def _cmd_watch(args: Any, fmt: Any) -> int:
+    sid = args.session or default_session_id()
+    cpath = Path(args.cursor) if args.cursor else cursor_path_for(sid)
+    state = load_cursor(cpath)
+    ann_f = {x.strip() for x in (args.annotators or "").split(",") if x.strip()}
+    dir_f = {x.strip() for x in (args.dirs or "").split(",") if x.strip()}
+    dbs = [Path(p) for p in args.db]
+
+    poll_s = parse_duration(args.poll)
+    min_interval_s = parse_duration(args.min_interval)
+    flush_after_s = parse_duration(args.flush_after) if args.flush_after else None
+    deadline_ts = (time.time() + parse_duration(args.timeout)) if args.timeout else None
+
+    if args.from_end:
+        for dbp in dbs:
+            evp = events_path_for(dbp)
+            key = str(evp.resolve())
+            state["offsets"][key] = evp.stat().st_size if evp.exists() else 0
+        save_cursor(cpath, state)
+
+    pending_events: list[dict[str, Any]] = []
+    pending_rows = 0
+    first_pending_ts: float | None = None
+    last_fire_ts = float(state.get("last_fire_ts") or 0.0)
+    working_offsets = dict(state["offsets"])
+
+    while True:
+        new_evs, working_offsets, new_rows = read_new_events(
+            dbs,
+            working_offsets,
+            self_session=sid,
+            exclude_self=not args.include_self,
+            annotators_filter=ann_f,
+            dirs_filter=dir_f,
+        )
+        now = time.time()
+        if new_evs:
+            pending_events.extend(new_evs)
+            pending_rows += new_rows
+            if first_pending_ts is None:
+                first_pending_ts = now
+
+        rate_ok = (now - last_fire_ts) >= min_interval_s
+        thresh_hit = pending_rows >= args.min_rows and rate_ok
+        flush_hit = (
+            pending_rows > 0
+            and flush_after_s is not None
+            and first_pending_ts is not None
+            and (now - first_pending_ts) >= flush_after_s
+            and rate_ok
+        )
+
+        if thresh_hit or flush_hit:
+            doc = summarize_events(pending_events, total_rows=pending_rows)
+            doc["trigger"] = "min_rows" if thresh_hit else "flush_after"
+            state["offsets"] = working_offsets
+            state["last_fire_ts"] = now
+            save_cursor(cpath, state)
+            emit(doc, fmt=fmt, text=_render_text(doc))
+            sys.stdout.flush()
+            if not args.stream:
+                return ExitCode.OK
+            pending_events.clear()
+            pending_rows = 0
+            first_pending_ts = None
+            last_fire_ts = now
+
+        if deadline_ts is not None and now >= deadline_ts:
+            doc = summarize_events(pending_events, total_rows=pending_rows)
+            doc["trigger"] = "timeout"
+            state["offsets"] = working_offsets
+            save_cursor(cpath, state)
+            emit(doc, fmt=fmt, text=_render_text(doc))
+            return ExitCode.OK
+
+        time.sleep(poll_s)
+
+
+def _cmd_self_test(_args: Any, fmt: Any) -> int:
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        db1 = root / "teacher-frontier.duckdb"
+        db2 = root / "teacher-gemma.duckdb"
+        cpath = root / "cursor.json"
+
+        # 1. Self event should be ignored by exclude_self
+        append_event(db1, batch_id="self-1", rows_added=9000, annotators=["gemini-3.8-flash"], producer_session="sess-A")
+        # 2. Peer event on db1 + peer event on db2
+        append_event(
+            db1,
+            batch_id="peer-1",
+            rows_added=3000,
+            annotators=["gemini-4-hydrogen"],
+            dir_counts={"en-th": 2000, "ur-en": 1000},
+            usd_cost=4.5,
+            producer_session="sess-B",
+        )
+        append_event(
+            db2,
+            batch_id="peer-2",
+            rows_added=4000,
+            annotators=["gemma-4-31b-it-fp8"],
+            dir_counts={"en-ne": 4000},
+            usd_cost=0.0,
+            producer_session="sess-C",
+        )
+
+        # Pull-query across both DBs as sess-A
+        state = load_cursor(cpath)
+        evs, new_off, tot = read_new_events([db1, db2], state["offsets"], self_session="sess-A", exclude_self=True)
+        assert tot == 7000 and len(evs) == 2, (tot, len(evs))
+
+        # Filtered query (hydrogen only)
+        evs_h, _, tot_h = read_new_events(
+            [db1, db2], state["offsets"], self_session="sess-A", exclude_self=True, annotators_filter={"gemini-4-hydrogen"}
+        )
+        assert tot_h == 3000 and len(evs_h) == 1, (tot_h, len(evs_h))
+
+        # Advancing cursor makes subsequent query return 0
+        state["offsets"] = new_off
+        save_cursor(cpath, state)
+        evs2, _, tot2 = read_new_events([db1, db2], load_cursor(cpath)["offsets"], self_session="sess-A", exclude_self=True)
+        assert tot2 == 0 and len(evs2) == 0, (tot2, len(evs2))
+
+    emit({"ok": True, "self_test": "PASS"}, fmt=fmt, text="[self-test] PASS: corpus-watch verified")
+    return ExitCode.OK
+
+
+def build_parser():
+    p = argument_parser("corpus-watch", description=__doc__)
+    add_standard_args(p)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    pr = sub.add_parser("record", help="Append a batch-addition event to <db_stem>.events.jsonl.")
+    pr.add_argument("--db", required=True, help="DuckDB path or .events.jsonl path.")
+    pr.add_argument("--batch-id", required=True)
+    pr.add_argument("--rows", type=int, required=True)
+    pr.add_argument("--annotators", default="", help="Comma-separated annotator names.")
+    pr.add_argument("--dir-counts", default="", help="Optional JSON object of {dir: count}.")
+    pr.add_argument("--usd-cost", type=float, default=0.0)
+    pr.add_argument("--session", default=None, help="Producer session ID (default: $AGENTCTL_SESSION_ID).")
+    pr.add_argument("--notes", default="")
+
+    pw = sub.add_parser("whats-new", help="Pull-query unseen rows added by other sessions.")
+    pw.add_argument("--db", action="append", required=True, help="DuckDB or .events.jsonl path (repeatable).")
+    pw.add_argument("--session", default=None, help="Consumer session ID (default: $AGENTCTL_SESSION_ID).")
+    pw.add_argument("--cursor", default=None, help="Override cursor JSON file path.")
+    pw.add_argument("--annotators", default="", help="Comma-separated annotator filter.")
+    pw.add_argument("--dirs", default="", help="Comma-separated direction filter.")
+    pw.add_argument("--include-self", action="store_true", help="Include events produced by this session.")
+    pw.add_argument("--peek", action="store_true", help="Do not advance the cursor.")
+
+    pm = sub.add_parser("watch", help="Rate-limited, cumulative-threshold background watcher.")
+    pm.add_argument("--db", action="append", required=True, help="DuckDB or .events.jsonl path (repeatable).")
+    pm.add_argument("--session", default=None)
+    pm.add_argument("--cursor", default=None)
+    pm.add_argument("--annotators", default="")
+    pm.add_argument("--dirs", default="")
+    pm.add_argument("--include-self", action="store_true")
+    pm.add_argument("--from-end", action="store_true", help="Start watching from current EOF (ignore past events).")
+    pm.add_argument("--min-rows", type=int, default=5000, help="Cumulative new rows required to fire (default 5000).")
+    pm.add_argument("--min-interval", default="15m", help="Minimum interval between fires (default 15m).")
+    pm.add_argument("--flush-after", default="30m", help="Flush pending rows < min-rows after this wait (default 30m).")
+    pm.add_argument("--poll", default="15s", help="File stat/read poll interval (default 15s).")
+    pm.add_argument("--timeout", default=None, help="Optional maximum wall time before exiting with pending summary.")
+    pm.add_argument("--stream", action="store_true", help="Keep watching continuously (default: exit after first fire).")
+
+    sub.add_parser("self-test", help="Run built-in unit tests.")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    fmt = resolve_format(args)
+    if args.cmd == "record":
+        return _cmd_record(args, fmt)
+    if args.cmd == "whats-new":
+        return _cmd_whats_new(args, fmt)
+    if args.cmd == "watch":
+        return _cmd_watch(args, fmt)
+    if args.cmd == "self-test":
+        return _cmd_self_test(args, fmt)
+    die(f"Unknown command: {args.cmd}")
+    return ExitCode.USAGE
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

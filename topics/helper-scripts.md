@@ -1295,3 +1295,24 @@ $33.86 exported: STALE UP TO A DAY (daily billing export, written 2026-12-05T09:
 **Canonical source**: `scripts/gcp-credit` (in this repo); tests in
 `tests/test_gcp_credit.py`.
 **Install target**: `~/bin/gcp-credit` (symlink by default).
+
+## corpus-watch
+
+Lock-free multi-session watcher and pull-query for new rows appended to
+shared DuckDB corpus stores (e.g. `teacher-annotations-v1.duckdb`), noticing
+batches added by *other* sessions (`producer_session != $AGENTCTL_SESSION_ID`)
+without holding or blocking DuckDB read/write locks.
+
+Producers append one small atomic JSONL record (`O_APPEND`) per ingested
+batch to the sibling `<db_stem>.events.jsonl` sidecar via `corpus-watch record`
+(or an in-process helper). Consumers maintain per-session byte-offset cursors
+under `~/.cache/agentctl/corpus-watch/<session_id>.json`.
+
+**CLI** (`acli: 1`):
+- `corpus-watch record --db <path> --batch-id <id> --rows <N> [--annotators a,b] [--dir-counts JSON] [--usd-cost F] [--session ID]` — append one event line to `<db_stem>.events.jsonl`.
+- `corpus-watch whats-new --db <path> [--db <path2> ...] [--annotators a,b] [--dirs d1,d2] [--include-self] [--peek]` — pull-query unseen rows added by other sessions since this session's cursor, grouped by DB, annotator, session, and top directions; advances cursor unless `--peek`.
+- `corpus-watch watch --db <path> [--db ...] [--from-end] [--min-rows 5000] [--min-interval 15m] [--flush-after 30m] [--poll 15s] [--timeout DUR] [--stream]` — rate-limited, cumulative-threshold background watcher. Fires one coalesced delta (exiting 0 by default so a harness background task wakes the session cleanly, or looping with `--stream`) once `pending_rows >= --min-rows` and `elapsed >= --min-interval`, or after `--flush-after` when smaller non-zero batches are pending.
+- `corpus-watch self-test` — isolated temp-dir verification of self-exclusion, multi-DB aggregation, annotator filtering, and cursor advancement.
+
+**Canonical source**: `scripts/corpus-watch` (in this repo).
+**Install target**: `~/bin/corpus-watch` (symlink by default).
