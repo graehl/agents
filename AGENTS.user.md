@@ -10,12 +10,18 @@
 
 ## GPU Spot workers
 
-Normally choose `g7e.2xlarge` for GPU Spot work. Compare live prices and
-capacity across usable regions before launching; do not choose L40S merely
-because its region has familiar storage. G7e's 96-GB GPU has roughly twice
-the workload capacity of a 48-GB L40S and is often similarly priced in the
-lowest-cost region. Include staging cost and measured workload requirements;
-this is a default recommendation, not a claim of twice the throughput.
+Prefer G7e (96-GB Blackwell) over L40S for GPU Spot work (do not choose L40S
+merely because its region has familiar storage; G7e carries ~2× the VRAM
+capacity and is often similarly priced in the lowest-cost region; include
+staging cost and measured workload needs). Compare live **per-Blackwell-GPU**
+prices and placement scores across usable regions and sizes before launching:
+use the cheapest available 1-GPU size (`g7e.2xlarge`, `4xlarge`, or `8xlarge`
+when prices invert) for a single run, and pick the cheapest per-Blackwell
+multi-GPU size (`g7e.12xlarge` = 2× GPU, `g7e.24xlarge` = 4× GPU) whenever
+significant queued concurrent runs can occupy its GPUs (multi-GPU pools also
+often have deeper Spot capacity than `2xlarge`). Consider cross-session GPU
+reservations/sharing across active sessions so concurrent work packs onto one
+cheaper per-GPU worker instead of duplicating scarce 1-GPU launches (2026-12-09).
 
 ## Coordinated software-aesthetic rules
 
