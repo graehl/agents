@@ -19,7 +19,7 @@
 
 ---
 
-## 2. Four Core Technical Axes
+## 2. Five Core Technical Axes
 
 ### 2.1 Shared-Prefix Attention & KV Bandwidth (`ye2025-flashinfer`, `juravsky2024-hydragen`, `zheng2024-sglang`)
 - **The hidden trap of standard prefix caching:** PagedAttention (`kwon2023-vllm`) and RadixAttention (`zheng2024-sglang`) deduplicate shared-prefix KV *storage* and skip redundant *prefill*, yet naive paged decode still streams the shared prefix KV blocks from HBM/GDDR **\(B\) separate times** per decode step (`juravsky2024-hydragen`, `extract/juravsky2024-hydragen/html/2402.05099v2.md:L59-L72`).
@@ -32,7 +32,7 @@
   - `nvidia/Gemma-4-31B-IT-NVFP4` (ModelOpt 0.37.0): NVFP4 W4A4 on MLPs (67.8% of linear FLOPs), high-precision `self_attn` and `lm_head`, FP8 KV calibration; NVIDIA reports **−0.25% GPQA Diamond delta** (75.71% → 75.46%).
   - `RedHatAI/gemma-4-31B-it-FP8-block` (`128×128` weight blocks + `128`-group dynamic activations) and `RedHatAI/gemma-4-31B-it-FP8-dynamic` (per-channel weights + per-token activations).
   - `google/gemma-4-31B-it-qat-w4a16-ct`: Google's own QAT symmetric INT4 (`group_size=32`, Marlin W4A16 — particularly valuable on L40S 48 GB which lacks native FP4 Tensor Cores!).
-- **Disconfirming caution for multilingual MT:** Low-resource scripts (Sinhala, Lao) have high subword fertility and can degrade under naive 4-bit RTN quantization (as we proved on MADLAD-400 in `research/mt/papers/madlad-400-generalist-mt/`). Every quant candidate must pass our **MetricX-24 + chrF++ paired bootstrap gate** on `quality-6dir`.
+- **Disconfirming caution for multilingual MT:** Low-resource scripts (Sinhala, Lao) have high subword fertility and can degrade under naive 4-bit RTN quantization (as we proved on MADLAD-400 in `~/draft/research/mt/papers/madlad-400-generalist-mt/`). Every quant candidate must pass our **MetricX-24 + chrF++ paired bootstrap gate** on `quality-6dir`.
 
 ### 2.3 Training-Free / Calibration-Only Inexact KV Compression (`liu2024-kivi`, `hooper2024-kvquant`, `zandieh2025-turboquant`)
 - **FP8 KV (`E4M3`):** 2× KV capacity & bandwidth reduction; standard low-risk default on Hopper/Blackwell.
@@ -53,4 +53,4 @@
 ### 2.5 Architectural KV Changes Requiring Finetuning (`sun2024-yoco`, `ji2025-mha2mla`, `meng2025-transmla`)
 - **MHA2MLA (`ji2025-mha2mla:L653-L663`) & TransMLA (`meng2025-transmla:L41,L159-L245`):** Convert pretrained GQA/MHA models to Multi-Head Latent Attention using SVD/RoRoPE alignment + lightweight fine-tuning (68.75–87.5% KV reduction, with larger models losing less quality).
 - **YOCO (`sun2024-yoco`) & Cross-Layer KV Sharing (Gemma 4 E2B/E4B's own `num_kv_shared_layers`):** Share KV across decoder depth layers so KV scales sub-linearly with depth.
-- See our concrete triage sketch for Gemma 4 31B-IT: `research/mt/gaps/sketches/gemma4-31b-kv-arch-speedups.md`.
+- See our concrete triage sketch for Gemma 4 31B-IT: `~/draft/research/mt/gaps/sketches/gemma4-31b-kv-arch-speedups.md`.

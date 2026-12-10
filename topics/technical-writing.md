@@ -252,9 +252,9 @@ qualification, and explanation.
   navigation, rich web elements, and blog-specific citation presentation.
 - [`handout-writing`](handout-writing.md) owns the mutable, paper-like decision
   snapshot and its cooperative-review proof bar.
-- [`progress-report`](progress-report.md) owns the dated, cumulative, frozen
-  report stream, clearly marked refresher, delta chronology, and
-  pursue/hold/park triage.
+- [`progress-report`](progress-report.md) owns the dated, weekly colleague-meeting
+  stream (scroll-and-narrate visual anchors, delta chronology without repeating
+  global context, first-use definitions, and pursue/hold/park triage).
 - [`research-blog-writing`](research-blog-writing.md) owns the selective
   showcase of one cool result, demo, tool, or recipe.
 - [`paper-writing`](paper-writing.md) owns the form-led durable publication

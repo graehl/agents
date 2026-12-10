@@ -149,3 +149,110 @@ def test_invalid_inputs_exit_usage(tmp_path: Path) -> None:
     assert _run("record", "--db", str(db), "--batch-id", "x", "--rows", "10", "--dir-counts", "[1,2]").returncode == 2
     assert _run("watch", "--db", str(db), "--min-rows", "0").returncode == 2
     assert _run("watch", "--db", str(db), "--poll", "0s").returncode == 2
+
+
+def test_nonfinite_and_bool_json_values_are_skipped_safely(tmp_path: Path) -> None:
+    db = tmp_path / "dirty.duckdb"
+    evp = tmp_path / "dirty.events.jsonl"
+    cpath = tmp_path / "cursor.json"
+    env_a = {"AGENTCTL_SESSION_ID": "sess-A", "XDG_STATE_HOME": str(tmp_path / "state")}
+
+    # Corrupt cursor with NaN/Infinity/bool offsets should not crash
+    cpath.write_text(
+        '{"offsets": {"k1": Infinity, "k2": NaN, "k3": true}, "watch_last_fire_ts": true}\n',
+        encoding="utf-8",
+    )
+    # Sidecar with NaN/Infinity/bool rows_added and dir_counts alongside a valid event
+    evp.write_text(
+        '{"rows_added": NaN, "producer_session": "sess-B"}\n'
+        '{"rows_added": Infinity, "producer_session": "sess-B"}\n'
+        '{"rows_added": true, "producer_session": "sess-B", "dir_counts": {"a-b": true, "c-d": NaN}}\n'
+        '{"rows_added": 250, "producer_session": "sess-B", "usd_cost": true, "dir_counts": {"a-b": 250, "c-d": Infinity}}\n',
+        encoding="utf-8",
+    )
+    r = _run("whats-new", "--db", str(db), "--cursor", str(cpath), "--json", env_extra=env_a)
+    assert r.returncode == 0, r.stderr
+    doc = json.loads(r.stdout)
+    assert doc["total_new_rows"] == 250
+    assert doc["n_batches"] == 1
+    assert doc["usd_cost"] == 0.0
+    assert doc["top_dirs"] == {"a-b": 250}
+
+
+def test_duplicate_db_args_do_not_double_count(tmp_path: Path) -> None:
+    db = tmp_path / "dup.duckdb"
+    evp = tmp_path / "dup.events.jsonl"
+    env_a = {"AGENTCTL_SESSION_ID": "sess-A", "XDG_STATE_HOME": str(tmp_path / "state")}
+    env_b = {"AGENTCTL_SESSION_ID": "sess-B", "XDG_STATE_HOME": str(tmp_path / "state")}
+
+    assert _run("record", "--db", str(db), "--batch-id", "b1", "--rows", "100", env_extra=env_b).returncode == 0
+    r = _run(
+        "whats-new",
+        "--db",
+        str(db),
+        "--db",
+        str(evp),
+        "--db",
+        str(db),
+        "--json",
+        env_extra=env_a,
+    )
+    assert r.returncode == 0, r.stderr
+    doc = json.loads(r.stdout)
+    assert doc["total_new_rows"] == 100
+    assert doc["n_batches"] == 1
+
+
+def test_include_self_uses_distinct_cursor(tmp_path: Path) -> None:
+    db = tmp_path / "selfcur.duckdb"
+    env_a = {"AGENTCTL_SESSION_ID": "sess-A", "XDG_STATE_HOME": str(tmp_path / "state")}
+
+    assert _run("record", "--db", str(db), "--batch-id", "s1", "--rows", "400", env_extra=env_a).returncode == 0
+    # Default query (exclude self) sees 0 and advances the default cursor
+    r1 = _run("whats-new", "--db", str(db), "--json", env_extra=env_a)
+    assert r1.returncode == 0, r1.stderr
+    assert json.loads(r1.stdout)["total_new_rows"] == 0
+
+    # --include-self uses a separate cursor so sess-A's own event is still visible
+    r2 = _run("whats-new", "--db", str(db), "--include-self", "--json", env_extra=env_a)
+    assert r2.returncode == 0, r2.stderr
+    assert json.loads(r2.stdout)["total_new_rows"] == 400
+
+
+def test_watch_from_end_stops_at_last_newline(tmp_path: Path) -> None:
+    db = tmp_path / "partial.duckdb"
+    evp = tmp_path / "partial.events.jsonl"
+    env_a = {"AGENTCTL_SESSION_ID": "sess-A", "XDG_STATE_HOME": str(tmp_path / "state")}
+    env_b = {"AGENTCTL_SESSION_ID": "sess-B", "XDG_STATE_HOME": str(tmp_path / "state")}
+
+    assert _run("record", "--db", str(db), "--batch-id", "old", "--rows", "100", env_extra=env_b).returncode == 0
+    # Append an incomplete line without trailing newline
+    with evp.open("ab") as fh:
+        fh.write(b'{"batch_id":"inflight","rows_added":300')
+
+    # watch --from-end should anchor at the end of 'old', not past the partial line
+    r1 = _run(
+        "watch",
+        "--db",
+        str(db),
+        "--from-end",
+        "--min-rows",
+        "100",
+        "--min-interval",
+        "0s",
+        "--poll",
+        "0.05s",
+        "--timeout",
+        "0.15s",
+        "--json",
+        env_extra=env_a,
+    )
+    assert r1.returncode == 0, r1.stderr
+    assert json.loads(r1.stdout)["total_new_rows"] == 0
+
+    # Complete the partial line; next whats-new must recover the full 300-row event
+    with evp.open("ab") as fh:
+        fh.write(b',"producer_session":"sess-B","annotators":["m"],"db":"x"}\n')
+    r2 = _run("whats-new", "--db", str(db), "--json", env_extra=env_a)
+    assert r2.returncode == 0, r2.stderr
+    assert json.loads(r2.stdout)["total_new_rows"] == 300

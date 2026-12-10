@@ -30,10 +30,11 @@ import sys
 import tempfile
 import time
 from collections import Counter
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -121,19 +122,51 @@ def default_session_id() -> str:
     return ""
 
 
+def _safe_nonneg_int(v: Any) -> int | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v if v >= 0 else None
+    if isinstance(v, float) and math.isfinite(v) and v >= 0:
+        return int(v)
+    return None
+
+
+def _last_newline_offset(path: Path) -> int:
+    """Return byte offset immediately past the last '\\n' in `path` (0 if none)."""
+    if not path.exists():
+        return 0
+    size = path.stat().st_size
+    if size == 0:
+        return 0
+    with path.open("rb") as fh:
+        pos = size
+        chunk_size = 65536
+        while pos > 0:
+            read_start = max(0, pos - chunk_size)
+            fh.seek(read_start)
+            buf = fh.read(pos - read_start)
+            idx = buf.rfind(b"\n")
+            if idx >= 0:
+                return read_start + idx + 1
+            pos = read_start
+    return 0
+
+
 def cursor_path_for(
     session_id: str,
     *,
     annotators_filter: set[str] | None = None,
     dirs_filter: set[str] | None = None,
+    include_self: bool = False,
     state_dir: Path | None = None,
 ) -> Path:
     root = state_dir or default_state_dir()
     base_name = re.sub(r"[^A-Za-z0-9._-]+", "_", session_id) if session_id else "anon"
     ann_s = ",".join(sorted(annotators_filter or set()))
     dir_s = ",".join(sorted(dirs_filter or set()))
-    if ann_s or dir_s:
-        sig = hashlib.sha256(f"a={ann_s}|d={dir_s}".encode("utf-8")).hexdigest()[:12]
+    if ann_s or dir_s or include_self:
+        sig = hashlib.sha256(f"a={ann_s}|d={dir_s}|s={int(include_self)}".encode()).hexdigest()[:12]
         return root / f"{base_name}.f-{sig}.json"
     return root / f"{base_name}.json"
 
@@ -158,7 +191,7 @@ def _read_cursor_unlocked(path: Path) -> dict[str, Any]:
         return {"offsets": {}, "watch_last_fire_ts": 0.0}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:
+    except (OSError, json.JSONDecodeError) as exc:
         print(f"corpus-watch: warning: resetting corrupt cursor {path}: {exc}", file=sys.stderr)
         return {"offsets": {}, "watch_last_fire_ts": 0.0}
     if not isinstance(data, dict):
@@ -167,9 +200,13 @@ def _read_cursor_unlocked(path: Path) -> dict[str, Any]:
     offsets = data.get("offsets")
     if not isinstance(offsets, dict):
         offsets = {}
-    clean_offsets = {str(k): int(v) for k, v in offsets.items() if isinstance(v, (int, float)) and v >= 0}
+    clean_offsets: dict[str, int] = {}
+    for k, v in offsets.items():
+        iv = _safe_nonneg_int(v)
+        if iv is not None:
+            clean_offsets[str(k)] = iv
     last_fire = data.get("watch_last_fire_ts", 0.0)
-    if not isinstance(last_fire, (int, float)) or not math.isfinite(last_fire):
+    if isinstance(last_fire, bool) or not isinstance(last_fire, (int, float)) or not math.isfinite(last_fire):
         last_fire = 0.0
     return {"offsets": clean_offsets, "watch_last_fire_ts": float(last_fire)}
 
@@ -279,14 +316,14 @@ def _matches_filters(
     dc: dict[str, int] = {}
     if isinstance(raw_dc, dict):
         for d, v in raw_dc.items():
-            if isinstance(v, (int, float)) and int(v) > 0:
-                dc[str(d)] = int(v)
+            iv = _safe_nonneg_int(v)
+            if iv is not None and iv > 0:
+                dc[str(d)] = iv
     if dirs_filter:
         matched_dc = {d: v for d, v in dc.items() if d in dirs_filter}
         matched_rows = sum(matched_dc.values())
         return (matched_rows > 0), matched_rows, matched_dc
-    raw_rows = ev.get("rows_added")
-    n_rows = int(raw_rows) if isinstance(raw_rows, (int, float)) else 0
+    n_rows = _safe_nonneg_int(ev.get("rows_added")) or 0
     return (n_rows > 0), n_rows, dc
 
 
@@ -309,9 +346,13 @@ def read_new_events(
     matched: list[dict[str, Any]] = []
     matched_rows = 0
 
+    seen_keys: set[str] = set()
     for dbp in db_paths:
         ev_path = events_path_for(dbp)
         key = str(ev_path.resolve())
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
         if not ev_path.exists():
             continue
         size = ev_path.stat().st_size
@@ -335,7 +376,7 @@ def read_new_events(
                 continue
             try:
                 ev = json.loads(bline.decode("utf-8"))
-            except Exception:
+            except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
             if not isinstance(ev, dict):
                 continue
@@ -381,7 +422,8 @@ def summarize_events(
         sess = str(ev.get("producer_session") or "unattributed")
         by_session[sess] += n
         usd = ev.get("usd_cost", 0.0)
-        if isinstance(usd, (int, float)) and math.isfinite(usd):
+        usd_ok = not isinstance(usd, bool) and isinstance(usd, (int, float)) and math.isfinite(usd)
+        if usd_ok:
             usd_total += float(usd)
         batches.append(
             {
@@ -391,7 +433,7 @@ def summarize_events(
                 "producer_session": sess,
                 "annotators": anns,
                 "rows": n,
-                "usd_cost": round(float(usd), 4) if isinstance(usd, (int, float)) and math.isfinite(usd) else 0.0,
+                "usd_cost": round(float(usd), 4) if usd_ok else 0.0,
             }
         )
     doc: dict[str, Any] = {
@@ -483,7 +525,12 @@ def _cmd_whats_new(args: Any, fmt: Any) -> int:
     cpath = (
         Path(args.cursor)
         if args.cursor
-        else cursor_path_for(sid, annotators_filter=ann_f, dirs_filter=dir_f)
+        else cursor_path_for(
+            sid,
+            annotators_filter=ann_f,
+            dirs_filter=dir_f,
+            include_self=args.include_self,
+        )
     )
     state = load_cursor(cpath)
     dbs = [Path(p) for p in args.db]
@@ -510,7 +557,12 @@ def _cmd_watch(args: Any, fmt: Any) -> int:
     cpath = (
         Path(args.cursor)
         if args.cursor
-        else cursor_path_for(sid, annotators_filter=ann_f, dirs_filter=dir_f)
+        else cursor_path_for(
+            sid,
+            annotators_filter=ann_f,
+            dirs_filter=dir_f,
+            include_self=args.include_self,
+        )
     )
     dbs = [Path(p) for p in args.db]
 
@@ -524,7 +576,9 @@ def _cmd_watch(args: Any, fmt: Any) -> int:
         for dbp in dbs:
             evp = events_path_for(dbp)
             key = str(evp.resolve())
-            eof_offsets[key] = evp.stat().st_size if evp.exists() else 0
+            if key in eof_offsets:
+                continue
+            eof_offsets[key] = _last_newline_offset(evp)
         state = merge_save_cursor(cpath, offsets_delta=eof_offsets)
     else:
         state = load_cursor(cpath)

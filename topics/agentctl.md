@@ -1272,6 +1272,28 @@ remain explicit agent actions after it returns. A copied remote `agentctl`
 is useful for native job state and launches but is never a prerequisite for
 capacity monitoring.
 
+## Cross-session Spot GPU registry (`spot`)
+
+`agentctl_plugins/spot.py` registers `agentctl spot {register,list,lease,release,priority,terminate,prune}`
+backed by an `flock`-guarded JSON registry at `$AGENTCTL_HOME/spot/workers.json`
+(override via `AGENTCTL_SPOT_STATE`). Sessions register live Spot workers,
+query free VRAM (`list --min-free-vram`), and hold refcounted per-GPU VRAM
+leases so concurrent sessions pack onto warm multi-GPU workers without
+premature teardown:
+
+- `lease` prefers an idle GPU, otherwise co-locates on a non-exclusive
+  `priority=normal` GPU with `>= vram + headroom` free. `--exclusive` refuses
+  any busy GPU; `--priority deadline` refuses busy GPUs by default (failover to
+  a fresh Spot node) unless `--allow-deadline` is explicitly passed to opt into
+  VRAM co-location.
+- `register` refuses shrinking `--gpus` or `--vram-gib` below active per-GPU
+  leases and refuses resurrecting a `terminated` worker.
+- `release` is session-scoped by default (`--all-sessions` overrides) and
+  enters a draining grace window on refcount 0 (`--immediate` skips it);
+  `terminate` refuses active leases or draining windows unless `--force` is
+  passed. Operational policy lives in `topics/cloud-gpu.md` § Cross-session
+  Spot GPU sharing and priority.
+
 ## Job-completion wake
 
 `agentctl_plugins/wake.py` closes the

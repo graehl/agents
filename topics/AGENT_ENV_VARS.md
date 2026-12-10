@@ -93,6 +93,7 @@ native-child cleanup depends on them.
 | `AGENTCTL_PYTHON` | Optional explicit Python ≥3.10 interpreter for the wrapper. | inherit unchanged after interpreter selection |
 | `AGENTCTL_HOME` | Machine-wide agentctl directory (default `~/.agentctl`): global `agentctl.env`, project pointers, and GPU leases. Environment only; a config file cannot move it. | inherit |
 | `AGENTCTL_GPU_LEASE_DIR` | **Setting.** Overrides the VRAM lease store (default `$AGENTCTL_HOME/gpu-leases`). Every cooperating launch must agree on it. | inherit |
+| `AGENTCTL_SPOT_STATE` | **Setting.** Overrides the cross-session Spot GPU worker registry file (default `$AGENTCTL_HOME/spot/workers.json`). | inherit |
 | `AGENTCTL_GPU_SAMPLE_SECONDS` | **Setting.** The run wrapper's VRAM sampling interval (default 15; 0 disables). | inherit |
 | `AGENTCTL_SOURCE_GUARD` | **Setting.** Default `--source-guard` mode (`enforce` or `record`). | inherit |
 | `AGENTCTL_NO_COMMIT_NOTE` | **Setting.** Nonempty disables the session-provenance commit note and its hook installation. | inherit |

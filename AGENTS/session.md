@@ -57,8 +57,9 @@ into basic narration:
   a peer could in principle reconstruct it from the repo.
 
 This governs resume/handoff artifacts. Outward-facing reports keep their
-own reader model — e.g. `topics/progress-report.md` writes for a
-non-delving manager or peer org — so do not apply this pin to them.
+own reader model — e.g. `topics/progress-report.md` writes for colleagues from
+last Monday's meeting without repeating global context — so do not apply this
+pin to them.
 
 When the work uses a durable advisor/oracle co-session that is resumed and
 grown rather than recreated for each review, the handoff records its serving

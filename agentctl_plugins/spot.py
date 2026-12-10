@@ -66,6 +66,18 @@ def _nonnegative_int(value: str) -> int:
     return parsed
 
 
+def _gpu_selector(value: str) -> str:
+    if value == "any":
+        return value
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected GPU index >= 0 or 'any', got {value!r}") from exc
+    if parsed < 0:
+        raise argparse.ArgumentTypeError(f"expected GPU index >= 0 or 'any', got {value!r}")
+    return str(parsed)
+
+
 def _state_path() -> Path:
     override = os.environ.get("AGENTCTL_SPOT_STATE")
     if override:
@@ -203,15 +215,17 @@ def _select_gpu(
     vram_gib: float,
     headroom_gib: float,
     allow_deadline_colocate: bool = False,
-) -> tuple[int | None, str | None]:
+    require_exclusive: bool = False,
+    request_priority: str = "normal",
+) -> tuple[int | None, str | None, acli.ExitCode]:
     summaries = _gpu_summary(worker)
     if requested_gpu != "any":
         try:
             idx = int(requested_gpu)
         except ValueError:
-            return None, f"invalid --gpu value {requested_gpu!r} (expected int or 'any')"
+            return None, f"invalid --gpu value {requested_gpu!r} (expected int or 'any')", acli.ExitCode.USAGE
         if idx < 0 or idx >= len(summaries):
-            return None, f"gpu {idx} out of range (worker has {len(summaries)} GPUs)"
+            return None, f"gpu {idx} out of range (worker has {len(summaries)} GPUs)", acli.ExitCode.USAGE
         candidates = [summaries[idx]]
     else:
         candidates = summaries
@@ -219,14 +233,25 @@ def _select_gpu(
     idle_fit = [g for g in candidates if g["active_leases"] == 0 and g["free_gib"] >= vram_gib]
     if idle_fit:
         idle_fit.sort(key=lambda g: g["gpu"])
-        return int(idle_fit[0]["gpu"]), None
+        return int(idle_fit[0]["gpu"]), None, acli.ExitCode.OK
 
     needed = vram_gib + headroom_gib
     shared_fit = []
     reasons = []
     for g in candidates:
+        if g["active_leases"] == 0:
+            reasons.append(f"gpu{g['gpu']}:free={g['free_gib']:.1f}G<need={vram_gib:.1f}G")
+            continue
+        if require_exclusive:
+            reasons.append(f"gpu{g['gpu']}:busy(exclusive requested)")
+            continue
         if g["exclusive"]:
             reasons.append(f"gpu{g['gpu']}:exclusive")
+            continue
+        if request_priority == "deadline" and not allow_deadline_colocate:
+            reasons.append(
+                f"gpu{g['gpu']}:busy(deadline requested; launch a fresh Spot worker or pass --allow-deadline)"
+            )
             continue
         if g["priority"] == "deadline" and not allow_deadline_colocate:
             reasons.append(f"gpu{g['gpu']}:deadline")
@@ -238,9 +263,9 @@ def _select_gpu(
 
     if shared_fit:
         shared_fit.sort(key=lambda g: (-g["free_gib"], g["active_leases"], g["gpu"]))
-        return int(shared_fit[0]["gpu"]), None
+        return int(shared_fit[0]["gpu"]), None, acli.ExitCode.OK
 
-    return None, "; ".join(reasons) or "no GPU fits requested VRAM"
+    return None, "; ".join(reasons) or "no GPU fits requested VRAM", acli.ExitCode.CONFLICT
 
 
 def _format_list_text(payload: dict[str, Any]) -> str:
@@ -278,6 +303,11 @@ def _cmd_register(args: argparse.Namespace) -> None:
     caches = [c.strip() for c in (args.caches or "").split(",") if c.strip()]
     with _locked_state() as state:
         prev = state["workers"].get(args.worker_id, {})
+        if prev and prev.get("state") == "terminated":
+            acli.die(
+                f"Spot worker {args.worker_id} is terminated; register a new worker_id or prune it first",
+                acli.ExitCode.CONFLICT,
+            )
         prev_leases = prev.get("leases", [])
         if prev_leases:
             max_leased_gpu = max(int(ls.get("gpu", 0)) for ls in prev_leases)
@@ -286,6 +316,16 @@ def _cmd_register(args: argparse.Namespace) -> None:
                     f"cannot shrink {args.worker_id} to {args.gpus} GPU(s): active lease exists on gpu{max_leased_gpu}",
                     acli.ExitCode.CONFLICT,
                 )
+            leased_by_gpu: dict[int, float] = {}
+            for ls in prev_leases:
+                gidx = int(ls.get("gpu", 0))
+                leased_by_gpu[gidx] = leased_by_gpu.get(gidx, 0.0) + float(ls.get("vram_gib", 0.0))
+            for gidx, leased in sorted(leased_by_gpu.items()):
+                if args.vram_gib < leased:
+                    acli.die(
+                        f"cannot shrink {args.worker_id} to {args.vram_gib}G/GPU: gpu{gidx} already has {leased:.1f}G leased",
+                        acli.ExitCode.CONFLICT,
+                    )
         priority = args.priority if args.priority is not None else prev.get("priority", "normal")
         exclusive = args.exclusive if args.exclusive is not None else bool(prev.get("exclusive", False))
         deadline_note = args.deadline_note if args.deadline_note is not None else prev.get("deadline_note")
@@ -330,7 +370,9 @@ def _cmd_list(args: argparse.Namespace) -> None:
             continue
         per_gpu = _gpu_summary(w)
         if args.min_free_vram is not None:
-            ok_gpu, _ = _select_gpu(
+            if w.get("state") == "terminated":
+                continue
+            ok_gpu, _, _ = _select_gpu(
                 w,
                 requested_gpu="any",
                 vram_gib=args.min_free_vram,
@@ -364,15 +406,17 @@ def _cmd_lease(args: argparse.Namespace) -> None:
             ls for ls in worker.get("leases", []) if not (ls.get("job") == args.job and ls.get("session") == sess)
         ]
         probe_worker = {**worker, "leases": existing}
-        gpu_idx, err = _select_gpu(
+        gpu_idx, err, err_code = _select_gpu(
             probe_worker,
             requested_gpu=args.gpu,
             vram_gib=args.vram_gib,
             headroom_gib=args.headroom_gib,
             allow_deadline_colocate=args.allow_deadline,
+            require_exclusive=bool(args.exclusive),
+            request_priority=args.priority,
         )
         if gpu_idx is None:
-            acli.die(f"cannot lease {args.vram_gib}G on {args.worker_id}: {err}", acli.ExitCode.CONFLICT)
+            acli.die(f"cannot lease {args.vram_gib}G on {args.worker_id}: {err}", err_code)
         lease = {
             "job": args.job,
             "session": sess,
@@ -500,7 +544,7 @@ def _cmd_terminate(args: argparse.Namespace) -> None:
             )
         term_after = _parse_iso_utc(worker.get("terminate_after"))
         if term_after is not None and term_after > now and not args.force:
-            wait_s = int(math.ceil(term_after - now))
+            wait_s = math.ceil(term_after - now)
             acli.die(
                 f"Spot worker {args.worker_id} is in draining handoff window until {worker['terminate_after']} "
                 f"({wait_s}s remaining; pass --force to override)",
@@ -574,7 +618,7 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
     p_lease.add_argument("worker_id")
     p_lease.add_argument("--job", required=True, help="Logical job name holding this lease.")
     p_lease.add_argument("--vram-gib", type=_positive_float, required=True, help="Required VRAM in GiB (> 0).")
-    p_lease.add_argument("--gpu", default="any", help="GPU index or 'any' (default: any).")
+    p_lease.add_argument("--gpu", type=_gpu_selector, default="any", help="GPU index or 'any' (default: any).")
     p_lease.add_argument("--headroom-gib", type=_nonnegative_finite_float, default=DEFAULT_HEADROOM_GIB)
     p_lease.add_argument("--eta", default=None, help="Estimated runtime (e.g. 45m, 2h).")
     p_lease.add_argument("--priority", choices=("normal", "deadline"), default="normal")

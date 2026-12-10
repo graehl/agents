@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Unit tests for agentctl spot cross-session GPU registry and refcounted leases."""
 
 from __future__ import annotations
@@ -199,11 +198,225 @@ class TestAgentctlSpot(unittest.TestCase):
         self.assertEqual(self.state.read_text(encoding="utf-8"), "{corrupt")
         self.state.unlink()
 
-        # Negative / NaN VRAM rejected at argparse (exit 2)
+        # Negative / NaN VRAM and invalid --gpu rejected at argparse (exit 2)
         rc_neg, _, _ = run_spot(self.state, "lease", "i-x", "--job", "j", "--vram-gib", "-5")
         self.assertEqual(rc_neg, 2)
         rc_nan, _, _ = run_spot(self.state, "lease", "i-x", "--job", "j", "--vram-gib", "nan")
         self.assertEqual(rc_nan, 2)
+        rc_gpu, _, _ = run_spot(self.state, "lease", "i-x", "--job", "j", "--vram-gib", "10", "--gpu", "bogus")
+        self.assertEqual(rc_gpu, 2)
+        rc_neg_gpu, _, _ = run_spot(self.state, "lease", "i-x", "--job", "j", "--vram-gib", "10", "--gpu", "-1")
+        self.assertEqual(rc_neg_gpu, 2)
+
+    def test_exclusive_and_deadline_request_refuse_busy_gpu(self) -> None:
+        run_spot(
+            self.state,
+            "register",
+            "i-busy1",
+            "--region",
+            "us-east-2",
+            "--type",
+            "g7e.2xlarge",
+            "--gpus",
+            "1",
+            "--vram-gib",
+            "96",
+            session="sess-a",
+        )
+        rc, _, _ = run_spot(self.state, "lease", "i-busy1", "--job", "norm", "--vram-gib", "20", session="sess-a")
+        self.assertEqual(rc, 0)
+
+        # --exclusive must NOT co-locate onto a busy GPU (even with --allow-deadline)
+        rc, excl_err, _ = run_spot(
+            self.state,
+            "lease",
+            "i-busy1",
+            "--job",
+            "excl-job",
+            "--vram-gib",
+            "20",
+            "--exclusive",
+            "--allow-deadline",
+            session="sess-b",
+        )
+        self.assertEqual(rc, 5, excl_err)
+        self.assertIn("exclusive", excl_err["error"]["message"])
+
+        # --priority deadline refuses busy GPU by default (preferring a fresh Spot node)
+        rc, dead_err, _ = run_spot(
+            self.state,
+            "lease",
+            "i-busy1",
+            "--job",
+            "dead-job",
+            "--vram-gib",
+            "20",
+            "--priority",
+            "deadline",
+            session="sess-b",
+        )
+        self.assertEqual(rc, 5, dead_err)
+        self.assertIn("deadline", dead_err["error"]["message"])
+
+        # Explicit --allow-deadline lets a deadline job opt into VRAM co-location
+        rc, dead_ok, _ = run_spot(
+            self.state,
+            "lease",
+            "i-busy1",
+            "--job",
+            "dead-job",
+            "--vram-gib",
+            "20",
+            "--priority",
+            "deadline",
+            "--allow-deadline",
+            session="sess-b",
+        )
+        self.assertEqual(rc, 0, dead_ok)
+
+        # Out-of-range GPU index returns ExitCode.USAGE (2)
+        rc, oor, _ = run_spot(
+            self.state, "lease", "i-busy1", "--job", "j", "--vram-gib", "10", "--gpu", "3", session="sess-c"
+        )
+        self.assertEqual(rc, 2, oor)
+
+    def test_idle_gpu_fit_error_omits_colocation_headroom(self) -> None:
+        run_spot(
+            self.state,
+            "register",
+            "i-idle1",
+            "--region",
+            "us-east-2",
+            "--type",
+            "g7e.2xlarge",
+            "--gpus",
+            "1",
+            "--vram-gib",
+            "96",
+        )
+        rc, err, _ = run_spot(self.state, "lease", "i-idle1", "--job", "huge", "--vram-gib", "100")
+        self.assertEqual(rc, 5, err)
+        self.assertIn("need=100.0G", err["error"]["message"])
+        self.assertNotIn("108.0G", err["error"]["message"])
+
+    def test_register_guards_list_min_free_vram_priority_release_all_and_prune(self) -> None:
+        run_spot(
+            self.state,
+            "register",
+            "i-guard1",
+            "--region",
+            "us-east-2",
+            "--type",
+            "g7e.12xlarge",
+            "--gpus",
+            "2",
+            "--vram-gib",
+            "96",
+            session="sess-a",
+        )
+        rc, _, _ = run_spot(self.state, "lease", "i-guard1", "--job", "train", "--vram-gib", "60", session="sess-a")
+        self.assertEqual(rc, 0)
+        rc, _, _ = run_spot(self.state, "lease", "i-guard1", "--job", "train", "--vram-gib", "20", session="sess-b")
+        self.assertEqual(rc, 0)
+
+        # Shrinking --vram-gib below active leased VRAM on gpu0 (60G) fails with CONFLICT (5)
+        rc, shrink_vram, _ = run_spot(
+            self.state,
+            "register",
+            "i-guard1",
+            "--region",
+            "us-east-2",
+            "--type",
+            "g7e.12xlarge",
+            "--gpus",
+            "2",
+            "--vram-gib",
+            "40",
+            session="sess-a",
+        )
+        self.assertEqual(rc, 5, shrink_vram)
+        self.assertIn("60.0G leased", shrink_vram["error"]["message"])
+
+        # Shrinking --gpus below active lease on gpu1 fails with CONFLICT (5)
+        rc, shrink_gpus, _ = run_spot(
+            self.state,
+            "register",
+            "i-guard1",
+            "--region",
+            "us-east-2",
+            "--type",
+            "g7e.2xlarge",
+            "--gpus",
+            "1",
+            "--vram-gib",
+            "96",
+            session="sess-a",
+        )
+        self.assertEqual(rc, 5, shrink_gpus)
+
+        # priority subcommand updates worker priority and exclusivity
+        rc, prio, _ = run_spot(
+            self.state,
+            "priority",
+            "i-guard1",
+            "--priority",
+            "deadline",
+            "--deadline-note",
+            "paper deadline",
+            "--exclusive",
+        )
+        self.assertEqual(rc, 0, prio)
+        self.assertEqual(prio["priority"], "deadline")
+        self.assertTrue(prio["exclusive"])
+
+        # list --min-free-vram excludes exclusive busy GPUs
+        rc, lst_excl, _ = run_spot(self.state, "list", "--min-free-vram", "10", "--allow-deadline")
+        self.assertEqual(rc, 0, lst_excl)
+        self.assertEqual(lst_excl["count"], 0)
+
+        # release --all-sessions drops both sess-a and sess-b leases for "train"
+        rc, rel_all, _ = run_spot(
+            self.state, "release", "i-guard1", "--job", "train", "--all-sessions", "--immediate", session="sess-c"
+        )
+        self.assertEqual(rc, 0, rel_all)
+        self.assertEqual(rel_all["released_count"], 2)
+        self.assertEqual(rel_all["remaining_leases"], 0)
+        self.assertTrue(rel_all["can_terminate"])
+
+        rc, term, _ = run_spot(self.state, "terminate", "i-guard1")
+        self.assertEqual(rc, 0, term)
+
+        # list --all --min-free-vram must NOT match terminated workers
+        rc, lst_term, _ = run_spot(self.state, "list", "--all", "--min-free-vram", "20")
+        self.assertEqual(rc, 0, lst_term)
+        self.assertEqual(lst_term["count"], 0)
+        # Plain list --all still shows terminated workers
+        rc, lst_all, _ = run_spot(self.state, "list", "--all")
+        self.assertEqual(rc, 0, lst_all)
+        self.assertEqual(lst_all["count"], 1)
+
+        # Re-registering a terminated worker is refused with CONFLICT (5)
+        rc, res_err, _ = run_spot(
+            self.state,
+            "register",
+            "i-guard1",
+            "--region",
+            "us-east-2",
+            "--type",
+            "g7e.12xlarge",
+            "--gpus",
+            "2",
+            "--vram-gib",
+            "96",
+        )
+        self.assertEqual(rc, 5, res_err)
+        self.assertIn("terminated", res_err["error"]["message"])
+
+        # prune --older-than-hours 0 removes terminated workers
+        rc, pruned, _ = run_spot(self.state, "prune", "--older-than-hours", "0")
+        self.assertEqual(rc, 0, pruned)
+        self.assertEqual(pruned["removed"], ["i-guard1"])
+        self.assertEqual(pruned["count"], 1)
 
 
 if __name__ == "__main__":
