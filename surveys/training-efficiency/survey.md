@@ -7,6 +7,8 @@ failed. Additional current implementation and paper readings are linked
 below. No training experiments were run. Numeric results are authors'
 measurements unless explicitly described as an independent reanalysis.
 This is a bounded map, not an exhaustive ranking of 2026 training systems.
+The adapter-variant node was added from a separate search with cutoff 10
+December 2026 and seven further extracts.
 
 Anchors: Seer, FlashAttention-2, ZeRO, QLoRA and Chinchilla. Discovery used
 their references, later papers citing the same mechanisms, arXiv, USENIX,
@@ -234,12 +236,50 @@ token batch 256, layer-wise Adam8bit uses 6.93GB at 1205.31 tokens/s;
 layer-wise 8-bit GaLore uses 5.63GB at 1019.63 tokens/s. Less memory accompanies
 less throughput. Steps to matched quality must enter any cost comparison.
 
+### Adapter variants: DoRA against tuned LoRA
+
+Added 10 December 2026 from seven fetched papers;
+[concept page](concepts/dora-vs-lora.md). [DoRA](https://arxiv.org/html/2402.09353v6)
+trains a per-column magnitude vector beside a low-rank update to the
+weight's direction, and merges for inference like LoRA. Its nearest
+alternatives are rsLoRA and LoRA+ (rescaled LoRA) and initialization
+variants such as PiSSA.
+
+- **DoRA beats LoRA by 1 to 4.4 points** on commonsense reasoning with
+  LLaMA 7B to 13B at equal rank: `failed-replication` as a general
+  claim. The authors tuned DoRA's learning rate against a LoRA baseline
+  inherited from another paper. Two independent per-method sweeps
+  ([Lee et al.](https://arxiv.org/html/2602.04998v2),
+  [He et al.](https://arxiv.org/html/2601.22708v1)) put DoRA between
+  −2.3 and +0.75 points of LoRA on math, code, GLUE and image
+  classification at 0.6B to 8B.
+- **DoRA helps at low rank:** `contested`. Lee et al. find about one
+  point at rank 8 on Gemma-3-1B; the original 37-point gap at rank 8
+  reflects a LoRA run that failed to train; a three-seed few-shot
+  BERT-base study at rank 8 finds no difference.
+- **DoRA needs no extra hyperparameter and the same learning-rate range
+  as LoRA:** `reproduced` across the two sweeps. A separate magnitude
+  learning rate is proposed by FinLoRA's authors and untested.
+- **Training cost:** `contested`, from +0.2% time on BERT-base to about
+  2× time and +75% memory on Llama-3.1-8B without activation
+  checkpointing.
+
+The decision this changes: sweep plain LoRA's learning rate (and batch
+size) before trying a variant, and treat a variant's gain at one
+inherited configuration as unestablished.
+
 ## Contested results
 
 No checked common benchmark ranks Seer, TailSieve and the newer learned
 drafters under identical policy/data semantics. Chinchilla's fitted
 constants have independent methodological challenges. Neither finding
 justifies declaring the underlying technique ineffective.
+
+DoRA's advantage over LoRA is contested on the hyperparameter-budget
+axis: it appears when LoRA inherits a fixed recipe and shrinks to within
+about a point under per-method learning-rate sweeps. The two papers from
+Lee and co-authors also disagree on whether LoRA's best learning rate
+scales up monotonically with batch size or rises and then falls.
 
 ## Negative and quiet results
 
@@ -250,6 +290,13 @@ despite improved acceptance. These are configuration-specific warnings
 against using acceptance rate as the objective. GaLore's table shows why
 memory reduction alone also fails as a cost proxy.
 
+At one shared learning rate, DoRA averaged 69.53 against LoRA's 74.74 on
+FinLoRA's financial tasks with Llama 3.1 8B, and matched LoRA within noise
+in few-shot BERT-base classification. One project's machine-translation
+domain-adaptation runs found DoRA no better than LoRA and found that PEFT
+cannot batch unmerged DoRA rows with other adapters
+([details](concepts/dora-vs-lora.md#in-house-evidence-machine-translation-domain-adaptation)).
+
 ## Baseline sensitivity
 
 A fresh comparison starts with current request dispatch, fused kernels,
@@ -258,6 +305,12 @@ rollout and full-step times separately. Include CPU/network/storage costs,
 draft training, recompilation and all generated-but-unused tokens. Methods
 that alter sampling, precision or policy freshness need time-to-quality
 comparisons; faster tokens alone cannot establish the training saving.
+
+For adapter methods the strong baseline is plain LoRA with its learning
+rate swept per rank and batch size. Batch size alone moves LoRA accuracy
+by more than ten points, and with a constant alpha-to-rank ratio the best
+learning rate falls as rank grows, so a rank sweep at one learning rate
+understates LoRA ([concept page](concepts/dora-vs-lora.md#what-lora-itself-needs-tuned)).
 
 ## Speculation and sub-plan routing
 

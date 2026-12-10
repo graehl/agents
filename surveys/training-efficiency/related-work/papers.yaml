@@ -158,6 +158,83 @@ papers:
     verified: true
     source: "Neon review pass 2026-11-26 (arXiv API metadata)"
     cluster: pretraining
+  - key: liu2024-dora
+    title: 'DoRA: Weight-Decomposed Low-Rank Adaptation'
+    authors: [Shih-Yang Liu, Chien-Yi Wang, Hongxu Yin, Pavlo Molchanov, Yu-Chiang Frank Wang, Kwang-Ting Cheng, Min-Hung Chen]
+    venue: arXiv
+    year: 2024
+    arxiv: 2402.09353v6
+    verified: true
+    grounded: true
+    fetched: 2026-12-10
+    source: 'arXiv API metadata, 2026-12-10'
+    cluster: finetuning
+  - key: lee2026-lr-matters
+    title: 'Learning Rate Matters: Vanilla LoRA May Suffice for LLM Fine-tuning'
+    authors: [Yu-Ang Lee, Ching-Yun Ko, Pin-Yu Chen, Mi-Yen Yeh]
+    venue: arXiv
+    year: 2026
+    arxiv: 2602.04998v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-10
+    source: 'arXiv API metadata, 2026-12-10'
+    cluster: finetuning
+  - key: he2026-unified-lora
+    title: 'A Unified Study of LoRA Variants: Taxonomy, Review, Codebase, and Empirical Evaluation'
+    authors: [Haonan He, Jingqi Ye, Minglei Li, Zhengbo Wang, Tao Chen, Lei Bai, Peng Ye]
+    venue: arXiv
+    year: 2026
+    arxiv: 2601.22708v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-10
+    source: 'arXiv API metadata, 2026-12-10'
+    cluster: finetuning
+  - key: lee2026-batch-size
+    title: 'Beware of the Batch Size: Hyperparameter Bias in Evaluating LoRA'
+    authors: [Sangyoon Lee, Jaeho Lee]
+    venue: arXiv
+    year: 2026
+    arxiv: 2602.09492v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-10
+    source: 'arXiv API metadata, 2026-12-10'
+    cluster: finetuning
+  - key: chen2026-lr-scaling
+    title: 'Learning Rate Scaling across LoRA Ranks and Transfer to Full Finetuning'
+    authors: [Nan Chen, Soledad Villar, Soufiane Hayou]
+    venue: arXiv
+    year: 2026
+    arxiv: 2602.06204v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-10
+    source: 'arXiv API metadata, 2026-12-10'
+    cluster: finetuning
+  - key: subedi2026-direction
+    title: 'When Does Subspace Direction Matter for LoRA? Regime Analysis of the Magnitude Principle in Few-Shot Adaptation'
+    authors: [Nischal Subedi, Cencheng Shen, Peng Zhao]
+    venue: arXiv
+    year: 2026
+    arxiv: 2611.23428v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-10
+    source: 'arXiv API metadata, 2026-12-10'
+    cluster: finetuning
+  - key: wang2025-finlora
+    title: 'FinLoRA: Benchmarking LoRA Methods for Fine-Tuning LLMs on Financial Datasets'
+    authors: [Dannong Wang, Jaisal Patel, Daochen Zha, Steve Y. Yang, Xiao-Yang Liu]
+    venue: arXiv
+    year: 2025
+    arxiv: 2505.19819v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-10
+    source: 'arXiv API metadata, 2026-12-10'
+    cluster: finetuning
   - key: deepseek2024v3
     title: "DeepSeek-V3 Technical Report"
     authors: ["DeepSeek-AI"]
