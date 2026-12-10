@@ -162,12 +162,12 @@ def test_nonfinite_and_bool_json_values_are_skipped_safely(tmp_path: Path) -> No
         '{"offsets": {"k1": Infinity, "k2": NaN, "k3": true}, "watch_last_fire_ts": true}\n',
         encoding="utf-8",
     )
-    # Sidecar with NaN/Infinity/bool rows_added and dir_counts alongside a valid event
+    # Sidecar with NaN/Infinity/bool rows_added, dir_counts, batch_id, and ts alongside a valid event
     evp.write_text(
         '{"rows_added": NaN, "producer_session": "sess-B"}\n'
         '{"rows_added": Infinity, "producer_session": "sess-B"}\n'
         '{"rows_added": true, "producer_session": "sess-B", "dir_counts": {"a-b": true, "c-d": NaN}}\n'
-        '{"rows_added": 250, "producer_session": "sess-B", "usd_cost": true, "dir_counts": {"a-b": 250, "c-d": Infinity}}\n',
+        '{"rows_added": 250, "producer_session": "sess-B", "batch_id": NaN, "ts": Infinity, "usd_cost": true, "dir_counts": {"a-b": 250, "c-d": Infinity}}\n',
         encoding="utf-8",
     )
     r = _run("whats-new", "--db", str(db), "--cursor", str(cpath), "--json", env_extra=env_a)
@@ -177,6 +177,13 @@ def test_nonfinite_and_bool_json_values_are_skipped_safely(tmp_path: Path) -> No
     assert doc["n_batches"] == 1
     assert doc["usd_cost"] == 0.0
     assert doc["top_dirs"] == {"a-b": 250}
+    assert doc["batches"][0]["batch_id"] == "nan"
+
+    # Non-UTF-8 corrupt cursor resets cleanly with a warning instead of crashing
+    cpath.write_bytes(b"\xff\xfe\x00\x80")
+    r_bin = _run("whats-new", "--db", str(db), "--cursor", str(cpath), "--json", env_extra=env_a)
+    assert r_bin.returncode == 0, r_bin.stderr
+    assert json.loads(r_bin.stdout)["total_new_rows"] == 250
 
 
 def test_duplicate_db_args_do_not_double_count(tmp_path: Path) -> None:

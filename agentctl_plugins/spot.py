@@ -79,7 +79,7 @@ def _gpu_selector(value: str) -> str:
 
 
 def _state_path() -> Path:
-    override = os.environ.get("AGENTCTL_SPOT_STATE")
+    override = agentctl.agentctl_setting("AGENTCTL_SPOT_STATE")
     if override:
         return Path(override).expanduser()
     return agentctl.AGENTCTL_HOME / "spot" / "workers.json"

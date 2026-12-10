@@ -124,10 +124,10 @@ the handout's story.
 ## Relationship to progress reports and papers
 
 Handouts are mutable and may be rewritten as the audience or decision changes.
-A [`progress-report`](progress-report.md) is the more delta- and
-chronology-oriented sibling: it pays the same introductory burden in a clearly
-marked refresher, then preserves a dated stream and carries corrections
-forward.
+A [`progress-report`](progress-report.md) is the dated weekly colleague-meeting
+sibling: it skips repeated global context for last Monday's room, relies on
+scroll-and-narrate visual anchors and first-use term definitions, and preserves
+a frozen stream that carries corrections forward.
 
 A [`research blog`](research-blog-writing.md) is the more selectively
 promotional sibling: it may focus on one cool thing that worked and need not

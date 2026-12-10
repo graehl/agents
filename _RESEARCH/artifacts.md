@@ -228,9 +228,10 @@ bibliography coverage. Define nonstandard table columns by the caption.
 
 For sizable programs, periodically write a dated
 `research/<program>/progress-YYYY-MM-DD.md` (`research/` for a report spanning
-programs) for a non-delving manager or peer org. Follow
-`topics/progress-report.md`: each installment restates enough for a new reader,
-expands condition names, ends every thread with pursue/hold/park, and freezes
+programs) for colleagues from last Monday's meeting. Follow
+`topics/progress-report.md`: skip repeated global context, lead with visual and
+typographic anchors worth scrolling through and narrating, define every acronym
+and codename on first use, end every thread with pursue/hold/park, and freeze
 once disseminated; later reports carry corrections.
 
 ### Handouts

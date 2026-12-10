@@ -1307,8 +1307,8 @@ Producers append one atomic JSONL record (`O_APPEND`) per ingested batch to
 the sibling sidecar (`<stem>.events.jsonl` for `.duckdb` paths; otherwise
 `<path>.events.jsonl`). Consumers persist locked, merged byte-offset cursors
 under `${XDG_STATE_HOME:-~/.local/state}/corpus-watch/<session>[.f-<hash>].json`
-(filter-scoped when `--annotators` or `--dirs` is passed so filtered queries
-never hide unmatched events from unfiltered queries).
+(filter-scoped when `--annotators`, `--dirs`, or `--include-self` is passed so
+filtered or self-excluding queries never hide events from other query modes).
 
 **CLI** (`acli: 1 complete`):
 - `corpus-watch record --db <path> --batch-id <id> --rows <N> [--annotators a,b] [--dir-counts JSON] [--usd-cost F] [--session ID] [--notes TEXT]` — append one event line (`--rows >= 1`, finite `--usd-cost >= 0`).
