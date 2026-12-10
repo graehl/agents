@@ -152,7 +152,12 @@ class StatusCacheTest(unittest.TestCase):
             self.assertFalse(json.loads(self.invoke())["cached"])
         self.assertIn("$10.00", self.invoke("--advisory"))
         gcp_credit.append_ledger(
-            {"kind": "anchor", "amount": 5, "at": gcp_credit.utc_iso(None)}
+            {
+                "kind": "anchor",
+                "amount": 5,
+                "at": gcp_credit.utc_iso(None),
+                "billing_account": self.account.return_value,
+            }
         )
         self.assertEqual(self.invoke("--advisory"), "")
 
@@ -168,6 +173,9 @@ class StatusCacheTest(unittest.TestCase):
             for name in ("first", "second")
         ]
         self.sky.return_value = (clusters, "ok")
+        self.enter_patch(
+            "stopped_cluster_project"
+        ).return_value = "actual-cluster-project"
         with patch.object(gcp_credit.subprocess, "run") as sky:
             sky.return_value.returncode = 0
             self.invoke("sky-start", "first", "--max-cost", "7", "--minutes", "60")
@@ -177,6 +185,7 @@ class StatusCacheTest(unittest.TestCase):
                 self.invoke("sky-start", "second", "--max-cost", "4", "--minutes", "60")
             self.assertEqual(sky.call_count, 1)
             self.assertEqual(self.query.call_count, 2)
+            self.assertEqual(self.invoke("--advisory"), "")
             self.sky.return_value = ([], "unavailable")
             with self.assertRaises(SystemExit):
                 self.invoke("check", "--max-cost", "1")
@@ -188,8 +197,57 @@ class StatusCacheTest(unittest.TestCase):
         gcp_credit.append_ledger(
             {"kind": "anchor", "amount": 15, "at": gcp_credit.utc_iso(None)}
         )
+        self.table.return_value = ("unbound", "p.d.t")
         with self.assertRaises(SystemExit):
             self.invoke("check", "--max-cost", "1")
+
+    def test_new_launches_cannot_reserve_same_credit(self):
+        gcp_credit.append_ledger(
+            {
+                "kind": "anchor",
+                "amount": 0,
+                "at": gcp_credit.utc_iso(None),
+                "billing_account": "654321-789ABC-DEF012",
+            }
+        )
+        self.invoke("check", "--reserve", "first", "--minutes", "60", "--max-cost", "8")
+        with self.assertRaises(SystemExit):
+            self.invoke(
+                "check", "--reserve", "second", "--minutes", "60", "--max-cost", "8"
+            )
+
+    def test_stopped_cluster_routes_billing_check_to_actual_project(self):
+        self.sky.return_value = (
+            [
+                {
+                    "name": "bench",
+                    "cloud": "GCP",
+                    "status": "STOPPED",
+                    "cluster_hash": "hash",
+                }
+            ],
+            "ok",
+        )
+        self.account.side_effect = lambda p: (
+            "123456-789ABC-DEF012" if p == "p" else "654321-789ABC-DEF012"
+        )
+        with patch.object(gcp_credit.subprocess, "run") as sky:
+            sky.return_value.returncode = 0
+            sky.return_value.stdout = json.dumps(
+                [
+                    {
+                        "name": "bench",
+                        "status": "STOPPED",
+                        "cluster_hash": "hash",
+                        "owner": ["me [project_id=paid-project]"],
+                    }
+                ]
+            )
+            with self.assertRaises(SystemExit):
+                self.invoke("sky-start", "bench", "--max-cost", "8", "--minutes", "60")
+            self.assertEqual(sky.call_count, 1)
+            self.assertEqual(sky.call_args.args[0][:2], ["sky", "status"])
+            self.assertEqual(self.account.call_args.args, ("paid-project",))
 
 
 if __name__ == "__main__":

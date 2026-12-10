@@ -1270,8 +1270,10 @@ table appears within a few hours.
   starts one stopped GCP cluster. SkyPilot sets timed autostop even while
   jobs are busy. Stopped disks can still incur charges. Starts through this
   wrapper reserve the planned dollars on this host for the run duration,
-  including ambiguous start failures. The read-only `check` does not
-  reserve funds. Direct SkyPilot calls bypass the wrapper.
+  including ambiguous start failures. Before a new launch add
+  `--reserve NAME --minutes N --project PROJECT` to `check`, using the
+  deployment project and budgeting for provisioning and runtime. Plain
+  `check` only quotes available funds. Direct SkyPilot calls bypass the wrapper.
 - `gcp-credit anchor <dollars> [--as-of ISO] [--billing-account ID]` records
   the console balance against its billing account (default: the project's
   linked account). Older unbound anchors still support status. Record the

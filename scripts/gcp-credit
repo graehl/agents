@@ -294,10 +294,57 @@ def query_credit_use(project: str, table: str, since: str) -> dict[str, Any] | N
     return rows[0]
 
 
+def stopped_cluster_project(name: str, cluster_hash: str) -> str:
+    done = subprocess.run(
+        ["sky", "status", "--refresh", "-o", "json", "--", name],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    if done.returncode == 0:
+        records = json.loads(done.stdout)
+        if len(records) == 1:
+            record = records[0]
+            if (
+                record.get("name") == name
+                and record.get("status") == "STOPPED"
+                and record.get("cluster_hash") == cluster_hash
+                and cluster_hash
+            ):
+                projects = {
+                    m[1]
+                    for owner in record.get("owner") or []
+                    if (m := re.search(r"\[project_id=([\w.:-]+)\]$", owner))
+                }
+                if len(projects) == 1:
+                    return projects.pop()
+    die(
+        "Cannot verify the stopped cluster's GCP project from its SkyPilot owner identity.",
+        ExitCode.UNAVAILABLE,
+    )
+
+
 def scan(
     args: Any, ledger: list[dict[str, Any]], project: str, table: str
 ) -> tuple[dict, str]:
-    anchors = [r for r in ledger if r["kind"] == "anchor"]
+    account_match = re.search(
+        r"_([0-9A-F]{6}_[0-9A-F]{6}_[0-9A-F]{6})$", table, re.IGNORECASE
+    )
+    table_account = (
+        account_match[1].replace("_", "-").upper() if account_match else None
+    )
+    anchors = [
+        r
+        for r in ledger
+        if r["kind"] == "anchor"
+        and table_account
+        and r.get("billing_account") == table_account
+    ]
+    if not anchors:
+        anchors = [
+            r for r in ledger if r["kind"] == "anchor" and not r.get("billing_account")
+        ]
     if not anchors:
         die(
             "No anchor yet: read 'remaining value' off the console credits page "
@@ -370,6 +417,14 @@ def scan(
                 ExitCode.CONFLICT,
             )
         cluster = matches[0]
+        target_project = stopped_cluster_project(
+            args.cluster, cluster.get("cluster_hash", "")
+        )
+        if project_billing_account(target_project) != bound_account:
+            die(
+                "The SkyPilot cluster bills to a different account than the console credit.",
+                ExitCode.CONFLICT,
+            )
         duration = float(cluster.get("duration") or 0)
         cost = float(cluster.get("total_cost") or 0)
         if duration <= 0 or cost <= 0 or not math.isfinite(duration + cost):
@@ -520,16 +575,23 @@ def credit_status(args: Any) -> tuple[dict, str]:
     return result, cached["summary"] + f"\n{'Cached' if hit else 'Scanned'} {checked}"
 
 
+def active_holds() -> dict:
+    try:
+        holds = json.loads((ledger_path().parent / "start-budgets.json").read_text())
+    except FileNotFoundError:
+        return {}
+    return {k: v for k, v in holds.items() if v["until"] > time.time()}
+
+
 def verb_status(args: Any) -> int:
     result, summary = credit_status(args)
     if args.advisory:
-        if (
-            result["remaining_estimate"] > 5
-            and result["sky"] == "ok"
-            and result["export"] == "ok"
-        ):
+        available = result["remaining_estimate"] - sum(
+            v["amount"] for v in active_holds().values()
+        )
+        if available > 5 and result["sky"] == "ok" and result["export"] == "ok":
             print(
-                f"GCP promotional credit: approximately ${result['remaining_estimate']:.2f} available (checked {result['checked_at']})."
+                f"GCP promotional credit: approximately ${available:.2f} available (checked {result['checked_at']})."
             )
     else:
         emit(result, resolve_format(args), sys.stdout, text=summary)
@@ -560,31 +622,30 @@ def verb_gate(args: Any) -> int:
                 "Both the latest billing export and the console anchor are over a day old.",
                 ExitCode.UNAVAILABLE,
             )
-        try:
-            holds = json.loads(holds_path.read_text())
-        except FileNotFoundError:
-            holds = {}
+        holds = active_holds()
         now = time.time()
-        holds = {k: v for k, v in holds.items() if v["until"] > now}
         held = sum(v["amount"] for v in holds.values())
         if result["remaining_estimate"] - held < args.max_cost:
             die(
                 f"Planned maximum ${args.max_cost:.2f} exceeds available credit after ${held:.2f} in active start budgets.",
                 ExitCode.CONFLICT,
             )
-        if args.verb != "sky-start":
+        cluster_name = args.cluster if args.verb == "sky-start" else args.reserve
+        if not cluster_name:
             return 0
-        if args.cluster in holds:
+        if cluster_name in holds:
             die(
-                f"{args.cluster} already has an active start budget.", ExitCode.CONFLICT
+                f"{cluster_name} already has an active start budget.", ExitCode.CONFLICT
             )
         # Record before calling Sky: an interrupted CLI can still have submitted
         # a start. Keep ambiguous outcomes reserved until their budget expires.
-        holds[args.cluster] = {
+        holds[cluster_name] = {
             "amount": args.max_cost,
             "until": now + 60 * args.minutes,
         }
         save_json(holds_path, holds)
+        if args.verb == "check":
+            return 0
         status = subprocess.run(
             [
                 "sky",
@@ -725,6 +786,17 @@ def build_parser():
                 required=True,
                 help="Autostop after this many minutes, even while busy.",
             )
+        else:
+            p.add_argument(
+                "--reserve",
+                metavar="CLUSTER",
+                help="Reserve the checked budget locally before a new launch.",
+            )
+            p.add_argument(
+                "--minutes",
+                type=int,
+                help="Duration of a new-launch budget reservation.",
+            )
         add_export_args(p)
         add_standard_args(p)
         p.set_defaults(func=verb_gate, refresh=True, advisory=False)
@@ -770,9 +842,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.verb in ("check", "sky-start"):
         if not math.isfinite(args.max_cost) or args.max_cost <= 0:
             die("--max-cost must be finite and positive", ExitCode.USAGE)
-        if args.verb == "sky-start" and (
-            args.minutes < 1
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.cluster)
+        target = args.cluster if args.verb == "sky-start" else args.reserve
+        if (target or args.minutes is not None) and (
+            not args.minutes
+            or args.minutes < 1
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", target or "")
         ):
             die(
                 "Provide one literal cluster name and positive --minutes",

@@ -34,8 +34,10 @@ the current host remain governed by [`RUNS.md`](../RUNS.md) and
   do not skip GCP solely because of a naive price comparison against GCP A100s
   (always compare `RTXPRO6000:1` or `L4:1` on GCP). **Keep the credit's current
   view reliable
-  (2026-12-04):** before a new GCP launch run `gcp-credit check --max-cost USD`
-  with the planned maximum including disks. Restart an existing GCP cluster
+  (2026-12-04):** before a new GCP launch run
+  `gcp-credit check --project PROJECT --reserve NAME --minutes N --max-cost USD`
+  against the deployment project with the planned maximum including disks.
+  Include provisioning time in the reservation. Restart an existing GCP cluster
   with `gcp-credit sky-start NAME --max-cost USD --minutes N`. Both paths
   rescan. The billing export can lag real spending. Rent GCP machines through `sky`, whose cluster history
   the estimate reads without any logging. A GCP machine rented any other way
