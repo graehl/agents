@@ -10,7 +10,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 TOOL = Path(__file__).resolve().parent.parent / "scripts" / "gcp-credit"
 _loader = importlib.machinery.SourceFileLoader("gcp_credit", str(TOOL))
@@ -87,6 +90,106 @@ class RentalLogTest(unittest.TestCase):
             rentals, horizon=gcp_credit.epoch("2026-01-01T01:00:00Z"), now=9e12
         )
         self.assertEqual([p["estimate"] for p in pending], [4.0])
+
+
+class StatusCacheTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        mock_env = patch.dict(
+            os.environ, {"XDG_STATE_HOME": tmp.name, "CLOUDSDK_CONFIG": tmp.name}
+        )
+        mock_env.start()
+        self.addCleanup(mock_env.stop)
+        self.who = self.enter_patch("caller")
+        self.who.return_value = "caller-a"
+        self.query = self.enter_patch("query_credit_use")
+        self.query.return_value = {
+            "exported_through": gcp_credit.utc_iso(None),
+            "usage_through": gcp_credit.utc_iso(None),
+            "credits": [],
+        }
+        self.sky = self.enter_patch("sky_clusters")
+        self.sky.return_value = ([], "ok")
+        self.table = self.enter_patch("export_table")
+        self.table.return_value = (
+            "p",
+            "p.d.gcp_billing_export_v1_123456_789ABC_DEF012",
+        )
+        self.account = self.enter_patch("project_billing_account")
+        self.account.return_value = "123456-789ABC-DEF012"
+        gcp_credit.append_ledger(
+            {
+                "kind": "anchor",
+                "amount": 10,
+                "at": gcp_credit.utc_iso(None),
+                "billing_account": self.account.return_value,
+            }
+        )
+
+    def enter_patch(self, name):
+        p = patch.object(gcp_credit, name)
+        self.addCleanup(p.stop)
+        return p.start()
+
+    def invoke(self, *args):
+        output = StringIO()
+        with redirect_stdout(output), redirect_stderr(StringIO()):
+            gcp_credit.main(list(args))
+        return output.getvalue()
+
+    def test_cache_identity_ttl_refresh_and_ledger_invalidation(self):
+        self.assertFalse(json.loads(self.invoke())["cached"])
+        self.who.return_value = "caller-b"
+        self.assertTrue(json.loads(self.invoke())["cached"])
+        self.assertEqual(self.table.call_count, 1)
+        self.assertFalse(json.loads(self.invoke())["cached"])
+        self.assertFalse(json.loads(self.invoke("--refresh"))["cached"])
+        self.who.return_value = "caller-c"
+        with patch.object(
+            gcp_credit.time, "time", return_value=gcp_credit.time.time() + 86401
+        ):
+            self.assertFalse(json.loads(self.invoke())["cached"])
+        self.assertIn("$10.00", self.invoke("--advisory"))
+        gcp_credit.append_ledger(
+            {"kind": "anchor", "amount": 5, "at": gcp_credit.utc_iso(None)}
+        )
+        self.assertEqual(self.invoke("--advisory"), "")
+
+    def test_start_checks_fresh_funds_and_reserves_for_other_starts(self):
+        clusters = [
+            {
+                "name": name,
+                "cloud": "GCP",
+                "status": "STOPPED",
+                "duration": 3600,
+                "total_cost": 1,
+            }
+            for name in ("first", "second")
+        ]
+        self.sky.return_value = (clusters, "ok")
+        with patch.object(gcp_credit.subprocess, "run") as sky:
+            sky.return_value.returncode = 0
+            self.invoke("sky-start", "first", "--max-cost", "7", "--minutes", "60")
+            sky.assert_called_once()
+            self.assertEqual(sky.call_args.args[0][-2:], ["--", "first"])
+            with self.assertRaises(SystemExit):
+                self.invoke("sky-start", "second", "--max-cost", "4", "--minutes", "60")
+            self.assertEqual(sky.call_count, 1)
+            self.assertEqual(self.query.call_count, 2)
+            self.sky.return_value = ([], "unavailable")
+            with self.assertRaises(SystemExit):
+                self.invoke("check", "--max-cost", "1")
+
+    def test_check_rejects_other_account_and_legacy_anchor(self):
+        self.account.return_value = "654321-789ABC-DEF012"
+        with self.assertRaises(SystemExit):
+            self.invoke("check", "--max-cost", "1")
+        gcp_credit.append_ledger(
+            {"kind": "anchor", "amount": 15, "at": gcp_credit.utc_iso(None)}
+        )
+        with self.assertRaises(SystemExit):
+            self.invoke("check", "--max-cost", "1")
 
 
 if __name__ == "__main__":

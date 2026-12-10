@@ -78,6 +78,7 @@ def _setup(prices: dict, launches: list[str]) -> tuple[Path, dict]:
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "FAKE_AWS_STATE": str(root),
         "AGENTCTL_SPOT_STATE": str(root / "workers.json"),
+        "XDG_STATE_HOME": str(root / "state"),
         "ACLI_QUIET": "1",
     }
     return root, env
@@ -134,6 +135,28 @@ def test_price_above_cap_is_skipped_until_deadline():
     assert (root / "calls.log").read_text() == ""
     assert records[-1]["acquired"] == 0
     assert json.loads(err.strip().splitlines()[-1])["exit_code"] == 69
+
+
+def test_credit_advisory_is_optional_and_preserves_launch_records():
+    root, env = _setup({"us-west-2a": 1.0}, ["ok", "ok"])
+    ledger = Path(env["XDG_STATE_HOME"], "gcp-credit", "ledger.jsonl")
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(
+        json.dumps({"kind": "anchor", "at": "2026-12-01T00:00:00Z", "amount": 6}) + "\n"
+    )
+    for name, body in {
+        "gcloud": "echo test",
+        "bq": """echo '[{"usage_through":"2026-12-10T00:00:00Z","exported_through":"2026-12-10T00:00:00Z","credits":[]}]'""",
+        "sky": """echo '[]'""",
+    }.items():
+        executable = root / "bin" / name
+        executable.write_text("#!/bin/sh\n" + body + "\n")
+        executable.chmod(0o755)
+    for options in ([], ["--skip-gcp"]):
+        code, records, err = _run(root, env, "--pool", "us-west-2a=2", *options)
+        assert code == 0, err
+        assert ("$6.00 available" in err) == (not options)
+        assert [r["event"] for r in records] == ["acquired", "done"]
 
 
 def test_shared_inventory_precedes_request_and_includes_full_and_partial_gpus():

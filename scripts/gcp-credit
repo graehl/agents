@@ -22,11 +22,16 @@ Spec: topics/helper-scripts.md § gcp-credit.
 
 from __future__ import annotations
 
+import argparse
+import fcntl
+import hashlib
 import json
+import math
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -122,7 +127,7 @@ def seconds_after(
     """
     after = total = 0.0
     for start, end in intervals:
-        end = now if end is None else end
+        end = now if end is None else min(end, now)
         total += max(0.0, end - start)
         after += max(0.0, end - max(start, horizon))
     return after, total
@@ -249,6 +254,15 @@ def export_table(args: Any) -> tuple[str, str]:
     return project, table
 
 
+def project_billing_account(project: str) -> str:
+    account = gcloud_value(
+        "billing", "projects", "describe", project, "--format=value(billingAccountName)"
+    ).removeprefix("billingAccounts/")
+    if not re.fullmatch(r"[A-Fa-f0-9]{6}(?:-[A-Fa-f0-9]{6}){2}", account):
+        die(f"No billing account for project {project!r}", ExitCode.UNAVAILABLE)
+    return account.upper()
+
+
 def query_credit_use(project: str, table: str, since: str) -> dict[str, Any] | None:
     """The export's status row, or None while the export table does not exist."""
     try:
@@ -280,9 +294,9 @@ def query_credit_use(project: str, table: str, since: str) -> dict[str, Any] | N
     return rows[0]
 
 
-def verb_status(args: Any) -> int:
-    fmt = resolve_format(args)
-    ledger = read_ledger()
+def scan(
+    args: Any, ledger: list[dict[str, Any]], project: str, table: str
+) -> tuple[dict, str]:
     anchors = [r for r in ledger if r["kind"] == "anchor"]
     if not anchors:
         die(
@@ -291,9 +305,38 @@ def verb_status(args: Any) -> int:
             ExitCode.NOT_FOUND,
             detail={"ledger": str(ledger_path())},
         )
-    anchor = max(anchors, key=lambda r: r["at"])
-    grants = [r for r in ledger if r["kind"] == "grant" and r["at"] >= anchor["at"]]
-    project, table = export_table(args)
+    anchor = max(reversed(anchors), key=lambda r: r["at"])
+    bound_account = anchor.get("billing_account")
+    if bound_account and not table.endswith("_" + bound_account.replace("-", "_")):
+        die(
+            "Console anchor and billing export belong to different accounts.",
+            ExitCode.CONFLICT,
+        )
+    if args.verb in ("check", "sky-start"):
+        if not bound_account:
+            die(
+                "This legacy anchor has no billing account. Re-anchor the current console balance with gcp-credit anchor AMOUNT before approving spend.",
+                ExitCode.UNAVAILABLE,
+            )
+        if bound_account != project_billing_account(project):
+            die(
+                "Billing project and console anchor belong to different accounts.",
+                ExitCode.CONFLICT,
+            )
+    grants = [
+        r
+        for r in ledger
+        if r["kind"] == "grant"
+        and r["at"] >= anchor["at"]
+        and (
+            r.get("billing_account") == bound_account
+            or (
+                not bound_account
+                and r.get("billing_account")
+                and table.endswith("_" + r["billing_account"].replace("-", "_"))
+            )
+        )
+    ]
     row = query_credit_use(project, table, anchor["at"])
     export_exists = row is not None
     row = row or {}
@@ -311,6 +354,35 @@ def verb_status(args: Any) -> int:
     usage_through = max(row.get("usage_through") or anchor["at"], anchor["at"])
     horizon, now = epoch(usage_through), time.time()
     clusters, sky = sky_clusters()
+    if args.verb == "sky-start":
+        matches = [
+            c
+            for c in clusters
+            if c.get("name") == args.cluster and c.get("status") != "TERMINATED"
+        ]
+        if (
+            len(matches) != 1
+            or matches[0].get("cloud") != "GCP"
+            or matches[0].get("status") != "STOPPED"
+        ):
+            die(
+                "SkyPilot must report one stopped GCP cluster with this name.",
+                ExitCode.CONFLICT,
+            )
+        cluster = matches[0]
+        duration = float(cluster.get("duration") or 0)
+        cost = float(cluster.get("total_cost") or 0)
+        if duration <= 0 or cost <= 0 or not math.isfinite(duration + cost):
+            die(
+                "SkyPilot has no usable cost history for this cluster.",
+                ExitCode.UNAVAILABLE,
+            )
+        projected = cost / duration * args.minutes * 60
+        if projected > args.max_cost:
+            die(
+                f"SkyPilot's historical rate projects ${projected:.2f} for this run, above --max-cost.",
+                ExitCode.CONFLICT,
+            )
     pending = pending_sky(clusters, horizon, now)
     pending += pending_rentals(current_rentals(ledger), horizon, now)
     pending_total = sum(p["estimate"] for p in pending)
@@ -357,14 +429,196 @@ def verb_status(args: Any) -> int:
     ]
     if sky != "ok":
         lines.append(f"SkyPilot history {sky}: its clusters are not in the estimate")
-    emit(result, fmt, text="\n".join(lines))
+    return result, "\n".join(lines)
+
+
+def caller() -> str:
+    pid = os.getppid()
+    try:
+        start = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        start = ""
+    return f"{os.uname().nodename}:{pid}:{start}"
+
+
+def cache_scope(args: Any) -> str:
+    # Read the active SDK configuration locally: a cache hit must not start
+    # gcloud or query billing merely to discover which snapshot to read.
+    config = Path(os.environ.get("CLOUDSDK_CONFIG", Path.home() / ".config/gcloud"))
+    active = os.environ.get("CLOUDSDK_ACTIVE_CONFIG_NAME")
+    if not active:
+        try:
+            active = (config / "active_config").read_text().strip()
+        except FileNotFoundError:
+            active = "default"
+    profile = config / "configurations" / f"config_{active}"
+    try:
+        settings = profile.read_bytes()
+    except FileNotFoundError:
+        settings = b""
+    scope = [
+        str(profile),
+        args.project,
+        args.table,
+        args.billing_account,
+        args.dataset,
+        args.credit_match,
+        sorted((k, v) for k, v in os.environ.items() if k.startswith("CLOUDSDK_")),
+    ]
+    return hashlib.sha256(json.dumps(scope).encode() + settings).hexdigest()
+
+
+def save_json(path: Path, data: Any) -> None:
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+        json.dump(data, tmp, allow_nan=False)
+    os.replace(tmp.name, path)
+
+
+def credit_status(args: Any) -> tuple[dict, str]:
+    ledger = read_ledger()
+    if not any(r["kind"] == "anchor" for r in ledger):
+        die(
+            "No anchor yet: record the console credit with gcp-credit anchor",
+            ExitCode.NOT_FOUND,
+        )
+    directory = ledger_path().parent
+    key = cache_scope(args)
+    path = directory / f"status-{key}.json"
+    signature = hashlib.sha256(json.dumps(ledger).encode()).hexdigest()
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            cached = json.loads(path.read_text())
+        except (FileNotFoundError, ValueError):
+            cached = {}
+        now = time.time()
+        callers = {
+            k: v for k, v in cached.get("callers", {}).items() if 0 <= now - v < 3600
+        }
+        who = caller()
+        hit = (
+            not args.refresh
+            and (args.advisory or who not in callers)
+            and cached.get("ledger") == signature
+            and 0 <= now - cached["at"] < 86400
+        )
+        if not hit:
+            project, table = export_table(args)
+            result, summary = scan(args, ledger, project, table)
+            cached = {
+                "at": time.time(),
+                "ledger": signature,
+                "result": result,
+                "summary": summary,
+            }
+        if not args.advisory:
+            callers[who] = time.time()
+        cached["callers"] = callers
+        save_json(path, cached)
+    checked = datetime.fromtimestamp(cached["at"], timezone.utc).strftime(_ISO)
+    result = {**cached["result"], "checked_at": checked, "cached": hit}
+    return result, cached["summary"] + f"\n{'Cached' if hit else 'Scanned'} {checked}"
+
+
+def verb_status(args: Any) -> int:
+    result, summary = credit_status(args)
+    if args.advisory:
+        if (
+            result["remaining_estimate"] > 5
+            and result["sky"] == "ok"
+            and result["export"] == "ok"
+        ):
+            print(
+                f"GCP promotional credit: approximately ${result['remaining_estimate']:.2f} available (checked {result['checked_at']})."
+            )
+    else:
+        emit(result, resolve_format(args), sys.stdout, text=summary)
     return 0
+
+
+def verb_gate(args: Any) -> int:
+    directory = ledger_path().parent
+    directory.mkdir(parents=True, exist_ok=True)
+    holds_path = directory / "start-budgets.json"
+    with (directory / "start-budgets.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        result, summary = credit_status(args)
+        print(summary, file=sys.stderr, flush=True)
+        if (
+            result["sky"] != "ok"
+            or result["export"] != "ok"
+            or not result["exported_through"]
+            or not math.isfinite(result["remaining_estimate"])
+        ):
+            die(
+                "Incomplete billing export or SkyPilot history; cannot approve spending.",
+                ExitCode.UNAVAILABLE,
+            )
+        latest = max(epoch(result["exported_through"]), epoch(result["anchor"]["at"]))
+        if time.time() - latest >= 86400:
+            die(
+                "Both the latest billing export and the console anchor are over a day old.",
+                ExitCode.UNAVAILABLE,
+            )
+        try:
+            holds = json.loads(holds_path.read_text())
+        except FileNotFoundError:
+            holds = {}
+        now = time.time()
+        holds = {k: v for k, v in holds.items() if v["until"] > now}
+        held = sum(v["amount"] for v in holds.values())
+        if result["remaining_estimate"] - held < args.max_cost:
+            die(
+                f"Planned maximum ${args.max_cost:.2f} exceeds available credit after ${held:.2f} in active start budgets.",
+                ExitCode.CONFLICT,
+            )
+        if args.verb != "sky-start":
+            return 0
+        if args.cluster in holds:
+            die(
+                f"{args.cluster} already has an active start budget.", ExitCode.CONFLICT
+            )
+        # Record before calling Sky: an interrupted CLI can still have submitted
+        # a start. Keep ambiguous outcomes reserved until their budget expires.
+        holds[args.cluster] = {
+            "amount": args.max_cost,
+            "until": now + 60 * args.minutes,
+        }
+        save_json(holds_path, holds)
+        status = subprocess.run(
+            [
+                "sky",
+                "start",
+                "--yes",
+                "--idle-minutes-to-autostop",
+                str(args.minutes),
+                "--wait-for",
+                "none",
+                "--",
+                args.cluster,
+            ],
+            check=False,
+        ).returncode
+        holds[args.cluster]["until"] = time.time() + 60 * args.minutes
+        save_json(holds_path, holds)
+        return status
 
 
 def verb_ledger_entry(args: Any) -> int:
     fmt = resolve_format(args)
+    account = args.billing_account or project_billing_account(
+        args.project or gcloud_value("config", "get-value", "project")
+    )
+    account = account.removeprefix("billingAccounts/").upper()
+    if not re.fullmatch(r"[A-F0-9]{6}(?:-[A-F0-9]{6}){2}", account):
+        die("Invalid billing account ID", ExitCode.USAGE)
     record = append_ledger(
-        {"kind": args.kind, "amount": args.amount, "at": utc_iso(args.as_of)}
+        {
+            "kind": args.kind,
+            "amount": args.amount,
+            "at": utc_iso(args.as_of),
+            "billing_account": account,
+        }
     )
     emit(
         {**record, "ledger": str(ledger_path())},
@@ -409,7 +663,7 @@ def build_parser():
         capabilities=(),
     )
     add_standard_args(parser)
-    parser.set_defaults(func=verb_status)
+    parser.set_defaults(func=verb_status, refresh=False, advisory=False)
 
     def add_export_args(p) -> None:
         p.add_argument("--project", help="Project that owns the export dataset")
@@ -426,12 +680,54 @@ def build_parser():
         )
 
     add_export_args(parser)
+
+    def add_cache_args(p) -> None:
+        p.add_argument(
+            "--refresh",
+            action="store_true",
+            default=argparse.SUPPRESS,
+            help="Rescan billing and SkyPilot now.",
+        )
+        p.add_argument(
+            "--advisory",
+            action="store_true",
+            default=argparse.SUPPRESS,
+            help="Print available credit only above $5; reuse a valid daily cache.",
+        )
+
+    add_cache_args(parser)
     sub = parser.add_subparsers(dest="verb")
 
     p = sub.add_parser("status", help="Remaining credit now (the default verb)")
     add_standard_args(p)
     add_export_args(p)
+    add_cache_args(p)
     p.set_defaults(func=verb_status)
+
+    for name in ("check", "sky-start"):
+        p = sub.add_parser(
+            name,
+            help="Check a planned maximum against a fresh credit estimate."
+            if name == "check"
+            else "Check credit and start one SkyPilot cluster with timed autostop.",
+        )
+        p.add_argument(
+            "--max-cost",
+            type=float,
+            required=True,
+            help="Maximum planned dollars including storage and other charges.",
+        )
+        if name == "sky-start":
+            p.add_argument("cluster", help="Exact cluster name.")
+            p.add_argument(
+                "--minutes",
+                type=int,
+                required=True,
+                help="Autostop after this many minutes, even while busy.",
+            )
+        add_export_args(p)
+        add_standard_args(p)
+        p.set_defaults(func=verb_gate, refresh=True, advisory=False)
 
     for kind, summary in (
         ("anchor", "Record the console's 'remaining value' as the new baseline"),
@@ -439,6 +735,11 @@ def build_parser():
     ):
         p = sub.add_parser(kind, help=summary)
         p.add_argument("amount", type=float, help="Dollars")
+        p.add_argument(
+            "--billing-account",
+            help="Billing account shown in the console (default: project billing account)",
+        )
+        p.add_argument("--project", help="Project whose billing account to use")
         p.add_argument(
             "--as-of", help="ISO-8601 time the amount held (default now; UTC if bare)"
         )
@@ -462,6 +763,21 @@ def build_parser():
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    for name in ("hourly", "amount"):
+        value = getattr(args, name, None)
+        if value is not None and (not math.isfinite(value) or value < 0):
+            die(f"{name} must be finite and nonnegative", ExitCode.USAGE)
+    if args.verb in ("check", "sky-start"):
+        if not math.isfinite(args.max_cost) or args.max_cost <= 0:
+            die("--max-cost must be finite and positive", ExitCode.USAGE)
+        if args.verb == "sky-start" and (
+            args.minutes < 1
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.cluster)
+        ):
+            die(
+                "Provide one literal cluster name and positive --minutes",
+                ExitCode.USAGE,
+            )
     return args.func(args)
 
 

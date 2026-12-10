@@ -29,13 +29,15 @@ the current host remain governed by [`RUNS.md`](../RUNS.md) and
   persistent disks/buckets accruing storage charges (`sky down`, not `sky stop`),
   and shift short GPU runs to Colab compute units (`colab usage`, separate pool)
   when conserving GCP credit. **Prefer GCP over paid AWS Spot while free credit
-  remains:** check `gcp-credit --text` before falling back to paid AWS Spot, and
+  remains:** include `gcp-credit --advisory` when reporting shared GPU
+  capacity unless the requester skips GCP. `spot-acquire` does this by default, and
   do not skip GCP solely because of a naive price comparison against GCP A100s
   (always compare `RTXPRO6000:1` or `L4:1` on GCP). **Keep the credit's current
   view reliable
-  (2026-12-04):** run `gcp-credit --text` before launching on GCP and budget
-  against its estimate, since the billing export behind the exported figure
-  is up to a day stale. Rent GCP machines through `sky`, whose cluster history
+  (2026-12-04):** before a new GCP launch run `gcp-credit check --max-cost USD`
+  with the planned maximum including disks. Restart an existing GCP cluster
+  with `gcp-credit sky-start NAME --max-cost USD --minutes N`. Both paths
+  rescan. The billing export can lag real spending. Rent GCP machines through `sky`, whose cluster history
   the estimate reads without any logging. A GCP machine rented any other way
   (`gcloud compute instances create`, the console) is logged when it starts,
   `gcp-credit rental <instance-name> --hourly <rate with disks>`, and again

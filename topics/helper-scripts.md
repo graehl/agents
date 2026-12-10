@@ -1256,10 +1256,26 @@ table appears within a few hours.
   — `remaining_estimate` (current), `remaining_exported` (as of the daily
   export), the `pending` machines between them, and per-credit rows marked
   `counted` when `--credit-match` (default `PROMOTION`, matched against
-  `<credit type> <credit name>`) selects them. Takes about 15 seconds,
-  most of it SkyPilot.
-- `gcp-credit anchor <dollars> [--as-of ISO]` — record the console's
-  remaining value as the new baseline.
+  `<credit type> <credit name>`) selects them. Status reuses a snapshot
+  under 24 hours old. A second call from the same parent process within an
+  hour rescans, as does `--refresh`. A scan takes about 10–15 seconds.
+  Results include `checked_at` and `cached`. Ledger edits and changes to
+  billing options or the active Cloud SDK configuration invalidate reuse.
+- `gcp-credit --advisory` prints an estimated balance above $5 and reuses
+  the daily snapshot on repeated calls. `spot-acquire` includes this line
+  in its shared GPU report unless given `--skip-gcp`.
+- `gcp-credit check --max-cost USD` rescans before a planned GCP launch.
+  Budget compute for the maximum duration, plus disks and other charges.
+  `gcp-credit sky-start NAME --max-cost USD --minutes N` checks funds and
+  starts one stopped GCP cluster. SkyPilot sets timed autostop even while
+  jobs are busy. Stopped disks can still incur charges. Starts through this
+  wrapper reserve the planned dollars on this host for the run duration,
+  including ambiguous start failures. The read-only `check` does not
+  reserve funds. Direct SkyPilot calls bypass the wrapper.
+- `gcp-credit anchor <dollars> [--as-of ISO] [--billing-account ID]` records
+  the console balance against its billing account (default: the project's
+  linked account). Older unbound anchors still support status. Record the
+  current console balance once before using one of the spend gates.
 - `gcp-credit grant <dollars> [--as-of ISO]` — record a later grant, such
   as each month's.
 - `gcp-credit rental <id> [--hourly DOLLARS] [--start ISO] [--end ISO | --ended]`

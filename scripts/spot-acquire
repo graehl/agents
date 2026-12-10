@@ -346,6 +346,11 @@ def main() -> None:
         help="Validate each pool with run-instances --dry-run.",
     )
     acli.add_standard_args(parser)
+    parser.add_argument(
+        "--skip-gcp",
+        action="store_true",
+        help="Skip the GCP promotional-credit advisory.",
+    )
     acli.maybe_complete(parser)
     args = parser.parse_args()
     try:
@@ -372,6 +377,19 @@ def main() -> None:
             )
     except OSError as exc:
         print(f"Spot inventory unavailable: {exc}", file=sys.stderr)
+    if not args.skip_gcp:
+        try:
+            subprocess.run(
+                [
+                    str(AGENTS_ROOT / "scripts" / "gcp-credit"),
+                    "--advisory",
+                    "--acli-quiet",
+                ],
+                stdout=sys.stderr,
+                check=False,
+            )
+        except OSError as exc:
+            print(f"GCP credit unavailable: {exc}", file=sys.stderr)
     args.token_prefix = (
         args.token_prefix or f"spot-acquire-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}"
     )

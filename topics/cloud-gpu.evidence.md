@@ -77,6 +77,8 @@ Contributing-model: 6.2-Astra
 
 A request for a new worker in Oregon returned insufficient capacity while two registered Ohio workers had 24 and 86 GiB unleased. Graehl asked to see whole and partial GPUs on every request. His placement priorities are avoiding waste, avoiding benchmark reruns, then limiting deadline delays. A benchmark can need an uncontended GPU at ordinary urgency. Graehl selected preference-based placement with sharing allowed when necessary.
 
+The same day, graehl asked for cached promotional-credit reports during GPU discovery and a fresh check before spending. The live scan estimated $3.42, below his $5 threshold for suggesting GCP. The December 7 review found that an unscoped console anchor could be applied to the wrong billing account. Spending checks now require an account-bound anchor.
+
 ## 2026-12-10 — `rsync -aL` over a Hugging Face `models--*` cache doubles bytes and fills `/`
 
 Contributing-model: 4-neon-high
