@@ -6989,3 +6989,76 @@ Contributing-model: 4-neon
   --around-seq` with bounded snippets (~0.2–0.3s scoped).
 
 Contributing-model: 4-neon
+
+## 2026-12-10 — Slice 4 telemetry confirmation, first-party boot pruning, and frontier trial cuts
+
+- **Slice 4 observed outcome ($o_{ij}^{\mathrm{obs}}$ for 2026-11-29 triage)** —
+  `scripts/boot-telemetry --since 2026-11-29T20:16:00Z --text` scanned **135**
+  organic sessions (`claude`: 14, `codex`: 46, `agy`: 75):
+  - Codex topic trigger rates jumped from their ~1% truncated baseline
+    (`research/harness-evolution/telemetry-2026-11-29.md`) to **54.3%**
+    (`commits`, 25/46), **30.4%** (`testing`, 14/46), **23.9%** (`agentctl`
+    topic, 11/46; `agentctl` tool 37/46 = 80.4%), **82.6%** (`PROGRAM.md`,
+    38/46), **73.9%** (`GLOSSARY.agents.md`, 34/46), **28.3%** (`RESEARCH.md`,
+    13/46), and **23.9%** (`RUNS.md`, 11/46).
+  - Claude and `agy` trigger rates stayed healthy (`PROGRAM.md` 52% `agy` / 21%
+    `claude`, `RESEARCH.md` 27% `agy` / 21% `claude`, `RUNS.md` 25% `agy` / 14%
+    `claude`, `AGENTS/instruction-system.md` 3 reads).
+- **Zero-risk first-party profile & YA pruning** —
+  - User premise: working/research sessions run Opus 5.5+ / Astra / Neon in
+    first-party harnesses, prompted by review of Anthropic's 2026-12-08
+    *Unhobbling agent harnesses* guidance.
+  - `scripts/build-boot`: stripped `copilot`, `sol`, `astra`, and `neon` from
+    `PROFILES["claude"]` (inlining the shrunk `opus` supplement so Opus
+    sessions no longer spend a startup `Read` tool call), dropped `sol` from
+    `PROFILES["codex"]`, and fixed `check_omit_markers` to refuse omit markers
+    in any supplement that is read-when in *any* profile (not only when
+    read-when in *every* profile).
+  - Compressed `AGENTS.ya.md` (5,035 B → 1,808 B), routing the full
+    `AGENT_*`/`YEP_*` marker inventory to `topics/AGENT_ENV_VARS.md` while
+    preserving `## Native transcripts`, `## The server supervising you`, and
+    `## Presenting artifacts` verbatim invariants.
+- **Trial cuts & graduations (`AGENTS/presumed-defaults.md`)** —
+  1. **Graduated (retired):** 2026-11-10 generic engineering coaching + two
+     Opus 5 patches after 30 days with no user-noticed misses.
+  2. **Generalized trial:** 2026-11-14 Claude-only generic reread exemption
+     extended to all frontier boots (`AGENTS.global.md`, `AGENTS.user.md`),
+     while restoring the shared-worktree peer check (`agentctl others` /
+     `take` / dirty-anchor recheck) universally inside `AGENTS.global.md`
+     § Active sessions (fixing an unintended omission where the 2026-11-29
+     compression had left the peer check inside `<!-- omit:begin claude -->`).
+  3. **New 2026-12-10 trial removals:** `AGENTS.opus.md` § Path-trace code
+     claims and § An empty search result needs a positive control (2,711 B →
+     682 B, keeping § Long sessions continue); `AGENTS.global.md` § Verification
+     and retrieval generic coaching sentences (keeping decision-reversal
+     rationale and `sessions` CLI steer); `AGENTS.anthropic.md` § Technical
+     glosses duplicate restatement (939 B → 370 B, keeping § Subagent model
+     default).
+- **Before/after compiled boot sizes** —
+  - `AGENTS.boot.claude.md`: 33,776 B → **28,663 B** (−5,113 B, −15.1%, plus
+    zero startup `AGENTS.opus.md` Read call).
+  - `AGENTS.boot.codex.md`: 29,512 B → **28,181 B** (−1,331 B, single-file).
+  - `AGENTS.boot.grok.md`: 28,798 B → **25,064 B** (−3,734 B).
+  - `AGENTS.boot.copilot.md`: 27,115 B → **26,039 B** (−1,076 B).
+  - `AGENTS.boot.md`: 30,860 B → **26,557 B** (−4,303 B).
+  - `AGENTS.boot.agy.md` (+ `part-2`): 25,532 B → **25,025 B** (23,822 +
+    1,203 B; `02-boot.md` plugin link refreshed; ~620 B net over 24 KB due to
+    2026-12-09 `GPU Spot workers` addition in `AGENTS.user.md`).
+- **Trace simulation** —
+  1. *Claude Code peer collision in shared worktree:* previously omitted inside
+     `omit:begin claude`; now fires from `AGENTS.global.md` § Active sessions
+     (`agentctl others` / `take` + dirty/anchor recheck). Net safety improvement.
+  2. *Opus 5.5 long compacted session:* `AGENTS.opus.md` § Long sessions
+     continue is now inlined directly in `AGENTS.boot.claude.md` with no extra
+     startup read needed; premature wrap-up protection remains active.
+  3. *YA supervisor restart or artifact link:* `AGENTS.ya.md` retains both rules
+     intact; env-var diagnosis routes to `topics/AGENT_ENV_VARS.md`.
+  4. *Cross-session peer lookup:* `AGENTS.global.md` § Verification and
+     retrieval keeps the `sessions` CLI steer so agents still avoid raw JSONL
+     `rg` scans.
+- **Restore trigger** — Restore individual passages from
+  `AGENTS/presumed-defaults.md` if organic traces show unverified cross-file
+  code claims, missed case-folded callers, skipped final verification, rising
+  edit-anchor retries, or redundant glosses.
+
+Contributing-model: 4-neon-high

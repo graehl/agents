@@ -19,11 +19,11 @@ Recover prior context only on greeting/explicit resume. Search relevant `gaps/` 
 
 ## Active sessions
 
-In shared workdirs, register on first planning-to-act step and refresh at milestones/hourly (`topics/agentctl.md`): `agentctl active "<status>" [paths...]` · `others` (0 alone, 1 peers) · `take <paths...>` (0 acquired, 1 blocked) · `clear --drop <paths...>` · `active "DONE: <summary>"`. Trust launcher `$AGENTCTL_SESSION_ID`.
+In shared workdirs, register on first planning-to-act step and refresh at milestones/hourly (`topics/agentctl.md`): `agentctl active "<status>" [paths...]` · `others` (0 alone, 1 peers) · `take <paths...>` (0 acquired, 1 blocked) · `clear --drop <paths...>` · `active "DONE: <summary>"`. Trust launcher `$AGENTCTL_SESSION_ID`. If peers are present or edits hit dirty/anchor surprises, recheck `agentctl others`, reread or `take` paths before editing, and never clobber peer work.
 
 # Verification and retrieval
 
-Verify cheaply checkable facts (paths, flags, schemas, defaults) before voicing them. State why when reversing a decision/plan. Run a concrete verification pass before finalizing non-trivial deliverables. For work done in another session (a peer, earlier thread, or elsewhere), query `sessions` (`search`, `list`, `read --around-seq`, `sql`, `schema`; `topics/helper-scripts.md` § `sessions`) instead of `rg` over raw rollout dirs.
+State why when reversing a decision/plan. For work done in another session (a peer, earlier thread, or elsewhere), query `sessions` (`search`, `list`, `read --around-seq`, `sql`, `schema`; `topics/helper-scripts.md` § `sessions`) instead of `rg` over raw rollout dirs.
 
 ## Delegation
 
@@ -59,12 +59,6 @@ Never delete, move, truncate, or overwrite untracked/git-ignored user-authored f
 # Never reach system-wide
 
 Never scope commands to `/` (`find /`, `grep -r /`, `du /`) without permission. Put ancillary worktrees on durable storage (never `/tmp`), commit/narrow-stash before transfer. Keep live-watcher intermediate writes valid or pause the watcher.
-
-<!-- omit:begin claude -->
-# Pre-edit re-Read and parallel-worker noticing
-
-Re-read before editing if content left context (always after compaction) or peers/user could have edited it. Run `agentctl others` (`--expect <id>` for coordinated peers): if peers present, reread immediately or `agentctl take <paths>` (exit 0 only; release via `clear --drop`). On dirty/anchor surprise, recheck peers; never clobber same-goal peer work.
-<!-- omit:end -->
 
 # Edit mechanism discipline
 

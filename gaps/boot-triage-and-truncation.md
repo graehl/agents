@@ -37,25 +37,24 @@ maintainer discovery → `AGENTS/instruction-system.md`), and compressed
 (**28,147 B**, <32 KiB) now compile as **single files with zero segmentation**
 (`part-2..4` and extra `agy` plugin rule symlinks removed).
 
-**Remaining work (Slice 4 — due 2026-12-06):**
+**Landed 2026-12-10 (Slice 4 verification & first-party unhobbling pass):**
+`scripts/boot-telemetry --since 2026-11-29T20:16:00Z --text` over 135 organic
+sessions (`claude`: 14, `codex`: 46, `agy`: 75) confirmed the Nov 29 triage:
+Codex trigger rates rose from ~1% to **54.3%** (`commits`), **30.4%**
+(`testing`), **23.9%** (`agentctl` topic; 80.4% tool), **82.6%**
+(`PROGRAM.md`), and **28.3%** (`RESEARCH.md`), with no regression on Claude or
+`agy` (`AGENTS/instruction-system.md` 3 reads). First-party profile pruning,
+`AGENTS.ya.md` compression, and 2026-12-10 frontier trial cuts reduced
+`AGENTS.boot.claude.md` to **28,663 B** (−5.1 KB) and `AGENTS.boot.codex.md` to
+**28,181 B** (single-file). `AGENTS.boot.agy.md` currently sits ~620 B over the
+24 KB single-file cap (`23,822 B` + `1,203 B` `part-2`) due to the 2026-12-09
+`GPU Spot workers` addition in `AGENTS.user.md`; `scripts/build-boot link`
+restored the `02-boot.md` plugin symlink. Full record in
+`topics/agent-instructions.evidence.md` (`2026-12-10`).
 
-1. **Organic post-triage telemetry & C1 trigger-compliance check (due 2026-12-06):**
-   After ~1 week of organic sessions under the single-file `<24 KB` / `<32 KiB`
-   boots, run:
-   ```bash
-   scripts/boot-telemetry --since 2026-11-29T20:16:00Z --text
-   ```
-   and compare against the pre-triage baseline
-   (`research/harness-evolution/telemetry-2026-11-29.md`):
-   - Verify Codex tool-call trigger rates on `commits.md`, `testing.md`,
-     `agentctl`, and `PROGRAM.md` rose from their ~1% truncated baseline.
-   - Verify Claude and `agy` trigger rates on relocated Tier-1 topics
-     (`Activity routes` slugs → `topics/<name>.md`, `RESEARCH.md`, `RUNS.md`,
-     `AGENTS/instruction-system.md`) did not regress.
-   - If any high-value or rare path (e.g. post-compaction reread) lacks organic
-     coverage, run a targeted paired probe across Neon, Opus, and Sol/Astra,
-     record observed outcomes in `topics/agent-instructions.evidence.md` (SIM
-     entry `2026-11-29`), and close this gap.
+**Remaining (optional follow-up):** If `AGENTS.user.md` § GPU Spot workers is
+compressed to a pointer into `topics/cloud-gpu.md`, `AGENTS.boot.agy.md` drops
+back below 24 KB single-file with zero segmentation.
 
 Related: `research/harness-evolution/PROGRAM.md`,
 `research/harness-evolution/methodology.md`,

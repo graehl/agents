@@ -90,10 +90,6 @@ _SOL = "the recorded model id has a `sol` family segment"
 _ASTRA = "the recorded model id has an `astra` family segment (`gpt-6-astra`)"
 _NEON = "the recorded model id contains `neon`"
 _YA = "`AGENT_LAUNCHER=yepanywhere`"
-_COPILOT_API = (
-    "`AGENT_LAUNCH_BACKEND=copilot-api`, or `YEP_COPILOT_API=1` while that "
-    "marker is absent"
-)
 _MODEL_FAMILIES = (
     Supplement("anthropic", "Model", _CLAUDE_MODEL),
     Supplement("sol", "Model", _SOL),
@@ -109,14 +105,13 @@ PROFILES: dict[str | None, tuple[Supplement, ...]] = {
         Supplement("claude", "Harness"),
         Supplement("frontier", "Model", "the recorded model is not haiku-class"),
         Supplement("ya", "Launcher", _YA),
-        Supplement("copilot", "Backend", _COPILOT_API),
-        *_MODEL_FAMILIES,
+        Supplement("anthropic", "Model", _CLAUDE_MODEL),
+        Supplement("opus", "Model", _OPUS),
     ),
     "codex": (
         Supplement("codex", "Harness"),
         Supplement("frontier", "Model", "the recorded model is GPT-5.5 or later"),
         Supplement("ya", "Launcher", _YA, inline=False),
-        Supplement("sol", "Model", _SOL),
         Supplement("astra", "Model", _ASTRA),
     ),
     "grok": (Supplement("grok", "Harness"), Supplement("ya", "Launcher", _YA)),
@@ -187,9 +182,7 @@ def _split_blocks(text: str) -> list[str]:
         stripped = line.lstrip()
         if stripped.startswith(("```", "~~~")):
             in_fence = not in_fence
-        is_heading = not in_fence and (
-            line.startswith("# ") or line.startswith("## ")
-        )
+        is_heading = not in_fence and line.startswith(("# ", "## "))
         if is_heading and current:
             blocks.append("".join(current))
             current = [line]
@@ -708,14 +701,14 @@ def check_omit_markers(repo: Path, global_text: str, user_text: str) -> None:
     A read-when supplement is read raw by sessions, never filtered, so a
     marker in one would be shown literally and is refused here too.
     """
-    inlined: dict[str, bool] = {}  # supplement file -> inlined by some boot
+    read_when: dict[str, bool] = {}  # supplement file -> read raw by some boot
     for profile in PROFILES.values():
         for item in profile:
             name = f"AGENTS.{item.name}.md"
-            inlined[name] = inlined.get(name, False) or item.inline
+            read_when[name] = read_when.get(name, False) or not item.inline
     without_omitted(global_text, None, source=GLOBAL)
     without_omitted(user_text, None, source=USER)
-    for name, inline in sorted(inlined.items()):
+    for name, is_read_when in sorted(read_when.items()):
         path = repo / name
         if not path.is_file():
             continue
@@ -723,7 +716,7 @@ def check_omit_markers(repo: Path, global_text: str, user_text: str) -> None:
         without_omitted(text, None, source=name)
         # A marker is a whole line, as `without_omitted` reads it; prose that
         # mentions the syntax inline is not one.
-        if not inline and any(
+        if is_read_when and any(
             OMIT_BEGIN.fullmatch(line.strip()) for line in text.splitlines()
         ):
             raise BuildError(

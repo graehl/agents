@@ -249,7 +249,18 @@ def test_omit_markers_in_a_read_when_supplement_are_refused() -> None:
 def test_boots_carry_their_profile_supplements_with_conditions() -> None:
     with tempfile.TemporaryDirectory() as root:
         repo = _repo(Path(root))
-        for name in ("claude", "grok", "frontier", "anthropic", "ya", "opus"):
+        for name in (
+            "claude",
+            "codex",
+            "grok",
+            "copilot",
+            "frontier",
+            "anthropic",
+            "sol",
+            "astra",
+            "ya",
+            "opus",
+        ):
             (repo / f"AGENTS.{name}.md").write_text(f"{name} body.\n")
         assert _run(repo, "build").returncode == 0
         claude = (repo / "AGENTS.boot.claude.md").read_text()
@@ -262,16 +273,23 @@ def test_boots_carry_their_profile_supplements_with_conditions() -> None:
             "Applies only when the recorded model is not haiku-class.\n\nfrontier body."
         ) in claude
         assert "Applies only when `AGENT_LAUNCHER=yepanywhere`.\n\nya body." in claude
-        # A large conditional supplement is named, not inlined.
-        assert "opus body." not in claude
-        assert "contains `opus` → `~/agents/AGENTS.opus.md`" in claude
-        # An absent supplement leaves no heading or read line.
-        assert "AGENTS.sol.md" not in claude
+        assert "opus body." in claude
+        # First-party Claude boot omits foreign-harness/foreign-model supplements.
+        for excluded in ("AGENTS.copilot.md", "AGENTS.sol.md", "AGENTS.astra.md"):
+            assert excluded not in claude, excluded
+        codex = (repo / "AGENTS.boot.codex.md").read_text()
+        assert "astra body." in codex
+        assert "AGENTS.sol.md" not in codex
+        assert "`AGENT_LAUNCHER=yepanywhere` → `~/agents/AGENTS.ya.md`" in codex
+        assert "ya body." not in codex
         grok = (repo / "AGENTS.boot.grok.md").read_text()
         assert "ya body." in grok
         assert "frontier body." not in grok and "AGENTS.opus.md" not in grok
         shared = (repo / "AGENTS.boot.md").read_text()
         assert "anthropic body." in shared and "claude body." not in shared
+        # Shared boot keeps opus as read-when.
+        assert "opus body." not in shared
+        assert "contains `opus` → `~/agents/AGENTS.opus.md`" in shared
         (repo / "AGENTS.frontier.md").write_text("changed frontier.\n")
         assert _run(repo, "build", "--check").returncode == 3
 

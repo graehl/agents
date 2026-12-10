@@ -35,3 +35,33 @@ Ordinary instruction agents need the main topic, not this ledger.
   SWE-bench campaign. A high-frequency rule credibly affecting task success may
   be marked high-value and advanced to the controlled ablation design after a
   pilot estimates the noise floor.
+
+## 2026-12-10 — Opus 5.5+ first-party unhobbling pass and Nov 10 trial graduation
+
+- **Trigger** — User review of Anthropic's 2026-12-08 *Unhobbling agent
+  harnesses* post paired with working assumption that all working/research
+  sessions run Opus 5.5+ (or peer Astra/Neon) in first-party harnesses, plus
+  30-day check on the 2026-11-10 trial (`"haven't noticed any subjective
+  problems"`).
+- **Evidence inspected** — Organic post-triage telemetry (`scripts/boot-telemetry
+  --since 2026-11-29T20:16:00Z --text`, 135 sessions) confirming the Nov 29
+  triage fixed Codex truncation without regressing Claude/`agy`, plus 30 days
+  of ordinary use with no reported misses on the Nov 10 trial batch.
+- **Dispositions** —
+  - `retire`: 2026-11-10 generic engineering coaching + two Opus 5 patches
+    (deleted from `AGENTS/presumed-defaults.md`; retained in Git history).
+  - `relax` (trial, verbatim backup in `AGENTS/presumed-defaults.md`):
+    `AGENTS.opus.md` § Path-trace code claims and § An empty search result
+    needs a positive control; `AGENTS.global.md` generic verification coaching;
+    `AGENTS.anthropic.md` duplicate gloss restatement; generic read-and-edit
+    coaching generalized from Claude-only to all frontier boots (with the
+    shared-worktree `agentctl` peer check made universal in `AGENTS.global.md`
+    § Active sessions).
+  - `narrow`: `scripts/build-boot` `PROFILES["claude"]` drops `copilot`, `sol`,
+    `astra`, and `neon` and inlines compact `AGENTS.opus.md`; `PROFILES["codex"]`
+    drops `sol`.
+  - `retain`: `AGENTS.opus.md` § Long sessions continue, `AGENTS.anthropic.md`
+    § Subagent model default, big-effect command gate, discard ban, and
+    post-compaction mandatory-reread registry.
+
+Contributing-model: 4-neon-high

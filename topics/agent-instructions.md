@@ -380,16 +380,11 @@ harness's boot and kept everywhere else
 as written, so the build refuses markers in one. This is the home for a relaxation
 that holds for one harness's models and tools: the text stops costing those
 sessions tokens, where a supplement could only add a paragraph cancelling
-text they had still loaded. The first use, 2026-11-14, exempts the Claude
-boot from generic read-and-edit technique: when to reread, copying exact-match
-edit text, and skipping rereads when solo. Current Claude models read before
-editing unprompted and the harness states its own edit contract, so that text
-either repeated or contradicted the default. The shared-worktree peer check
-(`agentctl others`, reread or `take` when peers are present), the ban on
-shell rewrites that bypass a denied edit, the source-escape rule, and the
-section-size rule stay in every boot: none of them is something a model can
-infer from the tool. The unit is the harness, so Opus and a Sol model served
-through Claude Code lose the same text.
+text they had still loaded. Its first use (2026-11-14) exempted the Claude
+boot from generic read-and-edit coaching; on 2026-12-10 that exemption was
+generalized to all frontier boots (`AGENTS/presumed-defaults.md`), while the
+shared-worktree peer check (`agentctl others`, reread or `take` when peers are
+present) remains universal in `AGENTS.global.md` § Active sessions.
 
 The working population is frontier-tier: Opus 5.5 and later Claude models,
 current Codex, Sol, and Grok, and whatever frontier model Copilot serves.
@@ -422,13 +417,9 @@ is [`AGENT_ENV_VARS`](AGENT_ENV_VARS.md); YA's publisher migration is tracked in
 `~/ya/gaps/agent-facing-env-markers.md`.
 
 `AGENTS.copilot.md` is backend-scoped rather than model-scoped. Native Copilot
-CLI exposes `COPILOT_CLI=1`; a compatible launcher publishes
-`AGENT_LAUNCH_BACKEND=copilot-api` only after the Anthropic-compatible gateway
-explicitly identifies itself through its model catalog response. When that
-canonical marker is absent, current YA's transitional `YEP_COPILOT_API=1` is
-the fallback. Both routes load the same
-stricter optional-subagent proof, and a Claude Gateway launch also retains its
-Claude and model supplements.
+CLI (`AGENTS.boot.copilot.md`) loads it directly; first-party `claude`, `codex`,
+and `agy` boots omit it because working/research sessions use first-party
+harnesses rather than `copilot-api` proxying.
 
 `AGENTS.weak.md` is a sibling instruction file carrying restatements of
 behavior that frontier agents perform by default but weaker models
@@ -443,7 +434,7 @@ loading the main file gets it.
 `AGENTS.frontier.md` is the dual of `AGENTS.weak.md`: latitude
 grants — currently end-state-over-checklist step skipping — that a
 weaker model would read as a rationalization license. The Claude, Codex,
-and Copilot profiles compile it in; the Grok profile does not. Grok
+Copilot, and `agy` profiles compile it in; the Grok profile does not. Grok
 is not a weak route either: do not load `AGENTS.weak.md` for it, and do
 not restate that file's confirm-first rule in `AGENTS.grok.md`. The Claude
 and Codex profiles state the model floor as the compiled section's
@@ -455,22 +446,18 @@ rule an agent must follow, since weaker-model launches never load it.
 Anything binding belongs in `AGENTS.global.md`.
 
 `AGENTS.anthropic.md`, `AGENTS.opus.md`, `AGENTS.astra.md` and
-`AGENTS.sol.md` are model-scoped supplements. Every profile that can serve
-the model carries them under a recorded-id condition, so a model keeps its
-patch when served through another harness. The Anthropic-family patch requires technical glosses to state the
-relevant operational distinction, expose uncertainty, or be omitted. Opus
-additionally carries the path-trace rule against overconfident assertions about
-unread code, a long-session rule that rejects model-inferred context
-exhaustion as a reason to stop, and the positive control an empty search
-needs before it supports a claim. Astra
-keeps a claim's epistemic status out of a sentence of its own; graehl sees
-the habit in every current OpenAI model but writes only with Astra. Sol
-carries the confirmation rule formerly housed in the Codex supplement
-and the direct-work correction for Sol served through Claude Gateway.
-`AGENTS.astra.md` is compiled under its model condition like the other
-small model supplements; Astra still receives shared policy, applicable frontier
-latitude, and its harness boot, and Sol's model-id condition does not select
-Astra. Proposed reductions live in
+`AGENTS.sol.md` are model-scoped supplements. First-party harness boots carry
+only their native model families (`claude` carries `anthropic` and inlined
+`opus`; `codex` carries `astra`; `agy` carries `neon`); `copilot` and the
+shared fallback boot (`AGENTS.boot.md`) retain all model-family supplements.
+`AGENTS.anthropic.md` sets the default subagent model ceiling (its duplicate
+gloss restatement moved to `AGENTS/presumed-defaults.md` on 2026-12-10).
+`AGENTS.opus.md` retains the long-session continuation rule (its path-trace and
+empty-search positive-control rules moved to `AGENTS/presumed-defaults.md` on
+2026-12-10, shrinking it enough to inline directly in `claude` and avoid a
+startup read tool call). `AGENTS.astra.md` keeps a claim's epistemic status out
+of a sentence of its own. `AGENTS.sol.md` stays in `copilot` and shared boots.
+Proposed reductions live in
 [`agent-instructions.sketches.md`](agent-instructions.sketches.md#astra-and-shared-instruction-reductions),
 outside ordinary model boot.
 

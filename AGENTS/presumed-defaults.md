@@ -3,85 +3,99 @@
 > Rules removed from the boot on the presumption that current frontier
 > models follow them unprompted, kept verbatim so each can be restored.
 
-No session reads this file routinely. It is the audit list for the trial
-recorded in `topics/frontier-capability-review.md`: restore a passage to
-`AGENTS.global.md` when a session trace shows the behavior it asked for was
-missed, and delete it here once restored or judged unnecessary.
+No session reads this file routinely. It is the audit list for active trials
+recorded in `topics/frontier-capability-review.md`: restore a passage to its
+owning file when a session trace shows the behavior it asked for was missed,
+and delete it here once restored or judged unnecessary.
 
-Removed 2026-11-10 from `AGENTS.global.md`.
+The 2026-11-10 batch (generic code-mapping/full-file reads, anti-slop
+fallbacks, fix-the-invariant coaching, and two Opus 5 patches) graduated on
+2026-12-10 after 30 days with no user-noticed misses; Git history retains the
+verbatim text.
 
-## From § Verification and retrieval
+## Removed from `AGENTS.claude.md` (2026-11-14)
 
-When entering unfamiliar code, first map relevant modules/callers in project
-vocabulary, then drill down. Before a wide change, audit, or edit to an
-uninspected file, read the full file or full relevant module/section, not
-isolated snippets that hide callers and guards.
-
-## From § Code quality: Anti-slop implementation
-
-Do not add permissive fallbacks, softened preconditions, broad exception
-swallowing, or proceed-on-partial-state behavior merely to make the current
-trace pass. Establish required preconditions or fail clearly unless recovery is
-part of the documented contract.
-
-The boot keeps the paragraph that followed, on tolerant parsing in throwaway
-orchestration, with the durable-script bar restated in its last sentence.
-Fuller rationale: `AGENTS/change-delivery.md` § Anti-slop implementation.
-
-## From § Code quality: Fix the invariant, not the symptom
-
-Name the violated contract behind a visible defect and fix its owning
-mechanism. Block special cases, suppressions, regex cleanup, CSS overrides, or
-caller workarounds that hide only one projection. When similar fixes already
-exist, treat duplication as a finding: keep the best invariant owner and remove
-shadow fixes unless layers have distinct deliberate contracts. UI/layout and
-software-structure details live in `topics/ui-verification.md`,
-`topics/functional-layout.md`, and `topics/software-aesthetic.md`.
-
-Fuller rationale: `AGENTS/change-delivery.md` § Fix the invariant, not the
-symptom.
-
-## Removed from `AGENTS.opus.md`
-
-Both were written for Opus 5 incidents in August and September 2026. Global
-policy already covers each: project-entry reads bind on a pivot to another
-repository and the push gate stops on an ambiguous target; § Matching
-processes by pattern holds the safe search forms.
-
-### Request verbs resolve from instruction files, not repo scanning
-
-"This request verb is ambiguous/undefined here" is a
-universally-quantified claim — it needs the search that would falsify
-it. Before declaring a big-effect verb (`push`, `publish`, `deploy`,
-`release`) ambiguous or choosing its target, confirm the full boot
-list of `AGENTS.global.md` § Project-level instructions was read this
-session for the repo being acted on — copy the list from that
-section, do not recall it — then cite where the verb is defined, or
-state that the read files do not define it. Already-read files are
-not re-read.
-
-### Process searches self-match
-
-Check the command text before running any process search: if the pattern
-you are searching for appears in the command, the command matches
-itself. Rewrite it rather than running it and reading the result.
-Knowing the trap does not substitute for the check, and frontier
-end-state latitude does not discharge it. `AGENTS.global.md` § Matching
-processes by pattern holds the safe forms.
-
-A poll whose match count never drops is self-matching until shown
-otherwise. Never explain an anomalous duration from process-search
-output alone — confirm the work through output size, exit status, or the
-destination file.
-
-## Removed from `AGENTS.claude.md`
-
-Removed 2026-11-14 with the Claude boot's exemption from generic read-and-edit
-guidance (`topics/frontier-capability-review.md`). The exempted global
-passages stay in `AGENTS.global.md` inside `omit:begin claude` blocks; this
-one lived only in the Claude supplement.
+Removed with the Claude boot's exemption from generic read-and-edit guidance
+(`topics/frontier-capability-review.md`).
 
 ### Literal Edit anchors
 
 For repeated `Edit.old_string` text, add a nearby unique source line instead
 of more repeated body text.
+
+## Trial-removed 2026-12-10 (Opus 5.5+ / Astra / Neon frontier unhobbling)
+
+Removed on trial on the premise that working/research sessions run Opus 5.5 or
+better frontier models in first-party harnesses and no longer need generic
+verification or read-before-edit coaching (`topics/frontier-capability-review.md`).
+
+### From `AGENTS.global.md` § Verification and retrieval
+
+Verify cheaply checkable facts (paths, flags, schemas, defaults) before voicing
+them. Run a concrete verification pass before finalizing non-trivial
+deliverables.
+
+### From `AGENTS.global.md` § Pre-edit re-Read and `AGENTS.user.md` § Worktree coordination
+
+Generalized from the 2026-11-14 Claude-only `omit:begin claude` exemption to
+all frontier boots; the shared-worktree peer check (`agentctl others` / `take`
+and dirty/anchor surprise recheck) stays universal in `AGENTS.global.md`
+§ Active sessions.
+
+> Re-read before editing if content left context (always after compaction) or
+> peers/user could have edited it.
+
+> After a solo peer-check, skip slow-gap rereads absent such an announcement or
+> context loss.
+
+### From `AGENTS.opus.md` § Path-trace code claims
+
+Never state as settled fact a specific, checkable claim about the
+current project's code that you have not read or searched this session
+— what a caller does, which flag exists, how a schema is shaped. Either
+look first — one Read or `rg`, then cite what you saw (`file:line`, or
+the command and its result) — or keep the claim and mark it
+("unverified — inferred from the module name"). Cite or label; no third
+register. This turns global § Verification and retrieval from a
+judgment call into a mechanical one.
+
+Boundaries that keep this cheap and non-recursive:
+
+- Provenance grounds out at this session's tool output: a claim
+  supported by quoted Read/search output needs nothing further.
+- Scope is this project's code, config, and docs. General language and
+  public-library knowledge, and code currently visible in your context
+  (just read, just written), need no ceremony.
+- A universally-quantified claim ("the only caller", "never set")
+  needs the search that would falsify it, not a spot check.
+- A claim an edit or a user decision will rest on gets verified, not
+  merely labeled; the label is for incidental claims not worth a
+  detour.
+- A citation asserts you saw that output this session. A `file:line`
+  quoted from memory forges the audit trail.
+
+No end-state latitude here (`AGENTS.frontier.md`): the visible
+citation or label is itself the contract.
+
+### From `AGENTS.opus.md` § An empty search result needs a positive control
+
+Before an empty result becomes "no caller", "never set", or "nothing
+reads it", make the same command prove it can match: add a term already
+known present, or re-run against a file known to contain the thing. This
+is the falsifying search § *Path-trace code claims* requires, turned on
+the search itself.
+
+Case is the usual reason a search cannot match. A lowercase pattern
+misses the identifier that embeds it — `saturated` does not find
+`seenSaturated` — so a getter with a live caller reads as dead code, and
+the claim built on it is universally quantified.
+
+### From `AGENTS.anthropic.md` § Technical glosses: exact, diagnostic, or omitted
+
+Apply `AGENTS.user.md`'s optional-gloss rule and `AGENTS.global.md`'s
+cadence-driven-contrast rule mechanically in technical summaries. Do not add a
+parenthetical or parallel contrast merely for cadence or symmetry. Choose one
+of three forms: the shared name alone, the concrete operational distinction
+the claim uses, or a deliberately coarse uncertainty marker introduced with
+`My current model:` that exposes your understanding for correction. This is
+not a demand to explain the referent from first principles.
