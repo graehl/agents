@@ -70,3 +70,11 @@ After Stage-3 MT runs finished on AWS `g7e.12xlarge` `i-0795fe31e44db91b1` (`$3.
 
 - **Change:** Expanded `cloud-gpu.md` § Cross-session Spot GPU sharing and priority (`Refcounted teardown & proactive peer handover`): require the finishing owner to proactively discover and message same-project sibling sessions via YA to transfer lease + teardown responsibility, tear down after ~10–15 min if unclaimed, or (as a last resort under an explicit keep-alive) keep the GPUs busy on safe `priority=normal` project backlog rather than burning idle spend.
 - **Trace simulation:** (1) Sibling needs GPU → direct YA offer transfers lease + teardown owner within minutes; (2) No sibling needs GPU, no keep-alive → tears down after 10–15 min grace with zero idle leak; (3) Explicit keep-alive with unresponsive peers → yields immediately to incoming leases while avoiding 0% GPU burn; scoping discovery to same-project sessions prevents cross-project spam.
+
+## 2026-12-10 — `rsync -aL` over a Hugging Face `models--*` cache doubles bytes and fills `/`
+
+Contributing-model: 4-neon-high
+
+Staging `models--google--gemma-4-E2B-it` (`9.6 GiB`) onto AWS `g7e.2xlarge` `i-0dcf30c68042cda69` with `rsync -aL` on the parent `models--*` directory copied both `blobs/` (`9.6 GiB`) and dereferenced `snapshots/<rev>/model.safetensors` (`9.6 GiB` again), driving `/` to `98%` (`2.4 GiB` left) before being caught and redirected as a single-copy `rsync -aL` of `snapshots/<rev>/` onto `/opt/dlami/nvme`.
+
+- **Change:** Added a brief warning in `cloud-gpu.md` § Data movement (and tightened `~/draft/topics/aws-reproducibility.md`) to use `rsync -a` on full `models--*` trees or `rsync -aL` only on `snapshots/<rev>/` onto large NVMe scratch.

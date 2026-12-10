@@ -188,6 +188,14 @@ means missing tier entitlement or regional capacity—fall back to `--gpu L4`,
   - *Colab:* `colab exec -f script.py` sends local code with no upload step; use
     `colab upload`/`colab download` for small artifacts, or `gs://` / `scp` over
     `colab ssh` for larger transfers from this host.
+- **Warning — never `rsync -aL` a whole Hugging Face `models--*` cache dir:**
+  HF hub caches store weights once in `blobs/` and symlink them from
+  `snapshots/<rev>/`. Running `rsync -aL` on the parent `models--*` directory
+  dereferences every snapshot symlink *and* copies `blobs/`, doubling transfer
+  and disk usage (which can silently fill a worker's root volume). Either copy
+  with plain `rsync -a` (preserving relative symlinks when copying the full
+  `models--*` tree) or `rsync -aL` **only** the single `snapshots/<rev>/`
+  directory onto large NVMe scratch (`/opt/dlami/nvme` or `/scratch`).
 - **Avoid `colab drivemount` in automated workflows:** `drivemount` mounts the
   user's *entire* `My Drive` (Google's `dfs_ephemeral` OAuth flow has no
   native single-subfolder scope; `drive.file` only sees app-created files),
