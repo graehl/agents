@@ -108,7 +108,7 @@ verbs over carrying a peer belief: `agentctl others <session-id>` answers
 "am I alone?" by exit code (0 alone, nonzero peers) with your own entry
 excluded — use it as `agentctl others <id> && <solo-only step>`, re-run
 at the point of caution rather than trusting a stale reading (see
-*Pre-edit re-Read and parallel-worker noticing*). Peers you already
+`AGENTS.global.md` § *Active sessions*). Peers you already
 account for — typically ones you spawned — are excluded by id with
 `--expect <peer-id[,...]>` (multi-arg or CSV; `--expect-count N`
 tolerates N more unnamed), so exit 0 means no surprising peers; an

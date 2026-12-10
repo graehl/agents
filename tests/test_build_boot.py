@@ -258,6 +258,7 @@ def test_boots_carry_their_profile_supplements_with_conditions() -> None:
             "anthropic",
             "sol",
             "astra",
+            "neon",
             "ya",
             "opus",
         ):
@@ -275,7 +276,12 @@ def test_boots_carry_their_profile_supplements_with_conditions() -> None:
         assert "Applies only when `AGENT_LAUNCHER=yepanywhere`.\n\nya body." in claude
         assert "opus body." in claude
         # First-party Claude boot omits foreign-harness/foreign-model supplements.
-        for excluded in ("AGENTS.copilot.md", "AGENTS.sol.md", "AGENTS.astra.md"):
+        for excluded in (
+            "AGENTS.copilot.md",
+            "AGENTS.sol.md",
+            "AGENTS.astra.md",
+            "AGENTS.neon.md",
+        ):
             assert excluded not in claude, excluded
         codex = (repo / "AGENTS.boot.codex.md").read_text()
         assert "astra body." in codex

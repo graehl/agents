@@ -544,10 +544,10 @@ A read that fires every session costs a second copy of text the session
 already needs; a protected file keeps it without the read. So the boot
 carries what every session would otherwise load: the global policy, the
 activity routes, and `AGENTS.user.md`. It also builds
-`AGENTS.boot.<harness>.md` for each present Codex, Claude, Grok, or Copilot
-supplement. Each boot ends with the supplements its entry in the script's
-`PROFILES` table names: the harness supplement, then model, launcher, and
-backend supplements. That table is the one statement of which supplement
+`AGENTS.boot.<harness>.md` for each present Codex, Claude, Grok, Copilot, or
+`agy` supplement. Each boot ends with the supplements its entry in the script's
+`PROFILES` table names: the harness supplement, then model and launcher
+supplements. That table is the one statement of which supplement
 applies when. A supplement every session of that harness needs is appended
 under `# <Scope> policy (compiled from AGENTS.<name>.md)`; one that depends on
 the model or launcher is appended with an opening "Applies only when …" line;

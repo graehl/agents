@@ -891,8 +891,8 @@ notices.
   same window scan (shared `_scan_active` helper, same `--minutes`/`--done`),
   but it drops the caller's own entry and emits `other_count`, `has_peers`, and
   a `peers` array. The motivation is behavioral, not cosmetic: a session that
-  formed a "peers present" belief early keeps paying the per-file re-Read
-  ceremony (`AGENTS.global.md § Pre-edit re-Read`) after the peers have finished.
+  formed a "peers present" belief early keeps paying per-file peer-reread
+  caution (`AGENTS.global.md § Active sessions`) after the peers have finished.
   `others` makes the re-confirming check cheap to re-run at the point of
   caution instead of trusting the stale belief. The **exit code is the
   signal** — 0 when you are alone, nonzero when peers are present — so it

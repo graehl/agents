@@ -52,7 +52,7 @@ machine.
 | `AGENT_LAUNCH_MODEL` | Explicit model selected at initial launch, resolved to a concrete versioned id when the launcher can (YA: `opus` → `claude-opus-5-5`); a bare alias carries no version. Not current-model state after a switch. | no | inherit | remove | canonical |
 | `AGENT_LAUNCH_EFFORT` | Explicit effort selected at initial launch; not current-effort state after a switch. | no | inherit | remove | canonical |
 | `AGENT_LAUNCH_ROUTE` | Route inside the harness, currently `claude-gateway`; distinguishes transport from harness and backend. | no | inherit | remove | canonical reader contract; YA publisher migration pending |
-| `AGENT_LAUNCH_BACKEND` | Explicit backend implementation, currently `copilot-api`; routes backend-specific instructions without inferring from URL, port, vendor, or model. | no | inherit | remove | canonical reader contract; YA publisher migration pending |
+| `AGENT_LAUNCH_BACKEND` | Explicit backend implementation, currently `copilot-api`; identifies backend without inferring from URL, port, vendor, or model (no longer routed in first-party `claude` boot since 2026-12-10; native Copilot CLI uses `AGENTS.boot.copilot.md`). | no | inherit | remove | canonical reader contract; YA publisher migration pending |
 | `AGENTCTL_SESSION_ID` | Canonical durable harness/session id used by active-session coordination and helper defaults. YA may publish it through its Bash bridge. | no | inherit; `AGENTCTL_LAUNCH_DEPTH>0` prevents the job from acting as that agent | replace with target YA id, else target provider id | established consumer-owned name |
 | `AGENT_SESSION_WAKE_URL` | Opaque session-specific POST endpoint used by the agentctl completion-wake plugin. | capability endpoint | inherit into wrapper and payload | remove | canonical reader contract; YA publisher migration pending |
 | `AGENT_SESSION_WAKE_TOKEN` | Bearer credential authorizing a wake turn for one session. Never log or persist it. | **yes** | inherit into wrapper and payload; completion plugin reads it | remove | canonical reader contract; YA publisher migration pending |
@@ -135,7 +135,7 @@ allowlist, provider overlay, or late Bash bridge.
 | Legacy/current YA name | Canonical replacement or disposition | Effect here | `agentctl` launched command | `session-turn` native child |
 |---|---|---|---|---|
 | `YEP_CLAUDE_GATEWAY=1` | `AGENT_LAUNCH_ROUTE=claude-gateway` | Transitional instruction-route fallback. | inherit | remove |
-| `YEP_COPILOT_API=1` | `AGENT_LAUNCH_BACKEND=copilot-api` | Transitional Copilot-supplement fallback. | inherit | remove |
+| `YEP_COPILOT_API=1` | `AGENT_LAUNCH_BACKEND=copilot-api` | Transitional backend marker fallback (no longer routed in first-party `claude` boot since 2026-12-10). | inherit | remove |
 | `YEP_SESSION_WAKE_URL` | `AGENT_SESSION_WAKE_URL` | Transitional agentctl wake fallback. | inherit into wrapper and payload | remove |
 | `YEP_SESSION_WAKE_TOKEN` | `AGENT_SESSION_WAKE_TOKEN` | Transitional bearer credential; never log or persist. | inherit into wrapper and payload | remove |
 | `YEP_BROWSER_DEBUG_AGENT_URL` | `AGENT_BROWSER_DEBUG_BROKER_URL` | Current YA browser-debug CLI input until publisher/reader migration. | inherit into wrapper and payload | remove |

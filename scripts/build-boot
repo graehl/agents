@@ -7,8 +7,8 @@ regenerates the activity-route section of AGENTS.global.md from the
 Governs rows of GLOSSARY.agents.md, then writes the git-excluded
 AGENTS.boot.md: the global policy followed by AGENTS.user.md, which
 stays out of the tracked global file, plus AGENTS.boot.<harness>.md for
-each present harness supplement. Each boot ends with the model, launcher,
-and backend supplements its `PROFILES` entry names, and lacks the source
+each present harness supplement. Each boot ends with the model and launcher
+supplements its `PROFILES` entry names, and lacks the source
 blocks marked `omit:begin` for its harness. `link` points
 the harness instruction symlinks at the matching harness boot, else the
 shared boot. Contract: topics/helper-scripts.md § build-boot.
