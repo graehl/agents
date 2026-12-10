@@ -1,7 +1,7 @@
 ---
 name: rep
 disable-model-invocation: true
-description: Literally repeat a prompt across wakeups, on a fixed interval or self-paced. Use only when the user invokes /rep or explicitly asks to re-run an action recurringly. A one-shot wait-for-a-condition-then-act is a foreground wait (RUNS.md routing), not a rep loop.
+description: Literally repeat a prompt across wakeups, on a fixed interval or self-paced. Use only when the user invokes /rep or explicitly asks to re-run an action recurringly. A one-shot wait-for-a-condition-then-act is a single wait (RUNS.md routing), not a rep loop.
 ---
 
 # `/rep` - repeat a prompt until it is done
@@ -13,18 +13,18 @@ actually useful.
 ## Scope: literal repetition only
 
 `/rep` repeats an action. It is not a way to wait for an external
-result: "when X becomes available, do Y" is a single foreground wait
+result: "when X becomes available, do Y" is a single wait
 governed by `RUNS.md` routing (`_RUNS/monitoring.md`), and current
 harnesses already judge a wait-until-goal condition well on their own.
-If the input reduces to one wait-then-act, say so and follow the
-foreground-wait discipline instead of arming a loop.
+If the input reduces to one wait-then-act, say so and arm that one
+observer instead of a loop.
 
 `/rep` must be usable without `/chron` (a future cron-style scheduler).
 Prefer `/chron` for fixed-interval recurrence when it exists; fall back
 to `ScheduleWakeup` for session-local repetition. If no wakeup or
 scheduling tool is available, run the prompt once; if recurrence is
-still wanted, read `_RUNS/monitoring.md` and use announced, bounded
-foreground waits between runs at the cadence below — otherwise say no
+still wanted, read `_RUNS/monitoring.md` and use bounded blocking
+waits between runs at the cadence below — otherwise say no
 loop was armed.
 
 ## Parsing
@@ -67,7 +67,7 @@ Examples (`<P>` = any unparsed prompt text; `<S>` = a slash command):
 `until` makes `/rep` stop-aware: run the prompt now, then repeat only
 while the goal the loop itself is enacting remains unfinished. A
 condition only an external process advances is not an `until` loop —
-route it to the foreground wait above.
+route it to the single wait above.
 
 Before scheduling a next run:
 
@@ -138,8 +138,7 @@ startup window and enter normal post-load worksteps (the same shape as
 
 - first re-check no earlier than about half the remaining ETA;
 - thereafter poll no more often than about ETA/10, floor one minute;
-- with no ETA, use the 540-second unchanged-state heartbeat convention
-  (`_RUNS/monitoring.md`).
+- with no ETA, check about every ten minutes.
 
 Never poll on a seconds-scale cadence toward a multi-minute ETA.
 

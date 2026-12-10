@@ -6594,9 +6594,9 @@ def test_tending_claim_registers_and_refresh_keeps_until():
 
 
 def test_wait_touches_active_entry():
-    # A foreground wait refreshes the caller's active-entry mtime, so a session
-    # sitting in back-to-back 55-min waits (RUNS.md cap) never ages out of the
-    # staleness window while it is demonstrably alive.
+    # A wait refreshes the caller's active-entry mtime, so a session whose only
+    # activity is a long wait never ages out of the staleness window while it
+    # is demonstrably alive.
     ws = Workspace()
     sid = "sess-waiter"
     try:

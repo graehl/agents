@@ -121,7 +121,7 @@ then registers your entry. Neither verb narrows to `scope:` overlap; a
 waiting `alone` is visible to browsers but never counts as a peer.
 `agentctl take <paths> && <edits>` is the recommended immediate per-path form;
 it blocks on verified live ownership without imposing an owner deadline.
-`agentctl clear <paths> && <edits>` remains the foreground-wait form: one
+`agentctl clear <paths> && <edits>` remains the waiting form: one
 check+claim before an intended sequence of edits, after which the held
 files need no per-edit re-check while your entry stays fresh. `--carve`
 claims through a peer's covering wildcard (an exact peer claim blocks);

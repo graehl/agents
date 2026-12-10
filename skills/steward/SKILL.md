@@ -82,7 +82,7 @@ considered.
 
 A round never ends with unwired work; polling is not the mechanism.
 The `tending:` line claimed in step 1 tracks arming exactly: it stays
-while chains, foreground waits, or the loop keep future launches armed,
+while chains, completion observers, or the loop keep future launches armed,
 and is cleared — `agentctl active "<final status>" --no-tending`, or a
 `DONE` line 1 when the session is ending — the moment a round ends with
 nothing armed (`once` mode, terminal queue, past deadline). A stale
@@ -91,29 +91,29 @@ command.
 
 1. Wire mechanically-determined follow-ons with `agentctl --after` chains
    (success-conditional) at launch time — they need no agent wake at all.
-2. If jobs are still running at round end, **wait in the foreground**: sit in a
-   single bounded, blocking `agentctl wait`/`watch` (or
-   `~/agents/scripts/steward-idle-watch <project-root>` run in the foreground),
-   re-waiting per the *Blanket wait cap* in RUNS.md until it terminates. The
-   foreground block returning *is* the re-invocation — the harness hands control
-   back at the exact judgment point (newest job ended *and* VRAM/power drained to
-   idle, covering allocator drain), and one bounded block stays a cache hit. Do
-   **not** background this wait expecting a wake: a detached watchdog forfeits the
-   turn continuation and can fall out of cache, degrading into polling.
-   (`steward-idle-watch` exits immediately if nothing is running.) This keeps a
-   bare `/steward` or `/rep steward` event-driven: the returning wake services
-   results and selects next work as one follow-up round.
+2. If jobs are still running at round end, arm a completion observer:
+   `agentctl wait`/`watch`, or
+   `~/agents/scripts/steward-idle-watch <project-root>`, run through the
+   harness's tracked background facility (`_RUNS/monitoring.md` § Launch
+   observation and completion observers). Its exit re-invokes the agent at
+   the judgment point: newest job ended *and* VRAM/power drained to idle,
+   covering allocator drain. (`steward-idle-watch` exits immediately if
+   nothing is running.) A shell `&` or detached terminal is not an observer;
+   where the harness has no tracked facility, block on the wait inside the
+   turn. This keeps a bare `/steward` or `/rep steward` event-driven: the
+   returning wake services results and selects next work as one follow-up
+   round.
 
 ## Looping (`/steward <duration>` / `/steward forever`)
 
-Each wake runs a round, re-enters the foreground wait, and re-arms one *long*
+Each wake runs a round, re-arms the completion observer, and re-arms one *long*
 `ScheduleWakeup` fallback heartbeat (3600s) whose only purpose is safety —
 agentctl malfunction, miswiring, or an unexpectedly missed event — not
 cadence. Past the deadline, write the final report and stop. When the queue
 is terminal (no eligible entries, no running jobs, remainder blocked on
-director judgment), report and stop early — except `forever`, which sits in
-a foreground `agentctl wait-work --on-deck` block (bounded per the RUNS.md
-wait cap, re-entered on each return) so a newly queued or edited entry
+director judgment), report and stop early — except `forever`, which arms
+`agentctl wait-work --on-deck` the same way (re-armed on each return) so a
+newly queued or edited entry
 wakes it immediately; the heartbeat stays the safety fallback, not the
 arrival mechanism.
 

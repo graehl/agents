@@ -76,7 +76,7 @@ large single-file rewrites and makes accidental content loss visible.
 Physical separation does not make a rule reachable. A canonical catalog maps
 an observable condition to the exact file or named section that governs the
 next action. Prefer cues an agent encounters before acting—creating a public
-research result, launching a long job, entering a foreground wait—over
+research result, launching a long job, waiting on one—over
 aspirational directions such as “read this when more detail is needed.”
 
 When no plausible cue reaches an instruction, keep the decision surface in an

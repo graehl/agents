@@ -382,7 +382,7 @@ and possibly no running job. The value names what is tended (normally
 `forever`). The deadline is informative for readers, not enforced —
 entry freshness is the enforcement, so a crashed steward stops
 counting within the stale window. Keep the line exactly while future
-launches are armed (a wired `--after` chain, a foreground wait that
+launches are armed (a wired `--after` chain, a completion observer that
 triggers a follow-up round, a loop or fallback heartbeat); drop it
 (`agentctl active "<status>" --no-tending`) when a round ends with
 nothing armed, or end the session with `DONE`. The dependency-free
@@ -846,9 +846,8 @@ notices.
   *fresh* without writing content: each poll loop runs a self-throttled mtime
   touch (`touch_active_entry`, at most every 300s — never creating an entry,
   never reviving a DONE one, launch-depth-guarded). Without it, a session
-  obeying the RUNS.md 55-min blanket wait cap that launches nothing between
-  waits crosses the 70-min window while demonstrably alive and blocked — the
-  false absence that would defeat both the peer check and the tending check.
+  whose only activity is a long wait crosses the 70-min window while
+  demonstrably alive and blocked — the false absence that would defeat both the peer check and the tending check.
   This touch is what lets one stale window double as liveness enforcement for
   steward presence.
 - The `active` verb is the explicit, run-free counterpart to that passive
@@ -1179,7 +1178,7 @@ error, or unreadable output fails at once.
 
 ## Fleet capacity watch
 
-`fleet-watch` is one foreground wait across the local GPU and any number of
+`fleet-watch` is one wait across the local GPU and any number of
 named SSH workers. It exists to replace agent-authored polling loops: the
 calling agent supplies the free-VRAM requirement of the smallest worthwhile
 on-deck run, receives no output while the condition is false, and regains

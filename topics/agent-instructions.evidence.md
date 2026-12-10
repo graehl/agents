@@ -7062,3 +7062,53 @@ Contributing-model: 4-neon
   edit-anchor retries, or redundant glosses.
 
 Contributing-model: 4-neon-high
+
+## 2026-12-10 — Foreground-wait requirement and cache-warming cadence retired
+
+- **User direction** — graehl asked to drop every instruction requiring the
+  foreground-wait mechanism, having since observed competent monitoring of
+  harness-background-launched jobs. The facility stays documented briefly.
+  `agentctl` wait verbs remain the right tool when the condition is another
+  session's use of a resource, which would otherwise need polling. In the
+  same turn he added that his jobs run long enough that warming the prompt
+  cache rarely pays: about ten warms break even, and more cost extra.
+- **Supersedes** — "2026-07-30 — foreground-wait announcement must precede
+  the block" (announcement sentence, synchronous-next-action rule, earned
+  `5 → 10 → 20 → 40 → 55` ladder and its reset penalty) and "2026-08-10 —
+  GPT-5.6 Codex waits stay inside cache minimum" (28-minute Codex rung,
+  540-second model-continuation bound, 570-second output bound).
+- **Change** — `_RUNS/monitoring.md` keeps the end state: every run still
+  live after `start` has one completion observer that starts a turn on exit.
+  A tracked background `agentctl wait/watch` is the ordinary form; a blocking
+  wait is a short section naming its timeout mechanics and harness ceilings.
+  `RUNS.md`, `topics/codex-session.md`, `skills/steward/SKILL.md`, and
+  `skills/rep/SKILL.md` drop their foreground and ladder wording. Steward
+  step 2 previously forbade backgrounding the idle watch; it now arms it as
+  a tracked observer, which is what `scripts/steward-idle-watch` already
+  documents.
+- **Retained from the 2026-07-30 incident** — its failure was a final
+  response claiming a wait was live after the turn boundary destroyed the
+  watcher. The packet still says a blocking wait lives only inside its turn
+  and that a shell `&`, PTY, or status poll is not an observer.
+- **Trace: Claude Code, 40-minute job, `completion_wake=unarmed`** — the
+  agent starts `agentctl watch` with the Bash tool's background flag, does
+  other work or ends the turn, and is re-invoked by the exit notification to
+  consume the result and launch the approved successor. No announcement, no
+  re-wait segments.
+- **Trace: successor blocked on another session's VRAM** — no command of
+  this session exits when the peer finishes, so the agent backgrounds
+  `agentctl wait-gpu --max-memory-used <MiB>` and is woken at readiness
+  instead of polling `nvidia-smi`.
+- **Trace: native Codex, no armed wake** — the session has no verified
+  turn-starting observer, so `codex-session.md` still has it consume the job
+  inside the turn with a blocking wait. This is a harness fact, not the
+  retired protocol; the wait carries no ladder or cache cadence.
+- **Trace: agent ends its turn after starting a blocking watch in a yielded
+  PTY** — the 2026-07-30 failure shape. The retained "lives only inside its
+  turn" sentence covers it; nothing else now does. This is the trace to
+  watch.
+- **Restore trigger** — a finished job left unconsumed with capacity idle
+  because no observer fired or the agent ignored its notification
+  (`frontier-capability-review.md` register row).
+
+Contributing-model: fable-5.2

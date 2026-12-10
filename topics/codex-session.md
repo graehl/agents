@@ -34,46 +34,25 @@ live-peer entry when a later shell or resume supplies the real one.
 ## Job ownership and waits
 
 Do not assume native Codex will start another turn after a final response.
-Consume running/queued work and the successor decisions you own, or remain in
-the announced foreground `agentctl wait`/`watch` at the earned rung from
-`_RUNS/monitoring.md` § Wait watchdog discipline. Explicit user deferral is the
-exception. A launcher completion-wake facility is separate; its availability
-alone does not establish that a wake is armed for this job.
+Before a final response with owned work still running or queued, confirm a
+completion observer that will start a turn: `agentctl start` reported
+`completion_wake=armed`, or another wake you verified for this job. A
+launcher's completion-wake facility being available does not establish that a
+wake is armed for this job. Without one, consume the work and the successor
+decisions you own inside the turn, blocking on `agentctl wait`/`watch` under
+`_RUNS/monitoring.md` § Blocking waits. Explicit user deferral is the
+exception.
 
-Answer an interactive question, then re-enter the wait in the same turn.
 After compaction, re-verify job state and continue; compaction does not clear
 the obligation. A completed job still needs its result consumed.
 
-For Codex running GPT-5.6 or later, the configured foreground ladder is
-`5 → 10 → 20 → 28 minutes`, replacing RUNS' 40- and 55-minute rungs. This is
-the cache-margin policy recorded in `agent-instructions.evidence.md` under
-"2026-08-10 — GPT-5.6 Codex waits stay inside cache minimum"; it is not a
-claim about a newly verified provider cache guarantee. Other models retain
-the ordinary RUNS ladder. This bounds observer lifetime, not passive time
-without model continuation. Every observer timeout still requires status,
-consumption if complete, or another wait if work remains.
-
-During waits, schedule return to the model at most 540 seconds apart, allowing
-for return/continuation overhead before ten minutes. This is the user's
-cache-warmth precaution, not a verified eviction threshold; it supersedes the
-older allowance for a passive 28-minute tool call. A printed command heartbeat
-alone does not establish model continuation. If the harness cannot yield back
-to the model while the observer lives, shorten the observer timeout accordingly,
-within the earned rung and any stricter tool limits.
-
-Foreground `agentctl` status output must also reach the harness at least every
-570 seconds, using its 540-second heartbeat for margin. Empty-output calls are
-not an established cache keepalive. Cache-policy evidence and uncertainty live
-in `agent-instructions.evidence.md`; neither heartbeat output nor an empty tool
-result establishes that a provider request reused the cached prefix.
+Waits carry no cache-warming cadence: do not shorten an observer or schedule
+model continuation to keep the prompt cache warm
+(`_RUNS/monitoring.md` § Waiting on jobs and other sessions' resources).
 
 A tool's `yield_time_ms` controls one call's blocking interval; it does not set
 `agentctl wait --timeout`. Continue the same live terminal `session_id` with
 `write_stdin`, or the same still-running orchestration `cell_id` with
-`functions.wait`. Do not hide repeated short yields inside an orchestration
-loop that withholds model continuation beyond 540 seconds. Required short tool
-yields are transport polling; repeatedly launching short-lived observers adds
-unnecessary polling and announcements. Announce a new observer, not each yield.
-`--poll` checks job state; `--heartbeat` prints status. Neither sets observer
-lifetime or proves cache warmth. Consume a terminal result instead of reusing
-its handle.
+`functions.wait`, rather than launching a series of short-lived observers.
+`--poll` checks job state; `--heartbeat` prints status; neither sets observer
+lifetime. Consume a terminal result instead of reusing its handle.

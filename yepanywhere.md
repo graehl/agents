@@ -16,7 +16,7 @@ overrides may use a different configured phrase. On receiving one,
 immediately:
 - re-check the live wait/watch/job/GPU state, including explicit polling
   of any active unified-exec PTY that backs an `agentctl` watch or other
-  foreground wait
+  blocking wait
 - continue the already-approved next step if one exists
 - emit a short verified in-session status line even when still waiting,
   so the heartbeat causes visible observable output in the active
