@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Behavior tests for scripts/spot-acquire against a fake `aws` on PATH."""
 
 from __future__ import annotations
@@ -78,6 +77,7 @@ def _setup(prices: dict, launches: list[str]) -> tuple[Path, dict]:
         **os.environ,
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "FAKE_AWS_STATE": str(root),
+        "AGENTCTL_SPOT_STATE": str(root / "workers.json"),
         "ACLI_QUIET": "1",
     }
     return root, env
@@ -134,6 +134,33 @@ def test_price_above_cap_is_skipped_until_deadline():
     assert (root / "calls.log").read_text() == ""
     assert records[-1]["acquired"] == 0
     assert json.loads(err.strip().splitlines()[-1])["exit_code"] == 69
+
+
+def test_shared_inventory_precedes_request_and_includes_full_and_partial_gpus():
+    root, env = _setup({"us-west-2a": 1.0}, ["ok"])
+    worker = {
+        "worker_id": "other-region",
+        "state": "active",
+        "region": "us-east-2",
+        "provider": "aws",
+        "instance_type": "g7e.12xlarge",
+        "priority": "deadline",
+        "gpus": 2,
+        "vram_gib": 96,
+        "leases": [
+            {"job": "benchmark", "gpu": 0, "vram_gib": 96, "exclusive": True},
+            {"job": "train", "gpu": 1, "vram_gib": 60, "aloneness": 0.3},
+        ],
+    }
+    (root / "workers.json").write_text(
+        json.dumps({"workers": {"other-region": worker}})
+    )
+    code, records, err = _run(root, env, "--pool", "us-west-2a=2")
+    assert code == 0, err
+    assert "96/96 GiB leased, 0 GiB free" in err
+    assert "(exclusive, deadline) jobs=benchmark" in err
+    assert "60/96 GiB leased, 36 GiB free; urgency=1 aloneness=0.3" in err
+    assert [r["event"] for r in records] == ["acquired", "done"]
 
 
 def test_fatal_error_drops_pool():

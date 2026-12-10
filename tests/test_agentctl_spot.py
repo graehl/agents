@@ -75,10 +75,10 @@ class TestAgentctlSpot(unittest.TestCase):
         self.assertEqual(rc, 0, l2)
         self.assertEqual(l2["gpu"], 1)
 
-        # Session C leases 28G -> co-locates on gpu0 (56G free >= 28+8=36G)
+        # Session C exactly fills gpu1's shareable slice, leaving 8G headroom.
         rc, l3, _ = run_spot(self.state, "lease", "i-abc123", "--job", "job-c", "--vram-gib", "28", session="sess-c")
         self.assertEqual(rc, 0, l3)
-        self.assertEqual(l3["gpu"], 0)
+        self.assertEqual(l3["gpu"], 1)
 
         # Session A tries to terminate while B and C hold leases -> ExitCode.CONFLICT (5)
         rc, term_fail, _ = run_spot(self.state, "terminate", "i-abc123", session="sess-a")
@@ -138,7 +138,7 @@ class TestAgentctlSpot(unittest.TestCase):
         self.assertEqual(rc, 4, nf)
         self.assertEqual(nf["error"]["code"], "not_found")
 
-    def test_deadline_blocks_colocation_and_error_codes(self) -> None:
+    def test_deadline_advisory_and_error_codes(self) -> None:
         # Unknown worker returns NOT_FOUND (4)
         rc, nf, _ = run_spot(self.state, "lease", "i-missing", "--job", "x", "--vram-gib", "10")
         self.assertEqual(rc, 4, nf)
@@ -165,10 +165,10 @@ class TestAgentctlSpot(unittest.TestCase):
         rc, l1, _ = run_spot(self.state, "lease", "i-dead1", "--job", "urgent", "--vram-gib", "30", session="sess-a")
         self.assertEqual(rc, 0, l1)
 
-        # Another session cannot co-locate on a deadline GPU without --allow-deadline -> CONFLICT (5)
+        # Another session sees the worker's urgency when sharing it.
         rc, l2, _ = run_spot(self.state, "lease", "i-dead1", "--job", "bg", "--vram-gib", "20", session="sess-b")
-        self.assertEqual(rc, 5, l2)
-        self.assertEqual(l2["error"]["code"], "conflict")
+        self.assertEqual(rc, 0, l2)
+        self.assertEqual(l2["per_gpu"][0]["urgency"], 1)
 
         # With --allow-deadline, co-location succeeds
         rc, l3, _ = run_spot(
@@ -208,7 +208,7 @@ class TestAgentctlSpot(unittest.TestCase):
         rc_neg_gpu, _, _ = run_spot(self.state, "lease", "i-x", "--job", "j", "--vram-gib", "10", "--gpu", "-1")
         self.assertEqual(rc_neg_gpu, 2)
 
-    def test_exclusive_and_deadline_request_refuse_busy_gpu(self) -> None:
+    def test_exclusive_and_deadline_requests_share_only_fit(self) -> None:
         run_spot(
             self.state,
             "register",
@@ -226,7 +226,7 @@ class TestAgentctlSpot(unittest.TestCase):
         rc, _, _ = run_spot(self.state, "lease", "i-busy1", "--job", "norm", "--vram-gib", "20", session="sess-a")
         self.assertEqual(rc, 0)
 
-        # --exclusive must NOT co-locate onto a busy GPU (even with --allow-deadline)
+        # A benchmark can have maximum aloneness with ordinary urgency.
         rc, excl_err, _ = run_spot(
             self.state,
             "lease",
@@ -239,10 +239,11 @@ class TestAgentctlSpot(unittest.TestCase):
             "--allow-deadline",
             session="sess-b",
         )
-        self.assertEqual(rc, 5, excl_err)
-        self.assertIn("exclusive", excl_err["error"]["message"])
+        self.assertEqual(rc, 0, excl_err)
+        self.assertEqual(excl_err["lease"]["aloneness"], 1)
+        self.assertEqual(excl_err["lease"]["urgency"], 0)
 
-        # --priority deadline refuses busy GPU by default (preferring a fresh Spot node)
+        # Deadline is the independent urgency axis.
         rc, dead_err, _ = run_spot(
             self.state,
             "lease",
@@ -255,8 +256,8 @@ class TestAgentctlSpot(unittest.TestCase):
             "deadline",
             session="sess-b",
         )
-        self.assertEqual(rc, 5, dead_err)
-        self.assertIn("deadline", dead_err["error"]["message"])
+        self.assertEqual(rc, 0, dead_err)
+        self.assertEqual(dead_err["lease"]["urgency"], 1)
 
         # Explicit --allow-deadline lets a deadline job opt into VRAM co-location
         rc, dead_ok, _ = run_spot(
@@ -299,6 +300,36 @@ class TestAgentctlSpot(unittest.TestCase):
         self.assertIn("need=100.0G", err["error"]["message"])
         self.assertNotIn("108.0G", err["error"]["message"])
 
+    def test_ordinary_jobs_pack_and_protect_benchmark_before_deadline(self) -> None:
+        run_spot(
+            self.state, "register", "w", "--region", "r", "--type", "g7e", "--gpus", "2"
+        )
+
+        def lease(job: str, *opts: str) -> dict:
+            rc, result, _ = run_spot(
+                self.state, "lease", "w", "--job", job, "--vram-gib", "8", *opts
+            )
+            self.assertEqual(rc, 0, result)
+            return result
+
+        self.assertEqual(lease("train")["gpu"], 0)
+        self.assertEqual(lease("eval")["gpu"], 0)
+        self.assertEqual(lease("bench", "--aloneness", "0.9")["gpu"], 1)
+        lease("urgent", "--gpu", "0", "--urgency", "1")
+        self.assertEqual(lease("background")["gpu"], 0)
+        rc, _, _ = run_spot(
+            self.state,
+            "lease",
+            "w",
+            "--job",
+            "bad",
+            "--vram-gib",
+            "1",
+            "--aloneness",
+            "1.1",
+        )
+        self.assertEqual(rc, 2)
+
     def test_register_guards_list_min_free_vram_priority_release_all_and_prune(self) -> None:
         run_spot(
             self.state,
@@ -316,7 +347,7 @@ class TestAgentctlSpot(unittest.TestCase):
         )
         rc, _, _ = run_spot(self.state, "lease", "i-guard1", "--job", "train", "--vram-gib", "60", session="sess-a")
         self.assertEqual(rc, 0)
-        rc, _, _ = run_spot(self.state, "lease", "i-guard1", "--job", "train", "--vram-gib", "20", session="sess-b")
+        rc, _, _ = run_spot(self.state, "lease", "i-guard1", "--job", "train", "--gpu", "1", "--vram-gib", "20", session="sess-b")
         self.assertEqual(rc, 0)
 
         # Shrinking --vram-gib below active leased VRAM on gpu0 (60G) fails with CONFLICT (5)
@@ -369,10 +400,10 @@ class TestAgentctlSpot(unittest.TestCase):
         self.assertEqual(prio["priority"], "deadline")
         self.assertTrue(prio["exclusive"])
 
-        # list --min-free-vram excludes exclusive busy GPUs
+        # Capacity remains visible with both advisories set.
         rc, lst_excl, _ = run_spot(self.state, "list", "--min-free-vram", "10", "--allow-deadline")
         self.assertEqual(rc, 0, lst_excl)
-        self.assertEqual(lst_excl["count"], 0)
+        self.assertEqual(lst_excl["count"], 1)
 
         # release --all-sessions drops both sess-a and sess-b leases for "train"
         rc, rel_all, _ = run_spot(

@@ -1280,11 +1280,13 @@ query free VRAM (`list --min-free-vram`), and hold refcounted per-GPU VRAM
 leases so concurrent sessions pack onto warm multi-GPU workers without
 premature teardown:
 
-- `lease` prefers an idle GPU, otherwise co-locates on a non-exclusive
-  `priority=normal` GPU with `>= vram + headroom` free. `--exclusive` refuses
-  any busy GPU; `--priority deadline` refuses busy GPUs by default (failover to
-  a fresh Spot node) unless `--allow-deadline` is explicitly passed to opt into
-  VRAM co-location.
+- `lease --gpu any` ranks GPUs on the named worker that fit the request.
+  Busy GPUs must also have the configured headroom. Placement considers
+  aloneness first, urgency second, then packs onto the smallest sufficient
+  busy GPU. Both preferences range from 0 to 1 and default to 0. `--exclusive`
+  sets aloneness to 1 and `--priority deadline` sets urgency to 1. Either
+  permits sharing when necessary. The lease response lists the selected GPU
+  and the jobs on it.
 - `register` refuses shrinking `--gpus` or `--vram-gib` below active per-GPU
   leases and refuses resurrecting a `terminated` worker.
 - `release` is session-scoped by default (`--all-sessions` overrides) and

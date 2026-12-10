@@ -71,6 +71,12 @@ After Stage-3 MT runs finished on AWS `g7e.12xlarge` `i-0795fe31e44db91b1` (`$3.
 - **Change:** Expanded `cloud-gpu.md` § Cross-session Spot GPU sharing and priority (`Refcounted teardown & proactive peer handover`): require the finishing owner to proactively discover and message same-project sibling sessions via YA to transfer lease + teardown responsibility, tear down after ~10–15 min if unclaimed, or (as a last resort under an explicit keep-alive) keep the GPUs busy on safe `priority=normal` project backlog rather than burning idle spend.
 - **Trace simulation:** (1) Sibling needs GPU → direct YA offer transfers lease + teardown owner within minutes; (2) No sibling needs GPU, no keep-alive → tears down after 10–15 min grace with zero idle leak; (3) Explicit keep-alive with unresponsive peers → yields immediately to incoming leases while avoiding 0% GPU burn; scoping discovery to same-project sessions prevents cross-project spam.
 
+## 2026-12-10 — Shared capacity on Spot requests
+
+Contributing-model: 6.2-Astra
+
+A request for a new worker in Oregon returned insufficient capacity while two registered Ohio workers had 24 and 86 GiB unleased. Graehl asked to see whole and partial GPUs on every request. His placement priorities are avoiding waste, avoiding benchmark reruns, then limiting deadline delays. A benchmark can need an uncontended GPU at ordinary urgency. Graehl selected preference-based placement with sharing allowed when necessary.
+
 ## 2026-12-10 — `rsync -aL` over a Hugging Face `models--*` cache doubles bytes and fills `/`
 
 Contributing-model: 4-neon-high

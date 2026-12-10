@@ -17,6 +17,8 @@ user data, root size, tags) come from a JSON config file:
                    "key_name": null, "tags": {"purpose": "..."}}}
 
 Relative `user_data` paths resolve against the config file's directory.
+Before the first AWS request, stderr reports registered GPUs and their leases
+across sessions and regions. Stdout carries the acquisition events.
 
 Acquisition is sequential and gated on the count, so it never launches
 more than COUNT. Only a running instance counts as acquired. A launch that
@@ -356,6 +358,20 @@ def main() -> None:
         acli.die("--tag wants KEY=VALUE", acli.ExitCode.USAGE)
     config = load_config(args.config)
     pools = parse_pools(args.pool, config)
+    print("Shared Spot GPU inventory (registered leases):", file=sys.stderr, flush=True)
+    try:
+        inventory = subprocess.run(
+            [str(AGENTS_ROOT / "agentctl"), "spot", "list", "--text", "--acli-quiet"],
+            stdout=sys.stderr,
+            check=False,
+        )
+        if inventory.returncode:
+            print(
+                f"Spot inventory unavailable (agentctl exit {inventory.returncode}).",
+                file=sys.stderr,
+            )
+    except OSError as exc:
+        print(f"Spot inventory unavailable: {exc}", file=sys.stderr)
     args.token_prefix = (
         args.token_prefix or f"spot-acquire-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}"
     )

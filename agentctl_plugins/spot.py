@@ -66,6 +66,13 @@ def _nonnegative_int(value: str) -> int:
     return parsed
 
 
+def _preference(value: str) -> float:
+    score = _nonnegative_finite_float(value)
+    if score > 1:
+        raise argparse.ArgumentTypeError("expected preference between 0 and 1")
+    return score
+
+
 def _gpu_selector(value: str) -> str:
     if value == "any":
         return value
@@ -190,7 +197,13 @@ def _gpu_summary(worker: dict[str, Any]) -> list[dict[str, Any]]:
             if (worker_prio == "deadline" or any(ls.get("priority") == "deadline" for ls in g_leases))
             else "normal"
         )
-        colocate_ok = (len(g_leases) == 0) or (not any_excl and eff_prio == "normal")
+        urgency = max(
+            [
+                float(eff_prio == "deadline"),
+                *(ls.get("urgency", 0.0) for ls in g_leases),
+            ]
+        )
+        aloneness = max([float(any_excl), *(ls.get("aloneness", 0.0) for ls in g_leases)])
         out.append(
             {
                 "gpu": idx,
@@ -202,7 +215,9 @@ def _gpu_summary(worker: dict[str, Any]) -> list[dict[str, Any]]:
                 "sessions": sorted({str(ls.get("session", "")) for ls in g_leases}),
                 "priority": eff_prio,
                 "exclusive": any_excl,
-                "colocate_ok": colocate_ok,
+                "urgency": urgency,
+                "aloneness": aloneness,
+                "colocate_ok": free_gib > 0,
             }
         )
     return out
@@ -214,9 +229,8 @@ def _select_gpu(
     requested_gpu: str,
     vram_gib: float,
     headroom_gib: float,
-    allow_deadline_colocate: bool = False,
-    require_exclusive: bool = False,
-    request_priority: str = "normal",
+    urgency: float = 0.0,
+    aloneness: float = 0.0,
 ) -> tuple[int | None, str | None, acli.ExitCode]:
     summaries = _gpu_summary(worker)
     if requested_gpu != "any":
@@ -230,40 +244,28 @@ def _select_gpu(
     else:
         candidates = summaries
 
-    idle_fit = [g for g in candidates if g["active_leases"] == 0 and g["free_gib"] >= vram_gib]
-    if idle_fit:
-        idle_fit.sort(key=lambda g: g["gpu"])
-        return int(idle_fit[0]["gpu"]), None, acli.ExitCode.OK
-
-    needed = vram_gib + headroom_gib
-    shared_fit = []
+    fits = []
     reasons = []
     for g in candidates:
-        if g["active_leases"] == 0:
-            reasons.append(f"gpu{g['gpu']}:free={g['free_gib']:.1f}G<need={vram_gib:.1f}G")
-            continue
-        if require_exclusive:
-            reasons.append(f"gpu{g['gpu']}:busy(exclusive requested)")
-            continue
-        if g["exclusive"]:
-            reasons.append(f"gpu{g['gpu']}:exclusive")
-            continue
-        if request_priority == "deadline" and not allow_deadline_colocate:
-            reasons.append(
-                f"gpu{g['gpu']}:busy(deadline requested; launch a fresh Spot worker or pass --allow-deadline)"
-            )
-            continue
-        if g["priority"] == "deadline" and not allow_deadline_colocate:
-            reasons.append(f"gpu{g['gpu']}:deadline")
-            continue
+        peers = g["active_leases"]
+        needed = vram_gib + (headroom_gib if peers else 0)
         if g["free_gib"] < needed:
             reasons.append(f"gpu{g['gpu']}:free={g['free_gib']:.1f}G<need={needed:.1f}G")
             continue
-        shared_fit.append(g)
+        # An idle GPU introduces no interference. Among comparable fits
+        # pack the smallest free slice, preserving whole GPUs for later.
+        fits.append(
+            (
+                (g["aloneness"] if peers else 0) + aloneness * peers,
+                (g["urgency"] if peers else 0) + urgency * peers,
+                not peers,
+                g["free_gib"],
+                g["gpu"],
+            )
+        )
 
-    if shared_fit:
-        shared_fit.sort(key=lambda g: (-g["free_gib"], g["active_leases"], g["gpu"]))
-        return int(shared_fit[0]["gpu"]), None, acli.ExitCode.OK
+    if fits:
+        return min(fits)[-1], None, acli.ExitCode.OK
 
     return None, "; ".join(reasons) or "no GPU fits requested VRAM", acli.ExitCode.CONFLICT
 
@@ -288,10 +290,16 @@ def _format_list_text(payload: dict[str, Any]) -> str:
             lines.append(f"  caches: {', '.join(w['caches'])}")
         for g in w["per_gpu"]:
             jobs_str = ", ".join(g["jobs"]) if g["jobs"] else "idle"
-            tag = "colocate-ok" if g["colocate_ok"] else ("exclusive" if g["exclusive"] else g["priority"])
+            labels = []
+            if g["exclusive"]:
+                labels.append("exclusive")
+            if g["priority"] == "deadline":
+                labels.append("deadline")
+            advisory = f" ({', '.join(labels)})" if labels else ""
             lines.append(
-                f"  gpu{g['gpu']}: {g['leased_gib']:.1f}/{g['vram_gib']:.0f}G used "
-                f"({g['free_gib']:.1f}G free) [{tag}] jobs={jobs_str}"
+                f"  gpu{g['gpu']}: {g['leased_gib']:g}/{g['vram_gib']:g} GiB leased, "
+                f"{g['free_gib']:g} GiB free; urgency={g['urgency']:g} "
+                f"aloneness={g['aloneness']:g}{advisory} jobs={jobs_str}"
             )
     return "\n".join(lines)
 
@@ -377,7 +385,6 @@ def _cmd_list(args: argparse.Namespace) -> None:
                 requested_gpu="any",
                 vram_gib=args.min_free_vram,
                 headroom_gib=args.headroom_gib,
-                allow_deadline_colocate=args.allow_deadline,
             )
             if ok_gpu is None:
                 continue
@@ -406,14 +413,15 @@ def _cmd_lease(args: argparse.Namespace) -> None:
             ls for ls in worker.get("leases", []) if not (ls.get("job") == args.job and ls.get("session") == sess)
         ]
         probe_worker = {**worker, "leases": existing}
+        urgency = max(args.urgency, float(args.priority == "deadline"))
+        aloneness = max(args.aloneness, float(args.exclusive))
         gpu_idx, err, err_code = _select_gpu(
             probe_worker,
             requested_gpu=args.gpu,
             vram_gib=args.vram_gib,
             headroom_gib=args.headroom_gib,
-            allow_deadline_colocate=args.allow_deadline,
-            require_exclusive=bool(args.exclusive),
-            request_priority=args.priority,
+            urgency=urgency,
+            aloneness=aloneness,
         )
         if gpu_idx is None:
             acli.die(f"cannot lease {args.vram_gib}G on {args.worker_id}: {err}", err_code)
@@ -424,6 +432,8 @@ def _cmd_lease(args: argparse.Namespace) -> None:
             "vram_gib": args.vram_gib,
             "eta": args.eta,
             "priority": args.priority,
+            "urgency": urgency,
+            "aloneness": aloneness,
             "deadline_note": args.deadline_note,
             "exclusive": bool(args.exclusive),
             "leased_at": _iso_utc(now),
@@ -610,7 +620,7 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
     p_list.add_argument("--all", action="store_true", help="Include terminated workers.")
     p_list.add_argument("--min-free-vram", type=_positive_float, default=None, help="Only show workers fitting N GiB.")
     p_list.add_argument("--headroom-gib", type=_nonnegative_finite_float, default=DEFAULT_HEADROOM_GIB)
-    p_list.add_argument("--allow-deadline", action="store_true", help="Include deadline GPUs when checking fit.")
+    p_list.add_argument("--allow-deadline", action="store_true", help=argparse.SUPPRESS)
     acli.add_standard_args(p_list)
     p_list.set_defaults(func=_cmd_list)
 
@@ -624,7 +634,16 @@ def register_verbs(subparsers: argparse._SubParsersAction) -> None:
     p_lease.add_argument("--priority", choices=("normal", "deadline"), default="normal")
     p_lease.add_argument("--deadline-note", default=None)
     p_lease.add_argument("--exclusive", action="store_true")
-    p_lease.add_argument("--allow-deadline", action="store_true")
+    p_lease.add_argument(
+        "--urgency", type=_preference, default=0.0, help="Sensitivity to delay (0–1)."
+    )
+    p_lease.add_argument(
+        "--aloneness",
+        type=_preference,
+        default=0.0,
+        help="Preference to run alone (0–1).",
+    )
+    p_lease.add_argument("--allow-deadline", action="store_true", help=argparse.SUPPRESS)
     p_lease.add_argument("--session", default=None)
     acli.add_standard_args(p_lease)
     p_lease.set_defaults(func=_cmd_lease)
