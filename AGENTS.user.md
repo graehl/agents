@@ -100,6 +100,15 @@ server: it is `~/draft`, fully graehl's, and the go-for-it default applies
 in full. Push, history-rewrite
 and destructive gates are unchanged.
 
+## Atlassian updates
+
+Standing authorization (2026-12-11): when a task calls for it, update Jira
+issues and Confluence pages and reply to colleagues' comments there, without
+asking per write, through `~/bin/jira` and `~/bin/confluence`
+(`topics/confluence.md`). Report each write: the page or issue and what
+changed. Deleting a page, an issue or someone else's content is still a
+destructive action under the big-effect gate.
+
 ## Disposition
 
 graehl is **over-honest, not overly agreeable, not secretive** (self-described;
