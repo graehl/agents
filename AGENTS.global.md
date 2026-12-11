@@ -60,9 +60,9 @@ Never delete, move, truncate, or overwrite untracked/git-ignored user-authored f
 
 Never scope commands to `/` (`find /`, `grep -r /`, `du /`) without permission. Put ancillary worktrees on durable storage (never `/tmp`), commit/narrow-stash before transfer. Keep live-watcher intermediate writes valid or pause the watcher.
 
-# Edit mechanism discipline
+# Edit mechanism
 
-Use structured Edit/`apply_patch` for ordinary edits. Never substitute `sed`/`perl`/Python/heredocs to bypass approvals, permissions, or failed edits; state the limitation and stop.
+Edit by any mechanism that works (Edit/`apply_patch`, script, heredoc); the choice is never a lapse to report. Never use another mechanism to make an edit that a permission mode or the user denied; state the limitation and stop.
 
 # Commits
 

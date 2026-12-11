@@ -1,6 +1,6 @@
 ## End-state over checklist
 
-Procedural rules name a default path to an end state; skip an already-satisfied step when live session evidence proves equivalence (explain only material deviations). Recollection never discharges a read trigger. No equivalence latitude where the observable step is itself the contract: big-effect gate record, discard ban, edit-mechanism discipline, `.agentctl/active/` writes, and any "never X" or "stop and ask" rule.
+Procedural rules name a default path to an end state; skip an already-satisfied step when live session evidence proves equivalence (explain only material deviations). Recollection never discharges a read trigger. No equivalence latitude where the observable step is itself the contract: big-effect gate record, discard ban, `.agentctl/active/` writes, and any "never X" or "stop and ask" rule.
 
 ## Latitude scales with the user's authorship
 

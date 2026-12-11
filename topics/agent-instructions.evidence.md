@@ -7112,3 +7112,38 @@ Contributing-model: 4-neon-high
   (`frontier-capability-review.md` register row).
 
 Contributing-model: fable-5.2
+
+## 2026-12-11 — edit mechanism is free; only a denied edit is bound
+
+- **Trigger (user-directed)** — sessions were spending tokens on end-of-turn
+  confessions of the form "Process slip: I appended the section with a shell
+  heredoc instead of the Edit tool". The user's reading: Claude's `Edit`
+  errors on a file it has not read, so the model sometimes writes a shell or
+  Python edit instead; that is fine, and the rule against it buys only
+  self-recrimination and a useless notification.
+- **Decision** — `AGENTS.global.md` § Edit mechanism (was "Edit mechanism
+  discipline") now permits any mechanism and says the choice is never a
+  lapse to report. The surviving sentence is the authorization core the
+  2026-11-14 entry kept the section for: an edit a permission mode or the
+  user denied is not made by another route. "Failed edits" left the ban, so
+  a mechanical refusal (unread file, anchor mismatch) may be redone by
+  script. `AGENTS/change-delivery.md` carries the same rule in long form.
+  `AGENTS.frontier.md` drops the section from its named no-latitude list;
+  what remains is a "never X" rule, which that list already covers.
+- **Superseded** — 2026-06-09 (b)/(c) and the 2026-11-14 "Kept" item (2)
+  treated the mechanism mandate itself as an observable-step contract.
+- **Not changed** — `AGENTS.codex.md` § File content writes still requires
+  `apply_patch` for authored content. Its stated reason is separate (clients
+  render a file-change item) and its placement was user-directed on
+  2026-10-23; flagged to the user rather than edited.
+- **Trace: append a section to an unread file** — the agent appends by
+  heredoc, later fixes a line with `Edit`, and reports neither choice.
+- **Trace: `Edit` prompts in 'Ask' mode and the user declines** — the agent
+  does not rerun the change through `sed`; it states the limit and stops.
+- **Trace: scripted rewrite with a wrong regex** — a silent no-op or
+  over-match is now possible where `Edit` would have errored. The packet's
+  "cheapest and verifiable" asks for a diff check; nothing enforces it.
+- **Restore trigger** — scripted edits landing wrong content unnoticed, or
+  a shell route used past a declined edit.
+
+Contributing-model: fable-5.2
