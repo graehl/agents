@@ -99,7 +99,7 @@ Read `GLOSSARY.agents.md` at entry (in `~/agents`, `rg -v 'Governs:' GLOSSARY.ag
 
 Read matching `topics/<name>.md` (repo first, else `~/agents/topics/`) before starting an activity; full `Governs:` triggers live in `~/agents/GLOSSARY.agents.md`.
 
-- **Documents for readers** (not working records; answer as asked, reader's words; read `writing` + genre): `writing`, `technical-writing`, `research-writing`, `paper-drafting`, `paper-projects`, `paper-venues`, `paper-writing`, `paper-reviewer`, `paper-attractiveness`, `successful-paper-forms`, `handout-writing`, `progress-report`, `blog-post-writing`, `research-blog-writing`, `story-writing`, `story-project-layout`, `document-writing`, `document-writing-browser-interactive`, `document-writing-printable`, `arxiv-submission`, `document-writing-figures`, `pareto-figures`, `result-visualization-templates`, `editing-long-docs`, `explanation-style`.
+- **Documents for readers** (not working records; answer as asked, reader's words; read `writing` + genre): `writing`, `technical-writing`, `research-writing`, `paper-drafting`, `paper-projects`, `paper-venues`, `paper-writing`, `paper-reviewer`, `paper-attractiveness`, `successful-paper-forms`, `handout-writing`, `progress-report`, `blog-post-writing`, `research-blog-writing`, `story-writing`, `story-project-layout`, `document-writing`, `document-writing-browser-interactive`, `document-writing-printable`, `arxiv-submission`, `document-writing-figures`, `markdown-math`, `pareto-figures`, `result-visualization-templates`, `editing-long-docs`, `explanation-style`.
 
 - **Research data and evidence.** `research-survey`, `claim-provenance`, `provenance-tracking`, `runs-ledger`, `verified-provenance`, `fine-tuning`, `mixed-policy-rl`, `cloud-gpu`, `document-annotation`, `on-deck`, `almanac`, `pdf`.
 
@@ -110,8 +110,6 @@ Read matching `topics/<name>.md` (repo first, else `~/agents/topics/`) before st
 - **Sessions, commits, and coordination.** `commits`, `handoffs`, `agentctl`, `agent-guard`, `AGENT_ENV_VARS`, `codex-session`, `at-scheduling`, `plan-grilling`, `doubt-skill`, `web-digest`.
 
 - **Instructions and project documents.** `agent-instructions`, `instruction-ablation`, `frontier-capability-review`, `evidence-ledger`, `glossary`, `topic-doc-format`, `project-directory`.
-
-- **Other activities.** `markdown-math`.
 <!-- END generated: activity routes -->
 
 # Language tooling

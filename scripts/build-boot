@@ -355,6 +355,7 @@ GROUPS = (
             "document-writing-printable",
             "arxiv-submission",
             "document-writing-figures",
+            "markdown-math",
             "pareto-figures",
             "result-visualization-templates",
             "editing-long-docs",
