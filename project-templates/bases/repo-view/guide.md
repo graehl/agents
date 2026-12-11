@@ -68,12 +68,23 @@ the rest of the walk finishes. Dashboard generation still precedes readiness.
 To limit what a shared address shows, link less from the root documents or
 publish a static build of a narrower `--root`.
 
-**Math in Markdown.** A `.md` document is read as GitHub Markdown with math
-written as YA renders it: `\(...\)` inline on one line, `\[...\]` display,
-and `$...$`. Inside a table row a formula keeps its own `|`: write
-`\(|x|\)` or `\(\|v\|\)` in a cell without escaping. Code is different:
-a `|` in a code span inside a table still needs `\|`, as on GitHub. Nothing
-inside inline code or a fenced block is read as math.
+**Math in Markdown.** A `.md` document is read as GitHub Markdown plus the
+math forms YA renders:
+
+- `\(...\)` on one line is inline math. Markdown never needs a parenthesis
+  escaped, so this takes nothing from plain text.
+- `\[...\]` is display math only as a block of its own: one whole line, or
+  `\[` and `\]` each alone on a line with no blank line between. Elsewhere
+  `\[` stays Markdown's escaped bracket, which plain text does need.
+- `$...$` and `$$...$$` are read as GitHub reads them.
+- In a table row, `\(...\)` keeps its own `|`: write `\(|x|\)` or
+  `\(\|v\|\)` in a cell without escaping. A `|` in a code span or in
+  `$...$` still splits the cell unless written `\|`, as on GitHub.
+
+Code spans, fenced and indented code, `<pre>` blocks and front matter are
+never read as math. One accommodation for extracted papers: a `\(` against
+or across a link label, as in `[\(Devlin et al.,](#r) [2019\)](#r)`, stays
+a parenthesis.
 
 ## Publish a static site
 

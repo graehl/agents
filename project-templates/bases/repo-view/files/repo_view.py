@@ -226,9 +226,15 @@ SECTION_HEADING = re.compile(
 OUTLINE_MIN_SECTIONS = 3
 MATH_ELEMENT = re.compile(r"(<math\b.*?</math>)", re.DOTALL)
 MATH_ANNOTATION = re.compile(r"<annotation\b.*?</annotation>", re.DOTALL)
-CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
-TABLE_DELIMITER_ROW = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*")
-DOLLAR_MATH = re.compile(r"\$(?!\s)([^$\n]*?)(?<![\s\\])\$(?!\d)")
+QUOTE_PREFIX = r"(?:\s*>)*\s*"
+CODE_FENCE = re.compile(QUOTE_PREFIX + r"(`{3,}|~{3,})")
+TABLE_DELIMITER_ROW = re.compile(
+    QUOTE_PREFIX + r"\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*"
+)
+LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|\d+[.)])\s")
+# A one-line display formula: the whole line, and not a bracketed number
+# such as the escaped citation `\[12\]` of an extracted paper.
+DISPLAY_LINE = re.compile(r"(\s*)\\\[(.*[^\s\d,;-].*)\\\](\s*)")
 
 
 def _table_rows(lines: list[str]) -> set[int]:
@@ -248,6 +254,51 @@ def _table_rows(lines: list[str]) -> set[int]:
     return rows
 
 
+def _code_lines(lines: list[str]) -> set[int]:
+    """Indexes of lines that are code or data, not prose: front matter, fenced
+    and indented code, and `<pre>` blocks."""
+    code: set[int] = set()
+    start = 0
+    if lines and lines[0].rstrip() == "---":
+        for end in range(1, len(lines)):
+            if lines[end].rstrip() in ("---", "..."):
+                code.update(range(end + 1))
+                start = end + 1
+                break
+    fence = ""
+    pre = in_list = False
+    blank_before = True
+    for index in range(start, len(lines)):
+        line = lines[index]
+        opened = CODE_FENCE.match(line)
+        if fence:
+            code.add(index)
+            mark = opened.group(1) if opened else ""
+            rest = line[opened.end() :].strip() if opened else "x"
+            if mark[:1] == fence[0] and len(mark) >= len(fence) and not rest:
+                fence = ""
+        elif pre:
+            code.add(index)
+            pre = "</pre>" not in line.lower()
+        elif opened:
+            code.add(index)
+            fence = opened.group(1)
+        elif "<pre" in line.lower():
+            code.add(index)
+            pre = "</pre>" not in line.lower()
+        elif not line.strip():
+            blank_before = True
+            continue
+        elif line.startswith(("    ", "\t")):
+            # Indented code follows a blank line (or more of itself) outside a list.
+            if not in_list and (blank_before or index - 1 in code):
+                code.add(index)
+        else:
+            in_list = bool(LIST_ITEM.match(line))
+        blank_before = False
+    return code
+
+
 def _math_without_pipes(tex: str) -> str:
     """The same formula with no `|` in its source, so a table cannot split a cell inside it."""
     out, i = [], 0
@@ -264,80 +315,88 @@ def _math_without_pipes(tex: str) -> str:
     return "".join(out)
 
 
+def _is_formula(line: str, start: int) -> bool:
+    """Whether the `\\(` at `start` opens math and not an escaped parenthesis.
+
+    Extracted papers escape the parentheses of citations, often across
+    link labels: `[\\(Devlin et al.,](#r1) [2019\\)](#r1)`.
+    """
+    end = line.find("\\)", start + 2)
+    if end < 0 or line[start - 1 : start] == "[" or line[end + 2 : end + 3] == "]":
+        return False
+    return "](" not in line[start:end]
+
+
+def _inline_math(line: str, in_table: bool) -> str:
+    """One prose line with each `\\(...\\)` outside a code span as dollar math."""
+    done, i = [], 0
+    while i < len(line):
+        if line[i] == "`":  # a code span closes at a run of the same length
+            run = len(line) - i - len(line[i:].lstrip("`"))
+            close = re.compile(r"(?<!`)`{%d}(?!`)" % run).search(line, i + run)
+            end = close.end() if close else len(line)
+            done.append(line[i:end])
+            i = end
+        elif line.startswith("\\(", i) and _is_formula(line, i):
+            end = line.index("\\)", i + 2)
+            body = line[i + 2 : end]
+            if in_table:
+                body = _math_without_pipes(body)
+            done.append(f"${body.strip()}$" if "`" in body else f"$`{body}`$")
+            i = end + 2
+        elif line[i] == "\\" and i + 1 < len(line):
+            done.append(line[i : i + 2])
+            i += 2
+        else:
+            done.append(line[i])
+            i += 1
+    return "".join(done)
+
+
 def gfm_math(text: str) -> str:
-    """GitHub Markdown in which `\\(...\\)` and `\\[...\\]` are math and math owns its pipes.
+    """GitHub Markdown in which `\\(...\\)` and `\\[...\\]` are math and bracket math owns its pipes.
 
     Pandoc's GitHub reader knows only dollar math, and like every GitHub
     table parser it splits a row at each `|` before it looks at anything
-    inline. Documents here write math as YA renders it: `\\(...\\)` inline
-    on one line, `\\[...\\]` display, and `$...$`. So outside code, each
-    bracket form becomes the dollar form the reader accepts, and on a table
-    row a `|` inside math is rewritten to the equivalent `\\vert` (`\\|` to
-    `\\Vert`): a formula in a cell needs no escaping. Code is untouched,
-    where a table still needs `\\|`.
+    inline. Documents here write math as YA renders it, so in prose:
+
+    - `\\(...\\)` on one line becomes inline dollar math, unless it wraps or
+      sits against a link label, where it is an escaped parenthesis. On a table row a
+      `|` inside it is rewritten to the equivalent `\\vert` (`\\|` to
+      `\\Vert`), so a formula in a cell needs no escaping.
+    - `\\[...\\]` becomes display math when it is a block of its own: a
+      whole line, or `\\[` alone on a line closed by `\\]` alone on a later
+      line before any blank one. Anywhere else `\\[` is Markdown's escaped
+      bracket, as in an extracted paper's `\\[12\\]`.
+
+    Dollar math is left exactly as written: a `$` is too often a price, so
+    a pipe inside `$...$` on a table row still splits the cell. Code spans,
+    fenced and indented code, `<pre>` blocks and front matter are untouched.
     """
     lines = text.split("\n")
     tables = _table_rows(lines)
+    code = _code_lines(lines)
     out: list[str] = []
-    fence = ""
-    display = False  # inside a \[ ... \] that spans lines
-    for index, line in enumerate(lines):
-        opened = CODE_FENCE.match(line)
-        if fence:
-            if (
-                opened
-                and opened.group(1)[0] == fence[0]
-                and len(opened.group(1)) >= len(fence)
-            ):
-                if not line.strip().strip(fence[0]):
-                    fence = ""
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if index in code:
             out.append(line)
-            continue
-        if opened and not display:
-            fence = opened.group(1)
-            out.append(line)
-            continue
-        protect = _math_without_pipes if index in tables else (lambda tex: tex)
-        done, i = [], 0
-        while i < len(line):
-            if display:
-                end = line.find("\\]", i)
-                if end < 0:
-                    done.append(line[i:])
-                    break
-                done.append(line[i:end] + "$$")
-                display, i = False, end + 2
-            elif line[i] == "`":  # a code span closes at a run of the same length
-                run = len(line) - i - len(line[i:].lstrip("`"))
-                close = re.compile(r"(?<!`)`{%d}(?!`)" % run).search(line, i + run)
-                end = close.end() if close else len(line)
-                done.append(line[i:end])
-                i = end
-            elif line.startswith("\\(", i) and "\\)" in line[i + 2 :]:
-                end = line.index("\\)", i + 2)
-                body = line[i + 2 : end]
-                if "`" in body:
-                    done.append("$" + protect(body).strip() + "$")
-                else:
-                    done.append("$`" + protect(body) + "`$")
-                i = end + 2
-            elif line.startswith("\\[", i):
-                done.append("$$")
-                display, i = True, i + 2
-            elif line[i] == "\\" and i + 1 < len(line):
-                done.append(line[i : i + 2])
-                i += 2
-            elif (
-                line[i] == "$"
-                and (found := DOLLAR_MATH.match(line, i))
-                and not line.startswith("$$", i)
-            ):
-                done.append("$" + protect(found.group(1)).rstrip() + "$")
-                i = found.end()
+        elif line.strip() == "\\[":
+            end = index + 1
+            while end < len(lines) and lines[end].strip() not in ("", "\\]"):
+                end += 1
+            if end < len(lines) and lines[end].strip() == "\\]" and end not in code:
+                out += [line.replace("\\[", "$$"), *lines[index + 1 : end]]
+                out.append(lines[end].replace("\\]", "$$"))
+                index = end
             else:
-                done.append(line[i])
-                i += 1
-        out.append("".join(done))
+                out.append(line)
+        elif (whole := DISPLAY_LINE.fullmatch(line)) and index not in tables:
+            out.append(f"{whole.group(1)}$${whole.group(2)}$${whole.group(3)}")
+        else:
+            out.append(_inline_math(line, index in tables))
+        index += 1
     return "\n".join(out)
 
 

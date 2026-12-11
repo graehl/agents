@@ -56,29 +56,49 @@ class GfmMathTest(unittest.TestCase):
     def test_bracket_forms_become_dollar_forms_outside_code(self) -> None:
         text = (
             "Inline \\(a_b * c_d\\), `code \\(x\\)`, \\\\(escaped\\\\), cost $5 and $6.\n"
-            "\n\\[\n\\sum_i |x_i|\n\\]\n\n```\n\\(fenced\\)\n```\n"
+            "\n\\[\n\\sum_i |x_i|\n\\]\n\n  \\[ a = b \\]\n\n```\n\\(fenced\\)\n```\n"
         )
         self.assertEqual(
             self.gfm_math(text),
             "Inline $`a_b * c_d`$, `code \\(x\\)`, \\\\(escaped\\\\), cost $5 and $6.\n"
-            "\n$$\n\\sum_i |x_i|\n$$\n\n```\n\\(fenced\\)\n```\n",
+            "\n$$\n\\sum_i |x_i|\n$$\n\n  $$ a = b $$\n\n```\n\\(fenced\\)\n```\n",
         )
 
-    def test_math_in_a_table_row_keeps_its_cell(self) -> None:
-        row = "| \\(|x| + \\|y\\|\\) and `[a\\|b]` and $|q|$ | \\(a \\mid b\\) |"
+    def test_bracket_math_in_a_table_row_keeps_its_cell(self) -> None:
+        row = "| \\(|x| + \\|y\\|\\) and `[a\\|b]` | \\(a \\mid b\\) |"
         text = "| a | b |\n|---|---|\n" + row + "\n\nAfter \\(|z|\\).\n"
         rendered = self.gfm_math(text)
         self.assertIn(
-            "| $`\\vert x\\vert  + \\Vert y\\Vert `$ and `[a\\|b]` and $\\vert q\\vert$ | $`a \\mid b`$ |",
+            "| $`\\vert x\\vert  + \\Vert y\\Vert `$ and `[a\\|b]` | $`a \\mid b`$ |",
             rendered,
         )
         self.assertIn(
             "After $`|z|`$.", rendered
         )  # outside a table a pipe is left alone
+        quoted = "> | a |\n> |---|\n> | \\(|x|\\) |\n"
+        self.assertIn("> | $`\\vert x\\vert `$ |", self.gfm_math(quoted))
+
+    def test_text_that_only_looks_like_math_is_unchanged(self) -> None:
+        for text in (
+            "| Hours | Fast ($) | Middle ($) | Slow ($) |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n",
+            "See \\[1\\] and [\\[20\\]](#page-16) and \\[text\\](url).\n",
+            "\\[12\\]\n",
+            "tasks [\\(Devlin et al.,](#p9) [2019\\)](#p9) and \\(see [x](y)\\).\n",
+            "Use \\[ as an escape.\n\n```\ncode\n```\n\nlater \\] end\n",
+            "\\[\nnever closed\n\nnext paragraph \\]\n",
+            "Para.\n\n    x = \\(a\\)\n",
+            "> ```\n> \\(quoted fence\\)\n> ```\n",
+            "<pre>\n\\(a\\)\n\\[\nb\n\\]\n</pre>\n",
+            "---\ntitle: \\(x\\)\n---\n",
+        ):
+            self.assertEqual(self.gfm_math(text), text)
+        self.assertEqual(  # indented text inside a list item is prose
+            self.gfm_math("- item\n\n    more \\(x\\)\n"), "- item\n\n    more $`x`$\n"
+        )
 
     @unittest.skipUnless(HAS_PANDOC, "pandoc renders documents")
     def test_pandoc_reads_the_result_as_math_in_two_cells(self) -> None:
-        text = "| a | b |\n|---|---|\n| \\(|x| + \\|y\\|\\) and $|q|$ | \\(a \\mid b\\) |\n"
+        text = "| a | b |\n|---|---|\n| \\(|x| + \\|y\\|\\) | \\(a \\mid b\\) |\n"
         html = subprocess.run(
             ["pandoc", "-f", "gfm", "-t", "html5", "--mathml"],
             input=self.gfm_math(text),
@@ -87,7 +107,7 @@ class GfmMathTest(unittest.TestCase):
             check=True,
         ).stdout
         self.assertEqual(html.count("<td"), 2)
-        self.assertEqual(html.count("<math"), 3)
+        self.assertEqual(html.count("<math"), 2)
 
 
 class RepoViewTest(unittest.TestCase):
