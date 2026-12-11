@@ -226,6 +226,121 @@ SECTION_HEADING = re.compile(
 OUTLINE_MIN_SECTIONS = 3
 MATH_ELEMENT = re.compile(r"(<math\b.*?</math>)", re.DOTALL)
 MATH_ANNOTATION = re.compile(r"<annotation\b.*?</annotation>", re.DOTALL)
+CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
+TABLE_DELIMITER_ROW = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*")
+DOLLAR_MATH = re.compile(r"\$(?!\s)([^$\n]*?)(?<![\s\\])\$(?!\d)")
+
+
+def _table_rows(lines: list[str]) -> set[int]:
+    """Indexes of the lines that belong to a pipe table: a header, its delimiter row, the body."""
+    rows: set[int] = set()
+    for i in range(1, len(lines)):
+        if (
+            "-" in lines[i]
+            and "|" in lines[i - 1]
+            and TABLE_DELIMITER_ROW.fullmatch(lines[i])
+        ):
+            rows.update((i - 1, i))
+            j = i + 1
+            while j < len(lines) and lines[j].strip() and "|" in lines[j]:
+                rows.add(j)
+                j += 1
+    return rows
+
+
+def _math_without_pipes(tex: str) -> str:
+    """The same formula with no `|` in its source, so a table cannot split a cell inside it."""
+    out, i = [], 0
+    while i < len(tex):
+        if tex.startswith("\\|", i):
+            out.append("\\Vert ")
+            i += 2
+        elif tex[i] == "\\" and i + 1 < len(tex):
+            out.append(tex[i : i + 2])
+            i += 2
+        else:
+            out.append("\\vert " if tex[i] == "|" else tex[i])
+            i += 1
+    return "".join(out)
+
+
+def gfm_math(text: str) -> str:
+    """GitHub Markdown in which `\\(...\\)` and `\\[...\\]` are math and math owns its pipes.
+
+    Pandoc's GitHub reader knows only dollar math, and like every GitHub
+    table parser it splits a row at each `|` before it looks at anything
+    inline. Documents here write math as YA renders it: `\\(...\\)` inline
+    on one line, `\\[...\\]` display, and `$...$`. So outside code, each
+    bracket form becomes the dollar form the reader accepts, and on a table
+    row a `|` inside math is rewritten to the equivalent `\\vert` (`\\|` to
+    `\\Vert`): a formula in a cell needs no escaping. Code is untouched,
+    where a table still needs `\\|`.
+    """
+    lines = text.split("\n")
+    tables = _table_rows(lines)
+    out: list[str] = []
+    fence = ""
+    display = False  # inside a \[ ... \] that spans lines
+    for index, line in enumerate(lines):
+        opened = CODE_FENCE.match(line)
+        if fence:
+            if (
+                opened
+                and opened.group(1)[0] == fence[0]
+                and len(opened.group(1)) >= len(fence)
+            ):
+                if not line.strip().strip(fence[0]):
+                    fence = ""
+            out.append(line)
+            continue
+        if opened and not display:
+            fence = opened.group(1)
+            out.append(line)
+            continue
+        protect = _math_without_pipes if index in tables else (lambda tex: tex)
+        done, i = [], 0
+        while i < len(line):
+            if display:
+                end = line.find("\\]", i)
+                if end < 0:
+                    done.append(line[i:])
+                    break
+                done.append(line[i:end] + "$$")
+                display, i = False, end + 2
+            elif line[i] == "`":  # a code span closes at a run of the same length
+                run = len(line) - i - len(line[i:].lstrip("`"))
+                close = re.compile(r"(?<!`)`{%d}(?!`)" % run).search(line, i + run)
+                end = close.end() if close else len(line)
+                done.append(line[i:end])
+                i = end
+            elif line.startswith("\\(", i) and "\\)" in line[i + 2 :]:
+                end = line.index("\\)", i + 2)
+                body = line[i + 2 : end]
+                if "`" in body:
+                    done.append("$" + protect(body).strip() + "$")
+                else:
+                    done.append("$`" + protect(body) + "`$")
+                i = end + 2
+            elif line.startswith("\\[", i):
+                done.append("$$")
+                display, i = True, i + 2
+            elif line[i] == "\\" and i + 1 < len(line):
+                done.append(line[i : i + 2])
+                i += 2
+            elif (
+                line[i] == "$"
+                and (found := DOLLAR_MATH.match(line, i))
+                and not line.startswith("$$", i)
+            ):
+                done.append("$" + protect(found.group(1)).rstrip() + "$")
+                i = found.end()
+            else:
+                done.append(line[i])
+                i += 1
+        out.append("".join(done))
+    return "\n".join(out)
+
+
 # A project page element that shows a directory: <details id="x" data-repo-dir="a/b">.
 DIRECTORY_MARK = re.compile(
     r"<[a-z][^>]*\bdata-repo-dir=\"([^\"]*)\"[^>]*>", re.IGNORECASE
@@ -418,7 +533,10 @@ class Renderer:
             return cached[1]
         text = path.read_text(encoding="utf-8", errors="replace")
         if self.pandoc:
-            body = self._pandoc(text, DOCUMENT_FORMATS[path.suffix.lower()], rel)
+            reader = DOCUMENT_FORMATS[path.suffix.lower()]
+            body = self._pandoc(
+                gfm_math(text) if reader == "gfm" else text, reader, rel
+            )
         else:
             body = (
                 '<p class="notice">pandoc is not installed where this server runs; '

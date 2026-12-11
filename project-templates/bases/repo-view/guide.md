@@ -68,6 +68,13 @@ the rest of the walk finishes. Dashboard generation still precedes readiness.
 To limit what a shared address shows, link less from the root documents or
 publish a static build of a narrower `--root`.
 
+**Math in Markdown.** A `.md` document is read as GitHub Markdown with math
+written as YA renders it: `\(...\)` inline on one line, `\[...\]` display,
+and `$...$`. Inside a table row a formula keeps its own `|`: write
+`\(|x|\)` or `\(\|v\|\)` in a cell without escaping. Code is different:
+a `|` in a code span inside a table still needs `\|`, as on GitHub. Nothing
+inside inline code or a fenced block is read as math.
+
 ## Publish a static site
 
 `python3 scripts/repo_view.py build` writes the same reachable set to `_site/`:

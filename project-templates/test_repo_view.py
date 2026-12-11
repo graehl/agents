@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -35,6 +36,58 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def source_module():
+    spec = importlib.util.spec_from_file_location("repo_view_source", SOURCE)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class GfmMathTest(unittest.TestCase):
+    """Bracket math becomes dollar math, and math in a table row holds no pipe."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.gfm_math = staticmethod(source_module().gfm_math)
+
+    def test_bracket_forms_become_dollar_forms_outside_code(self) -> None:
+        text = (
+            "Inline \\(a_b * c_d\\), `code \\(x\\)`, \\\\(escaped\\\\), cost $5 and $6.\n"
+            "\n\\[\n\\sum_i |x_i|\n\\]\n\n```\n\\(fenced\\)\n```\n"
+        )
+        self.assertEqual(
+            self.gfm_math(text),
+            "Inline $`a_b * c_d`$, `code \\(x\\)`, \\\\(escaped\\\\), cost $5 and $6.\n"
+            "\n$$\n\\sum_i |x_i|\n$$\n\n```\n\\(fenced\\)\n```\n",
+        )
+
+    def test_math_in_a_table_row_keeps_its_cell(self) -> None:
+        row = "| \\(|x| + \\|y\\|\\) and `[a\\|b]` and $|q|$ | \\(a \\mid b\\) |"
+        text = "| a | b |\n|---|---|\n" + row + "\n\nAfter \\(|z|\\).\n"
+        rendered = self.gfm_math(text)
+        self.assertIn(
+            "| $`\\vert x\\vert  + \\Vert y\\Vert `$ and `[a\\|b]` and $\\vert q\\vert$ | $`a \\mid b`$ |",
+            rendered,
+        )
+        self.assertIn(
+            "After $`|z|`$.", rendered
+        )  # outside a table a pipe is left alone
+
+    @unittest.skipUnless(HAS_PANDOC, "pandoc renders documents")
+    def test_pandoc_reads_the_result_as_math_in_two_cells(self) -> None:
+        text = "| a | b |\n|---|---|\n| \\(|x| + \\|y\\|\\) and $|q|$ | \\(a \\mid b\\) |\n"
+        html = subprocess.run(
+            ["pandoc", "-f", "gfm", "-t", "html5", "--mathml"],
+            input=self.gfm_math(text),
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        self.assertEqual(html.count("<td"), 2)
+        self.assertEqual(html.count("<math"), 3)
 
 
 class RepoViewTest(unittest.TestCase):
