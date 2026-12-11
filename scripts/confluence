@@ -6,16 +6,19 @@ environment when already exported, otherwise from sourcing the user's
 `~/keys.sh` in a throwaway shell and reading JIRA_API_TOKEN back over a
 pipe. The file is never printed, and no verb echoes the token.
 
-`put` is the only mutating verb. It refuses to write unless the caller
-states the version it edited, and it saves the replaced storage body under
-~/.cache/confluence-backups first, so a bad write is always recoverable
-locally as well as through Confluence's own version history.
+`put` (and `restore`, which calls it) replaces a page body. It refuses to
+write unless the caller states the version it edited, and it saves the
+replaced storage body under ~/.cache/confluence-backups first, so a bad write
+is always recoverable locally as well as through Confluence's own version
+history. `reply` adds a comment under an existing one and changes no page
+body; `comments` lists what there is to reply to.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -23,13 +26,14 @@ import urllib.parse
 import urllib.request
 from base64 import b64encode
 from datetime import datetime, timezone
+from html import unescape
 from pathlib import Path
 
 AGENTS_ROOT = Path(os.environ.get("AGENTS_DIR", Path.home() / "agents"))
 if str(AGENTS_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENTS_ROOT))
 
-import acli  # noqa: E402
+import acli
 
 KEYS_FILE = Path(os.environ.get("CONFLUENCE_KEYS_FILE", Path.home() / "keys.sh"))
 TOKEN_VARS = (
@@ -337,6 +341,87 @@ def cmd_put(args) -> dict:
     return result
 
 
+COMMENT_KINDS = ("footer", "inline")
+
+
+def _plain(storage: str) -> str:
+    """Storage-format markup as one line of text, for listing comments."""
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", storage)).split())
+
+
+def _comment_row(kind: str, comment: dict) -> dict:
+    return {
+        "id": str(comment.get("id")),
+        "kind": kind,
+        "parent": str(comment.get("parentCommentId") or ""),
+        "created": (comment.get("version") or {}).get("createdAt") or "",
+        "author": (comment.get("version") or {}).get("authorId") or "",
+        "status": comment.get("resolutionStatus") or comment.get("status") or "",
+        "text": _plain(_storage(comment)),
+    }
+
+
+def _replies(args, kind: str, comment_id: str, limit: int) -> list[dict]:
+    """A comment's whole reply thread, depth first, in thread order."""
+    rows: list[dict] = []
+    path = (
+        f"/api/v2/{kind}-comments/{comment_id}/children?body-format=storage&limit=100"
+    )
+    for child in _paged(args, path, limit):
+        child.setdefault("parentCommentId", comment_id)
+        rows.append(_comment_row(kind, child))
+        rows.extend(_replies(args, kind, str(child.get("id")), limit))
+    return rows
+
+
+def cmd_comments(args) -> dict:
+    rows: list[dict] = []
+    for kind in COMMENT_KINDS:
+        path = (
+            f"/api/v2/pages/{args.page_id}/{kind}-comments"
+            "?body-format=storage&limit=100"
+        )
+        for top in _paged(args, path, args.limit):
+            rows.append(_comment_row(kind, top))
+            rows.extend(_replies(args, kind, str(top.get("id")), args.limit))
+    return {
+        "name": "comments",
+        "columns": ["id", "kind", "parent", "created", "author", "status", "text"],
+        "rows": rows[: args.limit],
+    }
+
+
+def cmd_reply(args) -> dict:
+    body = (
+        sys.stdin.read()
+        if args.body_file == "-"
+        else Path(args.body_file).read_text(encoding="utf-8")
+    )
+    if not body.strip():
+        acli.die("refusing to post an empty comment", acli.ExitCode.DATA)
+    parent = _request(
+        args,
+        "GET",
+        f"/api/v2/{args.kind}-comments/{args.comment_id}?body-format=storage",
+    )
+    result = {
+        "kind": args.kind,
+        "parent": str(parent.get("id")),
+        "parent_text": _plain(_storage(parent))[:200],
+        "chars": len(body),
+    }
+    if args.dry_run:
+        result["dry_run"] = True
+        return result
+    payload = {
+        "parentCommentId": str(args.comment_id),
+        "body": {"representation": "storage", "value": body},
+    }
+    posted = _request(args, "POST", f"/api/v2/{args.kind}-comments", payload)
+    result["id"] = str(posted.get("id"))
+    return result
+
+
 def cmd_restore(args) -> dict:
     """Write a saved backup file back as a new version."""
     args.body_file = args.backup_file
@@ -347,7 +432,7 @@ def cmd_restore(args) -> dict:
 
 # --- wiring ---------------------------------------------------------------
 
-TABLE_VERBS = {"children", "versions", "search"}
+TABLE_VERBS = {"children", "versions", "search", "comments"}
 
 
 def build_parser():
@@ -401,6 +486,35 @@ def build_parser():
         sub.add_argument("page_id")
         sub.add_argument("--limit", type=int, default=100)
 
+    comments = subs.add_parser(
+        "comments",
+        help="List a page's footer and inline comments with their reply threads.",
+    )
+    comments.add_argument("page_id")
+    comments.add_argument("--limit", type=int, default=200)
+
+    reply = subs.add_parser(
+        "reply", help="Post a reply under an existing comment (ids from `comments`)."
+    )
+    reply.add_argument("comment_id")
+    reply.add_argument(
+        "--kind",
+        choices=COMMENT_KINDS,
+        required=True,
+        help="The parent comment's kind, as `comments` lists it.",
+    )
+    reply.add_argument(
+        "--body-file",
+        required=True,
+        metavar="FILE",
+        help="Storage-format HTML of the reply; - reads standard input.",
+    )
+    reply.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Fetch the parent comment and report sizes, post nothing.",
+    )
+
     search = subs.add_parser("search", help="Run a CQL search.")
     search.add_argument("cql", help="CQL, e.g. 'title ~ \"PII LP\"'")
     search.add_argument("--limit", type=int, default=25)
@@ -445,6 +559,8 @@ def build_parser():
         put,
         restore,
         search,
+        comments,
+        reply,
         *[subs.choices[v] for v in ("children", "versions", "whoami")],
     ):
         acli.add_standard_args(sub, allow_toon=True)

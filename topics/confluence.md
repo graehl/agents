@@ -29,6 +29,21 @@ speaks Confluence Cloud XHTML storage format.
    `put` aborts on version mismatch and writes a pre-write backup to
    `~/.cache/confluence-backups/<PAGE_ID>/`; recover via `confluence restore`.
 
+## Comments
+
+`~/bin/confluence comments <PAGE_ID>` lists a page's footer and inline
+comments with their reply threads (`id`, `kind`, `parent`, author account id,
+plain text). To answer one, post storage-format HTML under it:
+
+```bash
+~/bin/confluence reply <COMMENT_ID> --kind footer --body-file reply.html --dry-run
+~/bin/confluence reply <COMMENT_ID> --kind footer --body-file reply.html
+```
+
+`--kind` is the parent's kind as `comments` lists it. A reply cannot be
+edited or removed through the helper, so read the dry run's `parent_text`
+before posting.
+
 ## Wide and multi-column tables
 
 A bare `<table>` in Confluence Cloud storage format renders inside the narrow
