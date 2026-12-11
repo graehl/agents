@@ -295,30 +295,33 @@ def query_credit_use(project: str, table: str, since: str) -> dict[str, Any] | N
 
 
 def stopped_cluster_project(name: str, cluster_hash: str) -> str:
-    done = subprocess.run(
-        ["sky", "status", "--refresh", "-o", "json", "--", name],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    if done.returncode == 0:
-        records = json.loads(done.stdout)
-        if len(records) == 1:
-            record = records[0]
-            if (
-                record.get("name") == name
-                and record.get("status") == "STOPPED"
-                and record.get("cluster_hash") == cluster_hash
-                and cluster_hash
-            ):
-                projects = {
-                    m[1]
-                    for owner in record.get("owner") or []
-                    if (m := re.search(r"\[project_id=([\w.:-]+)\]$", owner))
-                }
-                if len(projects) == 1:
-                    return projects.pop()
+    try:
+        done = subprocess.run(
+            ["sky", "status", "--refresh", "-o", "json", "--", name],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        records = json.loads(done.stdout) if done.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        die(f"sky did not answer: {exc}", ExitCode.UNAVAILABLE)
+    if isinstance(records, list) and len(records) == 1:
+        record = records[0]
+        if (
+            record.get("name") == name
+            and record.get("status") == "STOPPED"
+            and record.get("cluster_hash") == cluster_hash
+            and cluster_hash
+        ):
+            projects = {
+                m[1]
+                for owner in record.get("owner") or []
+                if (m := re.search(r"\[project_id=([\w.:-]+)\]$", owner))
+            }
+            if len(projects) == 1:
+                return projects.pop()
     die(
         "Cannot verify the stopped cluster's GCP project from its SkyPilot owner identity.",
         ExitCode.UNAVAILABLE,

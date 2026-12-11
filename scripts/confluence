@@ -370,7 +370,9 @@ def _replies(args, kind: str, comment_id: str, limit: int) -> list[dict]:
     for child in _paged(args, path, limit):
         child.setdefault("parentCommentId", comment_id)
         rows.append(_comment_row(kind, child))
-        rows.extend(_replies(args, kind, str(child.get("id")), limit))
+        if len(rows) >= limit:
+            break
+        rows.extend(_replies(args, kind, str(child.get("id")), limit - len(rows)))
     return rows
 
 
@@ -382,8 +384,13 @@ def cmd_comments(args) -> dict:
             "?body-format=storage&limit=100"
         )
         for top in _paged(args, path, args.limit):
+            if len(rows) >= args.limit:
+                break
             rows.append(_comment_row(kind, top))
-            rows.extend(_replies(args, kind, str(top.get("id")), args.limit))
+            if len(rows) < args.limit:
+                rows.extend(
+                    _replies(args, kind, str(top.get("id")), args.limit - len(rows))
+                )
     return {
         "name": "comments",
         "columns": ["id", "kind", "parent", "created", "author", "status", "text"],

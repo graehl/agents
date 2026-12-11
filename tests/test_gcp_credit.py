@@ -249,6 +249,36 @@ class StatusCacheTest(unittest.TestCase):
             self.assertEqual(sky.call_args.args[0][:2], ["sky", "status"])
             self.assertEqual(self.account.call_args.args, ("paid-project",))
 
+    def test_unanswering_sky_status_is_unavailable_not_a_traceback(self):
+        self.sky.return_value = (
+            [
+                {
+                    "name": "bench",
+                    "cloud": "GCP",
+                    "status": "STOPPED",
+                    "cluster_hash": "hash",
+                }
+            ],
+            "ok",
+        )
+        timeout = gcp_credit.subprocess.TimeoutExpired("sky", 120)
+        for stdout, raised in (("not json", None), ("{}", None), ("", timeout)):
+            with (
+                self.subTest(stdout=stdout, raised=raised),
+                patch.object(gcp_credit.subprocess, "run") as sky,
+            ):
+                sky.side_effect = raised
+                sky.return_value.returncode = 0
+                sky.return_value.stdout = stdout
+                with self.assertRaises(SystemExit) as stopped:
+                    self.invoke(
+                        "sky-start", "bench", "--max-cost", "8", "--minutes", "60"
+                    )
+                self.assertEqual(
+                    stopped.exception.code, gcp_credit.ExitCode.UNAVAILABLE
+                )
+                self.assertEqual(sky.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
