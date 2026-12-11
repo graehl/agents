@@ -110,6 +110,8 @@ Read matching `topics/<name>.md` (repo first, else `~/agents/topics/`) before st
 - **Sessions, commits, and coordination.** `commits`, `handoffs`, `agentctl`, `agent-guard`, `AGENT_ENV_VARS`, `codex-session`, `at-scheduling`, `plan-grilling`, `doubt-skill`, `web-digest`.
 
 - **Instructions and project documents.** `agent-instructions`, `instruction-ablation`, `frontier-capability-review`, `evidence-ledger`, `glossary`, `topic-doc-format`, `project-directory`.
+
+- **Other activities.** `markdown-math`.
 <!-- END generated: activity routes -->
 
 # Language tooling

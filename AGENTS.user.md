@@ -146,6 +146,10 @@ root of the preferences below).
 - **Math is LaTeX:** use `\( ... \)` inline and `\[ ... \]` display in
   conversation (even in terminals); never Unicode pseudo-math (`x²`, `aᵢ`,
   `√n`, `∑`). Code/plain-text formats keep their own syntax.
+- **Math in `.md` documents:** the same `\( ... \)` on one line; display as
+  `\[` and `\]` each alone on a line. In a table cell a formula keeps its
+  own `|` unescaped; a pipe in code or text there is `\|`. Before writing a
+  table with math or changing a renderer, read `topics/markdown-math.md`.
 
 ## Copyable file references
 
