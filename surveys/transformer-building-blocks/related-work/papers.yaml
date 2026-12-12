@@ -1,0 +1,89 @@
+# Metadata manifest for surveys/transformer-building-blocks.
+#
+# One entry per paper the field map references. `verified: true` means the
+# citation was checked against a fetched source THIS repo can regenerate;
+# `verified: false` means it is pretrained-recall reconstruction and the
+# arxiv/venue/year/authors must be confirmed on a grounded pass. Do not cite
+# a verified:false entry as authoritative.
+#
+# Fields: key, title, authors, venue, year, arxiv/url, grounded (source
+# fetched?), verified (citation checked?), source (where a verified but
+# ungrounded citation was checked), fetched (date or null), short + concept_page
+# (once the paper earns a digest), cluster (survey.md section).
+#
+# Extracts are keyed by `key`, never by `short`: a short handle is assigned
+# later, and rekeying would orphan every extract a concept page cites.
+# Build and check them with `related-work fetch` / `related-work audit`.
+
+meta:
+  field_slug: transformer-building-blocks
+  coverage_cutoff: 2026-12-12
+  grounding_mode: grounded
+
+papers:
+  - key: knupp2026-async-attention
+    title: "Async Attention"
+    authors: [Jonas Knupp, Sohir Maskey, Philipp Scholl, Kristian Kersting]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2612.13771"
+    verified: true
+    grounded: true
+    fetched: 2026-12-12
+    concept_page: concepts/output-timing.md
+    cluster: output-timing
+  - key: cutler2025-stagformer
+    title: "StagFormer: Time Staggering Transformer Decoding for Running Layers In Parallel"
+    authors: [Dylan Cutler, Arun Kandoor, Nishanth Dikkala, Nikunj Saunshi, Xin Wang, Rina Panigrahy]
+    venue: arXiv preprint
+    year: 2025
+    arxiv: "2501.15665"
+    verified: true
+    grounded: true
+    fetched: 2026-12-12
+    concept_page: concepts/output-timing.md
+    cluster: output-timing
+  - key: zhang2025-ladder-residual
+    title: "Ladder-Residual: Parallelism-Aware Architecture for Accelerating Large Model Inference with Communication Overlapping"
+    authors: [Muru Zhang, Mayank Mishra, Zhongzhu Zhou, William Brandon, Jue Wang, Yoon Kim, Jonathan Ragan-Kelley, Shuaiwen Leon Song, Ben Athiwaratkun, Tri Dao]
+    venue: ICML
+    year: 2025
+    arxiv: "2501.06589"
+    verified: true
+    grounded: true
+    fetched: 2026-12-12
+    concept_page: concepts/output-timing.md
+    cluster: output-timing
+  - key: fu2026-sparda
+    title: "SparDA: Sparse Decoupled Attention for Efficient Long-Context LLM Inference"
+    authors: [Yaosheng Fu, Guangxuan Xiao, Xin Dong, Song Han, Oreste Villa]
+    venue: NeurIPS
+    year: 2026
+    arxiv: "2606.04511"
+    verified: true
+    grounded: true
+    fetched: 2026-12-12
+    concept_page: concepts/output-timing.md
+    cluster: output-timing
+  - key: zhang2026-scoutattention
+    title: "ScoutAttention: Efficient KV Cache Offloading via Layer-Ahead CPU Pre-computation for LLM Inference"
+    authors: [Qiuyang Zhang, Kai Zhou, Ding Tang, Kai Lu, Cheng Li, Zhenyu Yang, Peng Xu, Jiguang Wan]
+    venue: DAC
+    year: 2026
+    arxiv: "2603.27138"
+    verified: true
+    grounded: true
+    fetched: 2026-12-12
+    concept_page: concepts/output-timing.md
+    cluster: output-timing
+  - key: leviathan2023-speculative-decoding
+    title: "Fast Inference from Transformers via Speculative Decoding"
+    authors: [Yaniv Leviathan, Matan Kalman, Yossi Matias]
+    venue: ICML
+    year: 2023
+    arxiv: "2211.17192"
+    verified: true
+    grounded: true
+    fetched: 2026-12-12
+    concept_page: concepts/output-timing.md
+    cluster: decode-procedure
