@@ -227,6 +227,17 @@ Single sessions already reuse a warm Spot worker across their own sequential que
   - A tight benchmark uses `--aloneness 1` even at ordinary urgency. Set `--priority deadline` for an explicit wall-time deadline and give the reason in `--deadline-note`. `exclusive` and `deadline` express maximum aloneness and urgency respectively. Both permit sharing when necessary. Check the selected GPU’s other leases before interpreting benchmark timings. A deadline owner can lease the full GPU to reserve headroom.
 - **Reuse-vs-launch heuristic:** prefer reusing or extending a warm worker whenever (1) an idle GPU or `priority=normal` VRAM slot fits with `≥ 8 GiB` headroom, (2) a GPU on it frees within `< 20 min`, or (3) it already holds warm caches (`~/draft`, HF weights, dataset slice).
 
+### Spot audit and 30-minute idle reclaim (graehl, 2026-12-14)
+
+Before acquiring new Spot capacity (or when hitting a Spot quota limit), audit all running Spot workers—not just the local registry—so orphaned or stale-leased boxes are reclaimed instead of billing idle:
+
+1. **Inventory both sources:** check `agentctl spot list` **and** live cloud Spot instances owned by `graehl` across usable regions (AWS EC2 `instance-lifecycle=spot` with `owner=graehl`; `sky status` when GCP is in use) so unregistered workers are caught.
+2. **Quick idleness probe** on each running worker (SSH/SSM): inspect GPU utilization/VRAM (`nvidia-smi`), active compute/transfer jobs (`uptime`, `ps`, `tmux`/`screen`), and latest work-directory file modification time.
+3. **30-minute idle threshold → take ownership:** a Spot worker is reclaimable when GPU utilization is `0%` (`0 MiB` compute VRAM), no active training/eval/transfer process is running, and the latest work-dir write is `≥ 30 min` old—even if `agentctl spot` still shows leases whose owning session is no longer active in `agentctl others` or does not respond.
+   - **Preserve artifacts first:** check whether the worker's run artifacts/checkpoints are already local; if not, `rsync` them back (e.g., to `.scratch/<worker-id>-recovered/`) and note the path.
+   - **Reuse or terminate:** release stale leases (`agentctl spot release <id> --job <job> --all-sessions --immediate`), then either register/lease the worker for your job or terminate the cloud instance and run `agentctl spot terminate <id>`.
+   - Do not leave an idle Spot worker running merely because another session launched it or left a stale lease.
+
 ## `agy` execution, permissions, and teardown verification
 
 - Keep `colab ...` and `sky ...` invocations prefix-direct (avoid `env VAR=...`

@@ -28,7 +28,13 @@ Register live Spot workers and lease per-GPU VRAM via `agentctl spot`
 higher total throughput and avoiding cold-start/staging overhead); mark
 `priority=deadline` only when an explicit wall-time deadline is noted (*"for a
 meeting in X"*, *"paper deadline Y"*), and never terminate a shared worker
-while another session holds a lease.
+while another session holds an active lease. Before acquiring new Spot
+capacity, check both `agentctl spot list` and live cloud Spot instances owned
+by `graehl` across usable regions and probe each for idleness
+(`topics/cloud-gpu.md` § Spot audit and 30-minute idle reclaim): if idle for
+`≥ 30 min` with no active owning session, you are allowed to take ownership
+(pull back unretrieved artifacts, release stale leases, and reuse or
+terminate) (2026-12-14).
 
 ## Coordinated software-aesthetic rules
 
