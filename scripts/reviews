@@ -82,6 +82,11 @@ class Refused(Exception):
         self.code = code
 
 
+class NoHeader(Refused):
+    """A file under reviews/ with no `Change:` line: a note (a PR body draft,
+    say), not a broken change file, so it is counted rather than reported."""
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(microsecond=0)
 
@@ -175,6 +180,7 @@ class ChangeFile:
     error: str | None = (
         None  # set when the file could not be parsed; such files are reported, never acted on
     )
+    note: bool = False  # the parse failure is NoHeader: not a change file at all
 
     @property
     def bucket(self) -> str:
@@ -202,7 +208,7 @@ def parse_change_file(path: Path) -> ChangeFile:
         if m and seen is None:
             seen = m.group(1)
     if backend is None or not ids:
-        raise Refused(f"{path}: no `Change: <backend> <id...>` header line")
+        raise NoHeader(f"{path}: no `Change: <backend> <id...>` header line")
     if seen:
         try:
             parse_iso(seen)
@@ -227,7 +233,17 @@ def tracked_files(
             try:
                 out.append(parse_change_file(p))
             except Refused as exc:
-                out.append(ChangeFile(p, "", [], None, [], error=str(exc)))
+                out.append(
+                    ChangeFile(
+                        p,
+                        "",
+                        [],
+                        None,
+                        [],
+                        error=str(exc),
+                        note=isinstance(exc, NoHeader),
+                    )
+                )
     return out
 
 
@@ -568,7 +584,7 @@ def gerrit_merge_check(cfg: Config, rv: Review) -> dict[str, Any]:
 PR_FIELDS = (
     "number,title,state,isDraft,baseRefName,headRefName,headRefOid,url,createdAt,updatedAt,"
     "mergedAt,closedAt,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,"
-    "commits,comments,reviews,reviewRequests,author"
+    "commits,reviews,reviewRequests,author"
 )
 
 
@@ -614,7 +630,9 @@ def comment_events(
     out: list[dict[str, Any]] = []
     for c in items:
         by = (c.get("user") or c.get("actor") or {}).get("login")
-        text = _plain(c.get("body", ""))
+        # Only bot bodies are stripped: a person's `std::vector<b>` is code.
+        body = c.get("body") or ""
+        text = _plain(body) if is_bot(by, bots) else body
         base: dict[str, Any] = {"review": num, "by": by}
         if inline:
             base |= {
@@ -684,7 +702,8 @@ def github_issues(cfg: Config, ids: list[str]) -> list[Review]:
             )
         state = d.get("state", "").upper()
         if state == "CLOSED":
-            state = "ABANDONED" if d.get("state_reason") == "not_planned" else "CLOSED"
+            done = d.get("state_reason") in (None, "completed")
+            state = "CLOSED" if done else "ABANDONED"  # not_planned, duplicate
         else:
             state = "NEW"
         out.append(
@@ -738,7 +757,8 @@ def github_reviews(cfg: Config, ids: list[str]) -> list[Review]:
         for rv in d.get("reviews", []):
             # GitHub returns `"author": null` for a deleted (ghost) user.
             by = (rv.get("author") or {}).get("login")
-            body = _plain(rv.get("body", "")).strip()
+            body = rv.get("body") or ""
+            body = (_plain(body) if is_bot(by, bots) else body).strip()
             events.append(
                 {
                     "at": rv.get("submittedAt"),
@@ -878,13 +898,12 @@ def untracked_github(cfg: Config) -> list[dict[str, Any]]:
         ]
     )
     tracked = {
-        cid.split("#")[-1]
+        (cid.rpartition("#")[0] or repo, cid.split("#")[-1])
         for cf in tracked_files(cfg, ("open", "merged", "abandoned"))
-        if not cf.error
         for cid in cf.ids
     }
     return sorted(
-        (h for h in hits if str(h["number"]) not in tracked),
+        (h for h in hits if (repo, str(h["number"])) not in tracked),
         key=lambda h: h["number"],
     )
 
@@ -1094,9 +1113,9 @@ def skeleton(
 
 def render_sync(results: list[dict[str, Any]]) -> str:
     out: list[str] = []
-    notes = [r["file"] for r in results if r.get("skipped") and not r.get("ids")]
+    notes = [r["file"] for r in results if r.get("note")]
     for res in results:
-        if res.get("skipped") and not res.get("ids"):
+        if res.get("note"):
             continue  # a note without a `Change:` header; counted below
         out.append(
             f"{res['file']}  seen {res['seen'] or '(never)'}"
@@ -1137,7 +1156,8 @@ def render_sync(results: list[dict[str, Any]]) -> str:
     return "\n".join(out)
 
 
-HUMAN_KINDS = {"message", "inline", "vote", "edit", "state"}
+# `revision` counts: a maintainer pushing to our PR branch is news.
+HUMAN_KINDS = {"message", "inline", "vote", "edit", "state", "revision"}
 
 
 def human_logins(evs: list[dict[str, Any]], me: str | None = None) -> list[str]:
@@ -1303,12 +1323,15 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
     files = [
         locate(cfg, t, ("open", "merged", "abandoned")) for t in args.change
     ] or tracked_files(cfg, buckets)
-    if not files:
+    discover = cfg.kind == "github" and not args.change and not args.no_discover
+    if not files and not discover:
         raise Refused(
             f"nothing tracked under {cfg.reviews_dir}", acli.ExitCode.NOT_FOUND
         )
     now = utc_now()
-    me = gh_login() if cfg.kind == "github" else None
+    # Whose activity is not news. Gerrit has no "current user" query over
+    # SSH, so it comes from config; without it OTHERS is not computed.
+    me = cfg.backend.get("user") or (gh_login() if cfg.kind == "github" else None)
     results = []
     for cf in files:
         if cf.error or not supported(cfg, cf.backend):
@@ -1324,6 +1347,7 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
                         "ids": cf.ids,
                         "seen": cf.seen,
                         "skipped": why,
+                        "note": cf.note,
                         "reviews": [],
                         "new_events": [],
                     },
@@ -1346,7 +1370,7 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
             "ticket": ticket_of(cfg, cf, reviews),
             "reviews": [r.as_dict() for r in reviews],
             "new_events": evs,
-            "others": human_logins(evs, me),
+            "others": human_logins(evs, me) if me else [],
             "merge_check": merge,
             "terminal": terminal_bucket(cfg, reviews),
         }
@@ -1368,8 +1392,15 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
                 res["marked"] = True
         results.append(acli.commentary(commentary_for(res), value=res))
     text = render_sync(results)
-    if cfg.kind == "github" and not args.change and not args.no_discover:
-        untracked = untracked_github(cfg)
+    if discover:
+        # Runs after files were written: a search failure (rate limit, auth)
+        # must not discard the catch-up already recorded above.
+        try:
+            untracked = untracked_github(cfg)
+        except Refused as exc:
+            untracked = []
+            results.append({"untracked_error": str(exc)})
+            text += f"\nuntracked-thread search unavailable: {exc}"
         if untracked:
             results.append(
                 acli.commentary(

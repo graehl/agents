@@ -295,6 +295,34 @@ def test_comment_events_mark_bots_and_late_edits_and_strip_markup():
     assert reviews.human_logins(evs, me="me") == ["maint"]
 
 
+def test_markup_is_stripped_from_bots_only():
+    code = "Use std::vector<b> and x <a ; y> ok"
+    item = {"body": code, "created_at": "2026-12-07T01:00:00Z"}
+    human = reviews.comment_events([{**item, "user": {"login": "maint"}}], "7", set())
+    assert human[0]["text"] == code
+    bot = reviews.comment_events([{**item, "user": {"login": "x[bot]"}}], "7", set())
+    assert bot[0]["text"] != code
+
+
+def test_render_sync_counts_notes_but_reports_broken_change_files():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        cfg = _config("github", root)
+        cfg.reviews_dir.mkdir()
+        (cfg.reviews_dir / "body.md").write_text("# a PR body draft\n")
+        (cfg.reviews_dir / "bad-issue7.md").write_text(
+            "Change: issue o/r#7\nSeen: yesterday\n"
+        )
+        files = {cf.path.name: cf for cf in reviews.tracked_files(cfg)}
+        assert files["body.md"].note and not files["bad-issue7.md"].note
+        results = [
+            {"file": n, "seen": None, "skipped": cf.error, "note": cf.note}
+            for n, cf in files.items()
+        ]
+        text = reviews.render_sync(results)
+        assert "ISO-8601" in text and "1 files without" in text, text
+
+
 def test_split_quiet_keeps_people_and_failures_and_counts_the_rest():
     evs = [
         {"kind": "message", "by": "maint", "text": "hi"},

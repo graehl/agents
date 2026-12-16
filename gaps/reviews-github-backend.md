@@ -24,4 +24,5 @@ k2-fsa/sherpa-onnx open PR #4357 (reviews, inline comments, 62 check runs)
 and merged PRs; the human-vote projection and `statusCheckRollup` names read
 correctly. Still unverified: team-shaped `reviewRequests` and `sync --mark`
 end to end on GitHub.
+
 Contributing-model: opus-5.5

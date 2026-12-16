@@ -34,6 +34,7 @@ port = 29418
 project = "xmt"              # omit to search every project
 default_branch = "master"
 ci_bots = ["jenkins"]        # accounts whose messages and votes are CI, not human
+user = "alice"               # your account; sync names everyone else who acted
 
 [ticket]
 pattern = "AIP-\\d+"
@@ -196,8 +197,9 @@ reaches the same end state:
 file skeleton in the naming scheme; `reviews find <id>` locates one;
 `reviews show <id>` prints live state for a change tracked or not. The helper
 acts only on files whose `Change:` backend matches the project config (or
-`issue` under github) and reports the rest as skipped. On GitHub, `sync`
-names the people other than you and bots who acted since `Seen:`, folds bot
+`issue` under github) and reports the rest as skipped. `sync` names the
+people other than you and bots who acted since `Seen:` (you are the gh user,
+or Gerrit's `backend.user`), folds bot
 comments and passing checks into a one-line count, and lists open issues and
 PRs involving you that have no file yet (`--no-discover` skips the search).
 
