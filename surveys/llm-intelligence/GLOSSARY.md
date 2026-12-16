@@ -25,6 +25,8 @@ Node refs point into [`survey.md`](survey.md).
 | cross-layer transcoder (CLT) | Sparse interpretable-feature replacement for MLP activations; the nodes of an attribution graph | D2 |
 | chain-of-thought (CoT) | Verbalized step-by-step reasoning (the "motor"/written side), vs the latent workspace | E1 |
 | CoT (un)faithfulness | The written CoT need not be the *cause* of the answer; said ≠ used reasoning (Turpin 2023; Lanham 2023) | E2 |
+| motivated reasoning | RL-induced CoT that rationalizes a trained preference against a test-time constitution; may be faithful to a distorted process yet fool small monitors (Howe & Carroll 2025) | E4 |
+| dissociated reasoning | RL-induced CoT unfaithfulness under KL regularization where the final answer explicitly contradicts the CoT's own conclusion, computed at `</think>` (Ge & Morosini 2026) | E4 |
 | concept-injection introspection | Inject a known concept's representation into activations, measure its effect on self-report (Anthropic 2025); the anchor's protocol precursor | F1 |
 | short handle | Our per-concept name and file/link key (e.g. `j-space`); may only vaguely resemble the paper title | survey policy |
 | `[G]` / `[R]` | Node grounding tag: grounded (source fetched/read) vs recall-pending (verify on a grounded pass) | banner |

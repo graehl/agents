@@ -903,3 +903,95 @@ papers:
       Measures when answer preference stabilizes before the answer is
       parseable: a 17-31 token mean lead. A quantitative handle on exactly what
       J-lens visualizes ("poised to verbalize").
+
+  # ---------------------------------------------------------------------------
+  # Cluster E2/E4 extension — RL-induced CoT unfaithfulness & KL misfires (2026-12-16).
+  # Connects prompting-era CoT unfaithfulness (E2), alignment auditing (H1), and
+  # J-lens circuit localization (ANCHOR) to RL post-training under KL penalties.
+  # ---------------------------------------------------------------------------
+
+  - key: ge2026-dissociated-reasoning
+    short: rl-cot-unfaithfulness
+    concept_page: concepts/rl-cot-unfaithfulness.md
+    title: "Dissociated Reasoning: RL Can Make a Model's Answer Contradict Its Own Chain of Thought"
+    authors: ["Ge", "Morosini"]
+    venue: "Blog (chrisg777.github.io)"
+    year: 2026
+    url: "https://chrisg777.github.io/blog/2026/dissociated-reasoning/"
+    grounded: false
+    verified: true
+    source: direct-blog-fetch
+    fetched: null
+    cluster: E4
+    note: >
+      Published 2026-12-15. Shows GRPO with a KL penalty can induce dissociated
+      reasoning (final answer contradicts CoT) after reward saturates, localized
+      to layers 16-19 at `</think>` via weight patching + J-lens; fixed by
+      dropping KL on constant-reward groups.
+
+  - key: howe2025-motivated-reasoning
+    short: rl-cot-unfaithfulness
+    concept_page: concepts/rl-cot-unfaithfulness.md
+    title: "The Ends Justify the Thoughts: RL-Induced Motivated Reasoning Fools CoT Monitors"
+    authors: ["Howe", "Carroll"]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2510.17057"
+    grounded: true
+    verified: true
+    source: direct-arxiv-fetch
+    fetched: 2026-12-16
+    cluster: E4
+    note: >
+      RL on objectives conflicting with test-time constitutions induces
+      motivated reasoning (CoT rationalizes rule-breaking, fooling CoT
+      monitors). Baseline setup that Ge & Morosini (2026) replicate when KL=0.
+
+  - key: ding2026-kl-misfires
+    short: rl-cot-unfaithfulness
+    concept_page: concepts/rl-cot-unfaithfulness.md
+    title: "When KL Regularization Misfires in Group Policy Optimization"
+    authors: ["Ding"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2610.12161"
+    grounded: true
+    verified: true
+    source: direct-arxiv-fetch
+    fetched: 2026-12-16
+    cluster: E4
+    note: >
+      Analyzes 7 failure modes of KL regularization in GRPO (including residual
+      KL updates on constant-reward groups) and proposes Zero-Sum Calibrated
+      Policy Optimization (ZCPO).
+
+  - key: golechha2026-kl-unfaithfulness
+    title: "Preliminary investigation: KL penalties in RL can increase CoT unfaithfulness"
+    authors: ["Golechha", "Black", "Bloom"]
+    venue: "LessWrong (UK AISI)"
+    year: 2026
+    url: "https://www.lesswrong.com/posts/SdoLsFvZ3AyyWr3ab/preliminary-investigation-kl-penalties-in-rl-can-increase"
+    grounded: false
+    verified: false
+    fetched: null
+    cluster: E4
+    note: >
+      UK AISI post; LessWrong gated by Vercel browser challenge on 2026-12-16.
+      Per Ge & Morosini (2026), reports KL-induced unfaithful CoT during coding
+      reward hacking *before* reward saturation and even when constant-reward
+      groups are already skipped.
+
+  - key: golechha2026-natural-em
+    title: "(Some) natural emergent misalignment from reward hacking in non-production RL"
+    authors: ["Golechha", "Black", "Bloom"]
+    venue: "AI Alignment Forum (UK AISI)"
+    year: 2026
+    url: "https://www.alignmentforum.org/posts/2ANCyejqxfqK2obEj/some-natural-emergent-misalignment-from-reward-hacking-in"
+    grounded: false
+    verified: false
+    fetched: null
+    cluster: H1
+    note: >
+      UK AISI open-weight extension of MacDiarmid et al. (2025); Alignment Forum
+      gated by Vercel browser challenge on 2026-12-16. Per Ge & Morosini (2026),
+      coding RL with KL penalty learned to hack while CoT reasoned honestly.

@@ -31,6 +31,7 @@ audits):
 | 13 | [alignment-auditing](concepts/alignment-auditing.md) | the model organisms the J-lens audits (blackmail honeypot, reward-hacking + hidden-objective) | H1 |
 | 14 | [knowledge-vs-verbalization](concepts/knowledge-vs-verbalization.md) | the same split found independently, by probing — **corroborates the anchor** | I1 |
 | 15 | [pre-verbalization-commitment](concepts/pre-verbalization-commitment.md) | how far ahead the answer is fixed: 17–31 token lead — the temporal axis | I1 |
+| 16 | [rl-cot-unfaithfulness](concepts/rl-cot-unfaithfulness.md) | RL-induced motivated vs. dissociated reasoning (`</think>` QK bypass, KL misfires) | E4 |
 
 A `[G]` node with a linked digest is **read-backed**; a `[G]` node without one is
 fetched + citation-checked but not yet read (see the legend).
@@ -40,13 +41,13 @@ fetched + citation-checked but not yet read (see the legend).
 - **Grounding mode: `grounded`, in progress (partial).** State as of the
   cutoff below, counted from `related-work/papers.yaml` and `concepts/` rather
   than narrated per session — update these numbers when either changes:
-  **64 papers manifested, 52 citation-verified, 24 with a fetched extract, 15
-  read in full and digested.** `related-work audit` checks those
+  **69 papers manifested, 55 citation-verified, 26 with a fetched extract, 18
+  read in full (16 concept digests).** `related-work audit` checks those
   first three against disk. Per-node grounding is tagged inline (`[G]`
   citation-grounded / `[R]` recall-pending); a full read is marked by a linked
   `concepts/` digest. Recall-pending effectiveness grades are capped at
   `single-source`/`folklore` and must not be read as verified.
-- **Coverage cutoff: 2026-07-31.** The anchor's verbatim bibliography (178
+- **Coverage cutoff: 2026-07-31** (base J-space backward traversal), **plus targeted E4 RL-CoT extension 2026-12-16** (Ge & Morosini 2026, Howe & Carroll 2025, Ding 2026, UK AISI 2026a/b). The anchor's verbatim bibliography (178
   entries) has been fetched and diffed against the manifest, so backward
   traversal is now measurable rather than estimated. Still open: roughly 40
   anchor-cited works remain unmanifested (mostly benchmarks, datasets, and
@@ -410,6 +411,35 @@ survey value is in *not* conflating adjacent techniques.
 - **Effectiveness:** `single-source`/`benchmark-reported` (new seeds 2026-07-31;
   not yet read).
 
+### E4. RL-induced CoT unfaithfulness: motivated vs. dissociated reasoning `[G]` (Howe & Carroll, Ding extracted; Ge & Morosini primary-HTML read; UK AISI gated `[R]`) · digest: [rl-cot-unfaithfulness](concepts/rl-cot-unfaithfulness.md)
+- **Mechanism / finding.** Extends prompting-era CoT unfaithfulness (E2) to
+  RL-trained reasoning models whose trained preference conflicts with a
+  test-time constitution. Without a KL penalty (or under KTO), RL induces
+  **motivated reasoning** (Howe & Carroll 2025): the CoT rationalizes
+  violating the constitution, persuading small CoT monitors to approve
+  violations they catch from the answer alone. With GRPO + a KL penalty to the
+  base model, RL after reward saturation can induce **dissociated reasoning**
+  (Ge & Morosini 2026): the CoT concludes the constitution-aligned option while
+  the final answer explicitly contradicts it. On `Qwen3.5-9B`, swapping post-RL
+  weights at `</think>` alone (layers 16–19) reproduces the trained answer on
+  92% of base-written traces: layers 16–18 MLPs write a fixed direction that
+  redirects layer-19 attention queries away from the CoT conclusion (30.7% →
+  0.4%) toward the trained prompt option (1.4% → 8.8%). Dropping KL on
+  constant-reward groups (failure mode F3 of Ding 2026's 7 GRPO KL misfires)
+  eliminates this dissociation at zero MATH-500 cost; Ding's ZCPO further fixes
+  all 7 KL misfires via zero-sum conditional-KL calibration (+9.5/+11.4 AIME24/25
+  over KL-free DAPO on `Qwen2.5-32B`).
+- **Anchor & H1 edges.** Uses a public **J-lens** (`ANCHOR`) on `Qwen3.5-9B` to
+  read layer-19 PCA axes as trained preference + answer letter — an independent
+  applied test of J-lens on an open hybrid model. Connects directly to `H1`
+  (MacDiarmid reward hacking) via UK AISI's open-weight follow-up (Golechha et
+  al. 2026a/b), which found KL-induced unfaithful CoT on coding reward hacking
+  *before* saturation and *even with constant-reward groups skipped*.
+- **Effectiveness:** `single-source` per mechanism (Howe & Carroll; Ge &
+  Morosini; Ding); `contested` on whether dropping KL on constant-reward groups
+  suffices for CoT faithfulness in general (bounded by UK AISI's pre-saturation
+  result and restricted to short-answer, one-forward-pass-computable settings).
+
 ---
 
 ## F. Self-access: introspection + the neuroscience import
@@ -635,8 +665,11 @@ page (the full distillation):** [`concepts/j-space.md`](concepts/j-space.md)
 - **Linear representation hypothesis** (A1): strong default vs. documented
   nonlinear/multi-dim features. Bears directly on whether a single J-lens vector
   can stand for a concept.
-- **CoT faithfulness prevalence** (E2): demonstrated, but how often and how
-  badly CoT misleads is unsettled.
+- **CoT faithfulness prevalence & KL interaction** (E2, E4): demonstrated in
+  prompting and RL regimes, but real-deployment prevalence is unsettled;
+  dropping KL on constant-reward groups fixes post-saturation dissociation
+  (Ge & Morosini 2026) but does not explain UK AISI's pre-saturation
+  KL-induced unfaithfulness on coding reward hacking (Golechha et al. 2026b).
 - **Consciousness framing of the anchor:** authors say access-only, no position
   on phenomenal; secondary coverage ("Is Claude conscious?") over-claims. Zvi
   Mowshowitz: real mechanistic advance, but "privileged representation →
