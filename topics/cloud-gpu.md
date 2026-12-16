@@ -233,9 +233,9 @@ Before acquiring new Spot capacity (or when hitting a Spot quota limit), audit a
 
 1. **Inventory both sources:** check `agentctl spot list` **and** live cloud Spot instances owned by `graehl` across usable regions (AWS EC2 `instance-lifecycle=spot` with `owner=graehl`; `sky status` when GCP is in use) so unregistered workers are caught.
 2. **Quick idleness probe** on each running worker (SSH/SSM): inspect GPU utilization/VRAM (`nvidia-smi`), active compute/transfer jobs (`uptime`, `ps`, `tmux`/`screen`), and latest work-directory file modification time.
-3. **30-minute idle threshold → take ownership:** a Spot worker is reclaimable when GPU utilization is `0%` (`0 MiB` compute VRAM), no active training/eval/transfer process is running, and the latest work-dir write is `≥ 30 min` old—even if `agentctl spot` still shows leases whose owning session is no longer active in `agentctl others` or does not respond.
+3. **30-minute idle threshold → take ownership:** a Spot worker is reclaimable when GPU utilization is `0%` (`0 MiB` compute VRAM), no active training/eval/transfer process is running, the latest work-dir write is `≥ 30 min` old, and no owning session is active. Silence alone does not establish inactivity. If ownership is uncertain, leave the worker and leases intact until resolved.
    - **Preserve artifacts first:** check whether the worker's run artifacts/checkpoints are already local; if not, `rsync` them back (e.g., to `.scratch/<worker-id>-recovered/`) and note the path.
-   - **Reuse or terminate:** release stale leases (`agentctl spot release <id> --job <job> --all-sessions --immediate`), then either register/lease the worker for your job or terminate the cloud instance and run `agentctl spot terminate <id>`.
+   - **Reuse or terminate:** recheck ownership and leases before acting. Never release another session’s active lease or terminate a worker while one remains. Release only stale leases (`agentctl spot release <id> --job <job> --session <stale-owner-id> --immediate`), then either register/lease the worker for your job or terminate the cloud instance and run `agentctl spot terminate <id>`.
    - Do not leave an idle Spot worker running merely because another session launched it or left a stale lease.
 
 ## `agy` execution, permissions, and teardown verification

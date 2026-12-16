@@ -94,3 +94,13 @@ Contributing-model: 4-neon
 `i-06c5c198672953bbb` (`g7e.8xlarge`, `us-east-2c`, `$2.4336/hr`) finished its last job on `2026-12-11T07:45Z` but retained two stale `agentctl spot` leases (`mc-hack-31b-fullft`, `cs-mix-gla-train`) from ended sessions. Later sessions saw it (`4656a255` hit `MaxSpotInstanceCountExceeded` in `us-east-2c`; `ef6684ba` explicitly left it alone as "not mine") and never probed it for idleness, leaving it at `0%` GPU / `0.00` load for ~74.4 hours (`~$181` idle spend out of `~$237` total) until manually audited and terminated.
 
 - **Change:** Added the pre-acquisition Spot audit and 30-minute idle-reclaim rule to `AGENTS.user.md` § GPU Spot workers and `topics/cloud-gpu.md` § Spot audit and 30-minute idle reclaim (graehl, 2026-12-14).
+
+## 2026-12-16 — Silent owners and overlapping job names
+
+Contributing-model: 6.3-Astra
+
+The Dec 14 incident involved ended sessions. A busy owner can miss a
+message while its worker sits idle. A second owner can also claim the
+same job name during artifact recovery. Recheck before teardown and use
+`--session` because `agentctl spot release --help` confirms that
+`--all-sessions` releases a matching job across owners.
