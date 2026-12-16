@@ -78,6 +78,12 @@ class GfmMathTest(unittest.TestCase):
         quoted = "> | a |\n> |---|\n> | \\(|x|\\) |\n"
         self.assertIn("> | $`\\vert x\\vert `$ |", self.gfm_math(quoted))
 
+    def test_only_block_pre_suppresses_later_math(self) -> None:
+        for line in ("Wrap output in `<pre>` blocks.", "<pre-view>"):
+            self.assertEqual(self.gfm_math(line + "\n\\(x\\)\n"), line + "\n$`x`$\n")
+        block = '   <PRE class="sample">\n\\(x\\)\n</PRE>\n'
+        self.assertEqual(self.gfm_math(block + "\\(y\\)\n"), block + "$`y`$\n")
+
     def test_text_that_only_looks_like_math_is_unchanged(self) -> None:
         for text in (
             "| Hours | Fast ($) | Middle ($) | Slow ($) |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n",

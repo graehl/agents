@@ -283,7 +283,7 @@ def _code_lines(lines: list[str]) -> set[int]:
         elif opened:
             code.add(index)
             fence = opened.group(1)
-        elif "<pre" in line.lower():
+        elif re.match(r" {0,3}<pre(?=\s|>|$)", line, re.IGNORECASE):
             code.add(index)
             pre = "</pre>" not in line.lower()
         elif not line.strip():
