@@ -432,13 +432,13 @@ survey value is in *not* conflating adjacent techniques.
 - **Anchor & H1 edges.** Uses a public **J-lens** (`ANCHOR`) on `Qwen3.5-9B` to
   read layer-19 PCA axes as trained preference + answer letter — an independent
   applied test of J-lens on an open hybrid model. Connects directly to `H1`
-  (MacDiarmid reward hacking) via UK AISI's open-weight follow-up (Golechha et
-  al. 2026a/b), which found KL-induced unfaithful CoT on coding reward hacking
-  *before* saturation and *even with constant-reward groups skipped*.
-- **Effectiveness:** `single-source` per mechanism (Howe & Carroll; Ge &
-  Morosini; Ding); `contested` on whether dropping KL on constant-reward groups
-  suffices for CoT faithfulness in general (bounded by UK AISI's pre-saturation
-  result and restricted to short-answer, one-forward-pass-computable settings).
+  (MacDiarmid reward hacking) through a possible coding analogue. Ge &
+  Morosini cite Golechha et al. (2026b) `[R]` as reporting unfaithful CoT
+  before reward saturation even when constant-reward groups were skipped.
+- **Effectiveness:** `single-source` per mechanism (Howe & Carroll, Ge &
+  Morosini, Ding). Ge & Morosini test the fix in short-answer settings
+  where a single forward pass can compute the answer. Whether it suffices
+  for coding remains open.
 
 ---
 
@@ -668,8 +668,8 @@ page (the full distillation):** [`concepts/j-space.md`](concepts/j-space.md)
 - **CoT faithfulness prevalence & KL interaction** (E2, E4): demonstrated in
   prompting and RL regimes, but real-deployment prevalence is unsettled;
   dropping KL on constant-reward groups fixes post-saturation dissociation
-  (Ge & Morosini 2026) but does not explain UK AISI's pre-saturation
-  KL-induced unfaithfulness on coding reward hacking (Golechha et al. 2026b).
+  (Ge & Morosini 2026). Whether that intervention also prevents
+  unfaithful reasoning before saturation on coding tasks remains open.
 - **Consciousness framing of the anchor:** authors say access-only, no position
   on phenomenal; secondary coverage ("Is Claude conscious?") over-claims. Zvi
   Mowshowitz: real mechanistic advance, but "privileged representation →

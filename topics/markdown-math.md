@@ -43,7 +43,8 @@ two differ the contract wins (graehl, 2026-12-11).
 
 ## Renderers
 
-Both implement this contract; change them together.
+Keep both renderers aligned when changing this contract. They currently
+differ on escaped brackets in running text.
 
 - **Repository web view** (`project-templates/bases/repo-view/`):
   `gfm_math` in `files/repo_view.py` rewrites the bracket forms to the

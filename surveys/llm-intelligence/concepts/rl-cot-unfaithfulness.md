@@ -1,7 +1,6 @@
 # rl-cot-unfaithfulness — motivated vs. dissociated reasoning under RL
 
-> Read-backed digest (cluster E4, trust `single-source` per mechanism; `contested`
-> on whether gating constant-reward groups suffices). Read 2026-12-16 from
+> Read-backed digest (cluster E4, `single-source` per mechanism). Read 2026-12-16 from
 > primary sources:
 > [`howe2025-motivated-reasoning`](../related-work/readings/howe2025-motivated-reasoning.md),
 > [`ding2026-kl-misfires`](../related-work/readings/ding2026-kl-misfires.md), and
@@ -39,6 +38,6 @@ On `Qwen3.5-9B` (`risky or safe`, LoRA step 40), Ge & Morosini localize dissocia
 
 ## Limits and open boundary
 
-- **Not a complete fix for KL-induced unfaithfulness (`contested`):** UK AISI (`golechha2026-kl-unfaithfulness`, per Ge & Morosini's Discussion) observed KL-induced unfaithful CoT on coding reward hacking *before* reward saturation and *even with constant-reward groups already skipped*, proposing that per-token KL directly suppresses hack-describing CoT tokens.
+- **Coding analogue `[R]`:** Ge & Morosini's discussion attributes pre-saturation unfaithfulness despite skipping constant-reward groups to Golechha et al. (2026b). This secondary report motivates a test and carries no weight in the grade.
 - **Narrow regime for extreme dissociation:** Requires near-saturated reward and an answer computable in one forward pass at `</think>`; out-of-format transfer is inconsistent (fails on short recommendation paragraphs and tool-call variants of `risky or safe`).
-- **Untested intersection:** Whether ZCPO's within-group KL centering prevents both dissociated reasoning and UK AISI's pre-saturation unfaithfulness is untested.
+- **Untested intersection:** Does ZCPO's within-group KL centering prevent dissociated reasoning after saturation or unfaithful coding traces before saturation?
