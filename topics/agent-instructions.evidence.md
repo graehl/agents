@@ -7147,3 +7147,34 @@ Contributing-model: fable-5.2
   a shell route used past a declined edit.
 
 Contributing-model: fable-5.2
+
+## 2026-12-16 — add /compliance pre-public-release audit skill
+
+- **Trigger (user-directed)** — user requested a `/compliance` skill for a
+  one-time pre-public-release audit of a web/mobile app with server-stored
+  user accounts/data (sole-proprietorship baseline: COPPA, GDPR webfonts,
+  CIPA session replay, CAN-SPAM, CA ARL / AB 2863, DMCA § 512(c)), explicitly
+  forbidding mid-development triggering and allowing only manual `/compliance`
+  plus a brief boot trigger for public release.
+- **Decision** — added `skills/compliance/SKILL.md` with
+  `disable-model-invocation: true` (blocking harness auto-invocation
+  mid-development) and added a 10-word route (`first/public release of
+  web/mobile app with user accounts → compliance`) to the `AGENTS.global.md`
+  Skills line.
+- **Trace: mid-development feature PR adding Google Fonts or signup form** —
+  not a public release and `disable-model-invocation: true` prevents harness
+  auto-triggering; agent does not interrupt development with compliance
+  warnings.
+- **Trace: user asks to prepare public launch of a free web app with user
+  accounts and no subscriptions** — boot route points to `compliance` (or
+  user invokes `/compliance`); CA ARL is marked `N/A` (payment-gated), DMCA
+  is marked `N/A` if uploads are private/absent, while GDPR webfonts, CIPA
+  replay, COPPA actual-knowledge/ToS, and CalOPPA privacy policy are audited.
+- **Trace: user invokes `/compliance` on a paid SaaS with public uploads** —
+  CA ARL (AB 2863 checkout disclosure + separate consent + ≥3-yr log +
+  click-to-cancel) and DMCA § 512(c) ($6/3-yr USCO registration + sole-prop
+  home-address disclosure tradeoff) both fire with concrete codebase checks;
+  CCPA/CPRA is not falsely flagged below statutory thresholds.
+- **Status** — `assumed` until exercised on a real public-release audit.
+
+Contributing-model: 4-neon

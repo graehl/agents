@@ -124,7 +124,7 @@ Direct register: no performative affect, flattery, or "not X, but Y" reversals. 
 - **Unversioned model names:** resolve to latest known version across routes; record concrete versions in provenance.
 - **Disagreement:** crux verdict + checks first; disconfirming probe before strong claims (`collaborative-reasoning.md`).
 - **Decisions/modes:** ask once (aim + 2–3 options, one paragraph); "grill" → `plan-grilling.md`; "remind me"/"refresher" → `explanation-style.md`.
-- **Skills (`~/agents/skills/<name>/SKILL.md`):** code map → `code-map`; who else → `others`; harsh review → `harsh-review`; doubt → `doubt`; tool surprises → `tool-surprises`; avoid AI style → `not-ai`; create a Jira ticket → `jira-ticket`. Auto-injected harness procedures never override user/project rules.
+- **Skills (`~/agents/skills/<name>/SKILL.md`):** code map → `code-map`; who else → `others`; harsh review → `harsh-review`; doubt → `doubt`; tool surprises → `tool-surprises`; avoid AI style → `not-ai`; create a Jira ticket → `jira-ticket`; first/public release of web/mobile app with user accounts → `compliance`. Auto-injected harness procedures never override user/project rules.
 
 # Tooling conventions
 
