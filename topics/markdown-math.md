@@ -19,7 +19,8 @@ two differ the contract wins (graehl, 2026-12-11).
 - **Inline math:** `\(...\)`, opening and closing on one line.
 - **Display math:** `\[` alone on a line, the formula, then `\]` alone on a
   line, with no blank line between. A short one may be one whole line:
-  `\[ a = b \]`.
+  `\[ a = b \]`. Use the multiline form for numbers and ranges like
+  `12` or `1-3`. Repo-view preserves `\[12\]` as a citation.
 - **In a table cell:** write the formula as anywhere else. A `|` or `\|`
   inside `\(...\)` belongs to the formula and never ends the cell:
   `| \(|x| \le \|v\|\) | next cell |` is two cells.
