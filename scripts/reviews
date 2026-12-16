@@ -57,6 +57,21 @@ GERRIT_ID_RE = re.compile(r"^I[0-9a-f]{8,40}$")
 URL_RE = re.compile(r"https?://[^\s<>]+")
 MESSAGE_CHARS = 1200  # of a change message or comment body kept in an event line
 CLOSED = {"MERGED", "ABANDONED", "CLOSED"}
+# Review bots that comment as ordinary GitHub users (CodeRabbit posts PR
+# conversation comments as `coderabbitai`, without the `[bot]` suffix).
+GITHUB_BOTS = ("coderabbitai",)
+# Markup that bot comments wrap around their text: invisible in GitHub's
+# rendering, and the image URLs inside it would otherwise be kept by `_short`.
+HTML_NOISE_RE = re.compile(
+    r"<!--.*?-->|</?(?:picture|source|img|details|summary|sub|sup|br|dl|dd|dt"
+    r"|div|span|p|b|i|strong|em|a|table|thead|tbody|tr|td|th|ul|ol|li|code"
+    r"|pre|blockquote|h[1-6])\b[^>]*>",
+    re.DOTALL | re.IGNORECASE,
+)
+MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+EDIT_SLACK_S = 60  # an update this soon after creation is not reported as an edit
+# Verdicts collapsed to a count in text output; anything else is listed.
+CI_QUIET = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 
 
 class Refused(Exception):
@@ -179,7 +194,9 @@ def parse_change_file(path: Path) -> ChangeFile:
     for line in lines:
         m = CHANGE_RE.match(line)
         if m and backend is None:
-            backend, ids = m.group(1), m.group(2).split()
+            # `<https://...>` after an id is a reader's link, not an id.
+            backend = m.group(1)
+            ids = [t for t in m.group(2).split() if not t.startswith("<")]
             continue
         m = SEEN_RE.match(line)
         if m and seen is None:
@@ -559,15 +576,152 @@ def gh_json(args: list[str]) -> Any:
     return json.loads(run(["gh", *args]))
 
 
+def gh_pages(path: str) -> list[Any]:
+    """Every item of a paginated REST list. Bare `--paginate` concatenates
+    one JSON array per page and `--slurp` needs gh >= 2.48, so emit one
+    item per line instead."""
+    out = run(["gh", "api", path, "--paginate", "--jq", ".[] | tojson"])
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
+def gh_login() -> str | None:
+    """The gh user, whose own comments are not news to a catch-up."""
+    try:
+        return run(["gh", "api", "user", "--jq", ".login"]).strip() or None
+    except Refused:
+        return None
+
+
+def github_bots(cfg: Config) -> set[str]:
+    return {*GITHUB_BOTS, *cfg.backend.get("ci_bots", [])}
+
+
+def is_bot(login: str | None, bots: set[str]) -> bool:
+    return bool(login) and (login.endswith("[bot]") or login in bots)
+
+
+def _plain(text: str) -> str:
+    """Comment text as GitHub renders it, less markup and inline images."""
+    return MD_IMAGE_RE.sub("", HTML_NOISE_RE.sub(" ", text or ""))
+
+
+def comment_events(
+    items: list[dict[str, Any]], num: str, bots: set[str], *, inline: bool = False
+) -> list[dict[str, Any]]:
+    """Events for REST comments (issue conversation or PR inline): one per
+    comment, plus an `edit` event when it was changed after posting — a
+    reviewer who amends an answer an hour later moves nothing else."""
+    out: list[dict[str, Any]] = []
+    for c in items:
+        by = (c.get("user") or c.get("actor") or {}).get("login")
+        text = _plain(c.get("body", ""))
+        base: dict[str, Any] = {"review": num, "by": by}
+        if inline:
+            base |= {
+                "file": c.get("path"),
+                "line": c.get("line") or c.get("original_line"),
+                "revision": (c.get("commit_id") or "")[:9],
+            }
+        kind = "bot" if is_bot(by, bots) else ("inline" if inline else "message")
+        width = 160 if inline else MESSAGE_CHARS
+        out.append(
+            {
+                **base,
+                "at": c.get("created_at"),
+                "kind": kind,
+                "text": _short(text, width),
+            }
+        )
+        created, updated = c.get("created_at"), c.get("updated_at")
+        if created and updated and epoch(updated) - epoch(created) > EDIT_SLACK_S:
+            out.append(
+                {
+                    **base,
+                    "at": updated,
+                    "kind": "bot" if kind == "bot" else "edit",
+                    "text": f"edited {created}: " + _short(text, width),
+                }
+            )
+    return out
+
+
+def github_issues(cfg: Config, ids: list[str]) -> list[Review]:
+    """Issues tracked like reviews: conversation, edits, cross-references,
+    and close/reopen, from the issue timeline. A closed issue reads `CLOSED`
+    (completed) or `ABANDONED` (not planned)."""
+    repo = str(cfg.backend["repo"])
+    bots = github_bots(cfg)
+    out: list[Review] = []
+    for raw in ids:
+        r, _, num = raw.rpartition("#")
+        r = r or repo
+        d = gh_json(["api", f"repos/{r}/issues/{num}"])
+        timeline = gh_pages(f"repos/{r}/issues/{num}/timeline?per_page=100")
+        events = comment_events(
+            [t for t in timeline if t.get("event") == "commented"], num, bots
+        )
+        for t in timeline:
+            kind = t.get("event")
+            by = (t.get("actor") or {}).get("login")
+            if kind == "cross-referenced":
+                src = (t.get("source") or {}).get("issue") or {}
+                what = "PR" if src.get("pull_request") else "issue"
+                text = f"referenced from {what} #{src.get('number')} {src.get('title', '')}"
+            elif kind in {"closed", "reopened"}:
+                text = kind
+            elif kind == "renamed":
+                text = "renamed to " + str((t.get("rename") or {}).get("to"))
+            else:
+                continue
+            events.append(
+                {
+                    "at": t.get("created_at"),
+                    "review": num,
+                    "kind": "bot" if is_bot(by, bots) else "state",
+                    "by": by,
+                    "text": text.strip(),
+                }
+            )
+        state = d.get("state", "").upper()
+        if state == "CLOSED":
+            state = "ABANDONED" if d.get("state_reason") == "not_planned" else "CLOSED"
+        else:
+            state = "NEW"
+        out.append(
+            Review(
+                number=num,
+                branch="issue",
+                status=state,
+                url=d.get("html_url", ""),
+                subject=d.get("title", ""),
+                created=d.get("created_at"),
+                updated=d.get("updated_at"),
+                revision={"number": d.get("comments"), "sha": None},
+                ci=[],
+                human=[],
+                submittable={},
+                reviewers=sorted(
+                    {e["by"] for e in events if e.get("by") and e["kind"] != "bot"}
+                ),
+                events=sorted(events, key=lambda e: e["at"] or ""),
+            )
+        )
+    return out
+
+
 def github_reviews(cfg: Config, ids: list[str]) -> list[Review]:
     repo = str(cfg.backend["repo"])
+    bots = github_bots(cfg)
     out: list[Review] = []
     for raw in ids:
         r, _, num = raw.rpartition("#")
         r = r or repo
         num = num.lstrip("#")
         d = gh_json(["pr", "view", num, "-R", r, "--json", PR_FIELDS])
-        inline = gh_json(["api", f"repos/{r}/pulls/{num}/comments", "--paginate"])
+        inline = gh_pages(f"repos/{r}/pulls/{num}/comments?per_page=100")
+        # REST conversation comments carry `updated_at`, which `gh pr view`
+        # omits; without it an edited maintainer comment goes unnoticed.
+        convo = gh_pages(f"repos/{r}/issues/{num}/comments?per_page=100")
         events: list[dict[str, Any]] = []
         for c in d.get("commits", []):
             events.append(
@@ -579,39 +733,20 @@ def github_reviews(cfg: Config, ids: list[str]) -> list[Review]:
                     "text": f"commit {c['oid'][:9]} {_short(c.get('messageHeadline', ''), 80)}",
                 }
             )
-        for c in d.get("comments", []):
-            events.append(
-                {
-                    "at": c.get("createdAt"),
-                    "review": num,
-                    "kind": "message",
-                    # GitHub returns `"author": null` for a deleted (ghost) user.
-                    "by": (c.get("author") or {}).get("login"),
-                    "text": _short(c.get("body", ""), MESSAGE_CHARS),
-                }
-            )
+        events += comment_events(convo, num, bots)
+        events += comment_events(inline, num, bots, inline=True)
         for rv in d.get("reviews", []):
+            # GitHub returns `"author": null` for a deleted (ghost) user.
+            by = (rv.get("author") or {}).get("login")
+            body = _plain(rv.get("body", "")).strip()
             events.append(
                 {
                     "at": rv.get("submittedAt"),
                     "review": num,
-                    "kind": "vote",
-                    "by": (rv.get("author") or {}).get("login"),
+                    "kind": "bot" if is_bot(by, bots) else "vote",
+                    "by": by,
                     "text": rv.get("state", "")
-                    + (": " + _short(rv["body"], 200) if rv.get("body") else ""),
-                }
-            )
-        for c in inline:
-            events.append(
-                {
-                    "at": c.get("created_at"),
-                    "review": num,
-                    "kind": "inline",
-                    "by": (c.get("user") or {}).get("login"),
-                    "file": c.get("path"),
-                    "line": c.get("line") or c.get("original_line"),
-                    "revision": (c.get("commit_id") or "")[:9],
-                    "text": _short(c.get("body", "")),
+                    + (": " + _short(body, 200) if body else ""),
                 }
             )
         ci = []
@@ -700,15 +835,57 @@ def github_reviews(cfg: Config, ids: list[str]) -> list[Review]:
 # ------------------------------------------------------------- operations ---
 
 
+def supported(cfg: Config, backend: str) -> bool:
+    """A `Change:` backend this config can fetch: its own kind, or `issue`
+    (a GitHub issue tracked like a review) under a github config."""
+    return backend == cfg.kind or (backend == "issue" and cfg.kind == "github")
+
+
 def fetch(cfg: Config, cf: ChangeFile) -> list[Review]:
-    if cf.backend != cfg.kind:
+    if not supported(cfg, cf.backend):
         raise Refused(
             f"{cf.path.name}: Change: backend {cf.backend!r} but config is {cfg.kind!r}"
         )
+    if cf.backend == "issue":
+        return github_issues(cfg, cf.ids)
     return (
         gerrit_reviews(cfg, cf.ids)
         if cfg.kind == "gerrit"
         else github_reviews(cfg, cf.ids)
+    )
+
+
+def untracked_github(cfg: Config) -> list[dict[str, Any]]:
+    """Open issues and PRs in the repo that involve the gh user (authored,
+    commented, mentioned, assigned) and have no tracking file in any bucket:
+    a thread where someone pinged us is invisible until it has a file."""
+    repo = str(cfg.backend["repo"])
+    hits = gh_json(
+        [
+            "search",
+            "issues",
+            "--repo",
+            repo,
+            "--involves",
+            "@me",
+            "--state",
+            "open",
+            "--include-prs",
+            "--limit",
+            "100",
+            "--json",
+            "number,title,url,isPullRequest,updatedAt",
+        ]
+    )
+    tracked = {
+        cid.split("#")[-1]
+        for cf in tracked_files(cfg, ("open", "merged", "abandoned"))
+        if not cf.error
+        for cid in cf.ids
+    }
+    return sorted(
+        (h for h in hits if str(h["number"]) not in tracked),
+        key=lambda h: h["number"],
     )
 
 
@@ -779,7 +956,11 @@ def state_table(
         "|---|---|---|---|---|---|---|",
     ]
     for r in reviews:
-        rev = f"{'ps' if cfg.kind == 'gerrit' else 'c'}{r.revision.get('number')} {(r.revision.get('sha') or '')[:9]}"
+        rev = (
+            f"{r.revision.get('number')} comments"
+            if r.branch == "issue"
+            else f"{'ps' if cfg.kind == 'gerrit' else 'c'}{r.revision.get('number')} {(r.revision.get('sha') or '')[:9]}"
+        )
         s = review_summary(r.as_dict(), merge.get(r.number))
         rows.append(
             f"| [{r.number}]({r.url}) | {r.branch} | {r.status} | {rev} "
@@ -843,7 +1024,9 @@ def terminal_bucket(cfg: Config, reviews: list[Review]) -> str | None:
         return None
     default = [r for r in reviews if r.branch == cfg.default_branch]
     judged = default or reviews
-    return "merged" if any(r.status == "MERGED" for r in judged) else "abandoned"
+    # CLOSED is a GitHub issue closed as completed: resolved, filed with merges.
+    done = {"MERGED", "CLOSED"}
+    return "merged" if any(r.status in done for r in judged) else "abandoned"
 
 
 def move_to(cf: ChangeFile, cfg: Config, bucket: str) -> Path:
@@ -865,20 +1048,26 @@ def slugify(subject: str, cfg: Config, ticket: str | None, words: int = 5) -> st
     return "-".join(text.split()[:words]) or "change"
 
 
-def change_key(cfg: Config, ids: list[str]) -> str:
+def change_key(cfg: Config, ids: list[str], backend: str | None = None) -> str:
     if cfg.kind == "gerrit":
         return ids[0][:9]
-    return "pr" + "-".join(i.split("#")[-1] for i in ids)
+    prefix = "issue" if backend == "issue" else "pr"
+    return prefix + "-".join(i.split("#")[-1] for i in ids)
 
 
 def skeleton(
-    cfg: Config, ids: list[str], subject: str, ticket: str | None
+    cfg: Config,
+    ids: list[str],
+    subject: str,
+    ticket: str | None,
+    backend: str | None = None,
 ) -> tuple[str, str]:
-    key = change_key(cfg, ids)
+    backend = backend or cfg.kind
+    key = change_key(cfg, ids, backend)
     name = (
         "-".join(p for p in (ticket, slugify(subject, cfg, ticket), key) if p) + ".md"
     )
-    lines = [f"# {subject}", "", f"Change: {cfg.kind} {' '.join(ids)}"]
+    lines = [f"# {subject}", "", f"Change: {backend} {' '.join(ids)}"]
     if ticket:
         link = cfg.ticket_url.format(ticket=ticket) if cfg.ticket_url else ticket
         lines.append(f"Ticket: {ticket}" + (f" <{link}>" if link != ticket else ""))
@@ -905,7 +1094,10 @@ def skeleton(
 
 def render_sync(results: list[dict[str, Any]]) -> str:
     out: list[str] = []
+    notes = [r["file"] for r in results if r.get("skipped") and not r.get("ids")]
     for res in results:
+        if res.get("skipped") and not res.get("ids"):
+            continue  # a note without a `Change:` header; counted below
         out.append(
             f"{res['file']}  seen {res['seen'] or '(never)'}"
             + (f"  → {res['moved_to']}" if res.get("moved_to") else "")
@@ -914,6 +1106,12 @@ def render_sync(results: list[dict[str, Any]]) -> str:
             out.append(f"  skipped: {res['skipped']}")
             continue
         for r in res["reviews"]:
+            if r["branch"] == "issue":
+                out.append(
+                    f"  {r['number']} issue {r['status']} "
+                    f"{r['revision'].get('number')} comments"
+                )
+                continue
             s = review_summary(r, res.get("merge_check", {}).get(r["number"]))
             out.append(
                 f"  {r['number']} {r['branch']} {r['status']} rev {r['revision'].get('number')} "
@@ -921,12 +1119,65 @@ def render_sync(results: list[dict[str, Any]]) -> str:
                 f"human {s['human'] or '—'}  submit {s['submittable'] or '—'}"
             )
         evs = res["new_events"]
-        out.append(f"  new since seen: {len(evs)}")
-        for e in evs:
+        shown, quiet = split_quiet(evs)
+        people = res.get("others", [])
+        out.append(
+            f"  new since seen: {len(evs)}"
+            + (f"  OTHERS: {', '.join(people)}" if people else "")
+        )
+        for e in shown:
             where = f" {e['file']}:{e['line']}" if e.get("file") else ""
             out.append(
                 f"    {e['at']} {e['review']} {e['kind']:<8} {e.get('by') or '-'}{where}  {e['text']}"
             )
+        if quiet:
+            out.append("    + " + quiet)
+    if notes:
+        out.append(f"({len(notes)} files without a `Change:` header ignored)")
+    return "\n".join(out)
+
+
+HUMAN_KINDS = {"message", "inline", "vote", "edit", "state"}
+
+
+def human_logins(evs: list[dict[str, Any]], me: str | None = None) -> list[str]:
+    """Who, other than bots, CI, and `me`, did something since the watermark:
+    the people whose activity a catch-up must not miss."""
+    return list(
+        dict.fromkeys(
+            e["by"]
+            for e in evs
+            if e["kind"] in HUMAN_KINDS and e.get("by") and e["by"] != me
+        )
+    )
+
+
+def split_quiet(evs: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str]:
+    """Events worth a line, and a one-line count of the rest: bot comments
+    and passing GitHub checks, which otherwise bury a maintainer's reply."""
+    shown, bots, passed = [], {}, 0
+    for e in evs:
+        if e["kind"] == "bot":
+            bots[e.get("by") or "-"] = bots.get(e.get("by") or "-", 0) + 1
+        elif e["kind"] == "ci" and str(e.get("text")) in CI_QUIET:
+            passed += 1
+        else:
+            shown.append(e)
+    parts = [f"{n} by {b}" for b, n in bots.items()]
+    if passed:
+        parts.append(f"{passed} passing checks")
+    return shown, ("quiet: " + ", ".join(parts)) if parts else ""
+
+
+def render_untracked(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return ""
+    out = ["untracked open threads involving you (reviews new <N> --write):"]
+    for h in rows:
+        what = "PR" if h.get("isPullRequest") else "issue"
+        out.append(
+            f"  {what} #{h['number']} updated {h.get('updatedAt')}  {h['title']}  {h['url']}"
+        )
     return "\n".join(out)
 
 
@@ -946,18 +1197,22 @@ def commentary_for(res: dict[str, Any]) -> str:
     head = f"**{res['file']}** — " + " · ".join(parts)
     if not evs:
         return head + ". Nothing new since " + (res["seen"] or "tracking began") + "."
+    shown, quiet = split_quiet(evs)
+    people = res.get("others", [])
     noticed = []
-    for e in evs[:12]:
+    for e in shown[:12]:
         where = f" `{e['file']}:{e['line']}`" if e.get("file") else ""
         noticed.append(
             f"{e['review']} {e['kind']} by {e.get('by') or '-'}{where}: {e['text']}"
         )
-    more = f" (+{len(evs) - 12} more)" if len(evs) > 12 else ""
+    more = f" (+{len(shown) - 12} more)" if len(shown) > 12 else ""
     tail = " Moved to `" + res["moved_to"] + "`." if res.get("moved_to") else ""
     return (
         head
+        + (f". **Activity by others: {', '.join(people)}**" if people else "")
         + f". New since {res['seen'] or 'tracking began'} ({len(evs)}){more}: "
         + " — ".join(noticed)
+        + (f" ({quiet})" if quiet else "")
         + "."
         + tail
     )
@@ -1053,9 +1308,10 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
             f"nothing tracked under {cfg.reviews_dir}", acli.ExitCode.NOT_FOUND
         )
     now = utc_now()
+    me = gh_login() if cfg.kind == "github" else None
     results = []
     for cf in files:
-        if cf.error or cf.backend != cfg.kind:
+        if cf.error or not supported(cfg, cf.backend):
             why = (
                 cf.error
                 or f"backend {cf.backend!r}; this project's config is {cfg.kind!r}"
@@ -1090,6 +1346,7 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
             "ticket": ticket_of(cfg, cf, reviews),
             "reviews": [r.as_dict() for r in reviews],
             "new_events": evs,
+            "others": human_logins(evs, me),
             "merge_check": merge,
             "terminal": terminal_bucket(cfg, reviews),
         }
@@ -1110,22 +1367,39 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
                 res["seen"] = mark
                 res["marked"] = True
         results.append(acli.commentary(commentary_for(res), value=res))
-    return results, render_sync(results)
+    text = render_sync(results)
+    if cfg.kind == "github" and not args.change and not args.no_discover:
+        untracked = untracked_github(cfg)
+        if untracked:
+            results.append(
+                acli.commentary(
+                    f"{len(untracked)} open thread(s) involving you have no tracking file.",
+                    value={"untracked": untracked},
+                )
+            )
+            text += "\n" + render_untracked(untracked)
+    return results, text
 
 
 def cmd_show(cfg: Config, args) -> tuple[Any, str]:
     try:
         cf = locate(cfg, args.change, ("open", "merged", "abandoned"))
         ids = cf.ids
+        reviews = fetch(cfg, cf)
     except Refused as exc:
         if exc.code != acli.ExitCode.NOT_FOUND:
             raise
         ids = [args.change]
         if cfg.kind == "gerrit":
             ids = [gerrit_change_id(cfg, args.change)[0]]
-    reviews = (
-        gerrit_reviews(cfg, ids) if cfg.kind == "gerrit" else github_reviews(cfg, ids)
-    )
+            reviews = gerrit_reviews(cfg, ids)
+        else:
+            num = args.change.split("#")[-1]
+            repo = args.change.rpartition("#")[0] or str(cfg.backend["repo"])
+            d = gh_json(["api", f"repos/{repo}/issues/{num}"])
+            reviews = (github_reviews if d.get("pull_request") else github_issues)(
+                cfg, ids
+            )
     data = [r.as_dict() for r in reviews]
     res = {
         "file": " ".join(ids),
@@ -1141,23 +1415,26 @@ def cmd_show(cfg: Config, args) -> tuple[Any, str]:
 
 
 def cmd_new(cfg: Config, args) -> tuple[Any, str]:
+    backend = cfg.kind
     if cfg.kind == "gerrit":
         cid, subject = gerrit_change_id(cfg, args.change)
         ids = [cid]
     else:
         num = args.change.split("#")[-1].lstrip("#")
         repo = args.change.rpartition("#")[0] or str(cfg.backend["repo"])
-        d = gh_json(["pr", "view", num, "-R", repo, "--json", "title,number"])
+        # The issues endpoint answers for PRs too, marking them `pull_request`.
+        d = gh_json(["api", f"repos/{repo}/issues/{num}"])
         subject, ids = d["title"], [f"{repo}#{num}"]
+        if not d.get("pull_request"):
+            backend = "issue"
     ticket = args.ticket
     if ticket is None and cfg.ticket_pattern:
         m = cfg.ticket_pattern.search(subject)
         ticket = m.group(0) if m else None
-    name, body = skeleton(cfg, ids, subject, ticket)
+    name, body = skeleton(cfg, ids, subject, ticket, backend)
     if args.slug:
-        name = (
-            "-".join(p for p in (ticket, args.slug, change_key(cfg, ids)) if p) + ".md"
-        )
+        key = change_key(cfg, ids, backend)
+        name = "-".join(p for p in (ticket, args.slug, key) if p) + ".md"
     path = cfg.reviews_dir / name
     for existing in tracked_files(cfg, ("open", "merged", "abandoned")):
         if not existing.error and set(existing.ids) & set(ids):
@@ -1245,6 +1522,11 @@ def build_parser() -> acli.ArgumentParser:
         "--all", action="store_true", help="also sync merged/ and abandoned/"
     )
     p.add_argument("--dry-run", action="store_true", help="do not write the file")
+    p.add_argument(
+        "--no-discover",
+        action="store_true",
+        help="github: skip listing open issues/PRs involving you that have no file",
+    )
 
     p = sub.add_parser(
         "show",

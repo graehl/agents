@@ -101,6 +101,9 @@ Seen: 2026-09-15T18:28:29Z
 
 - `Change: <backend> <id...>` names the change: one Change-Id for Gerrit, or
   every PR (`owner/repo#N`, several when the work went to several branches).
+  Under a github config, `Change: issue owner/repo#N` tracks an issue the
+  same way (key `issue<N>`; a closed-as-completed issue files to `merged/`).
+  A `<url>` after the ids is a reader's link and is ignored.
 - `Seen:` is the watermark: backend activity timestamped after it has not
   been evaluated by us. Advance it only after incorporating what it covers.
 - The state table is a dated observation maintained by the catch-up step; a
@@ -169,7 +172,10 @@ reaches the same end state:
    --current-patch-set --patch-sets --comments --all-approvals
    --all-reviewers --submit-records change:<Change-Id>` returns every branch's
    review in one call. GitHub: `gh pr view <N> --json ...` plus
-   `gh api repos/<o>/<r>/pulls/<N>/comments` for inline comments.
+   `gh api repos/<o>/<r>/pulls/<N>/comments` for inline comments and
+   `.../issues/<N>/comments` for conversation comments with `updated_at`,
+   since a comment edited after posting is new activity too; issues use
+   `.../issues/<N>/timeline` (comments, cross-references, close/reopen).
 2. Everything timestamped after `Seen:` is new. Report each item with a link
    to its review and, for inline comments, the file and line.
 3. Record: rewrite the state table. When marking caught-up, append
@@ -189,8 +195,11 @@ reaches the same end state:
 `--live` re-queries. `reviews new <number|Change-Id|PR> --write` creates a
 file skeleton in the naming scheme; `reviews find <id>` locates one;
 `reviews show <id>` prints live state for a change tracked or not. The helper
-acts only on files whose `Change:` backend matches the project config and
-reports the rest as skipped.
+acts only on files whose `Change:` backend matches the project config (or
+`issue` under github) and reports the rest as skipped. On GitHub, `sync`
+names the people other than you and bots who acted since `Seen:`, folds bot
+comments and passing checks into a one-line count, and lists open issues and
+PRs involving you that have no file yet (`--no-discover` skips the search).
 
 ## Relationship to handoffs, topics, and gaps
 

@@ -18,3 +18,10 @@ left for later.
 review, an inline comment, and a completed check; fix field mismatches;
 then `reviews new ... --write` and `sync --mark` end to end in a project
 whose `reviews/config.toml` says `kind = "github"`.
+
+**Progress 2026-12-16:** `show`/`sync` (unmarked) run live against
+k2-fsa/sherpa-onnx open PR #4357 (reviews, inline comments, 62 check runs)
+and merged PRs; the human-vote projection and `statusCheckRollup` names read
+correctly. Still unverified: team-shaped `reviewRequests` and `sync --mark`
+end to end on GitHub.
+Contributing-model: opus-5.5

@@ -243,6 +243,81 @@ def test_review_summary_is_the_one_spelling_every_view_uses():
     assert empty == {"ci": None, "human": None, "submittable": None}
 
 
+def test_change_header_link_is_not_an_id():
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "i.md"
+        path.write_text("Change: issue o/r#7 <https://github.com/o/r/issues/7>\n")
+        cf = reviews.parse_change_file(path)
+        assert (cf.backend, cf.ids) == ("issue", ["o/r#7"])
+    github, gerrit = _config("github", Path(".")), _config("gerrit", Path("."))
+    assert reviews.supported(github, "issue") and reviews.supported(github, "github")
+    assert not reviews.supported(gerrit, "issue")
+    assert reviews.change_key(github, ["o/r#7"], "issue") == "issue7"
+
+
+BOT_BODY = (
+    '<!-- coderabbit-ai-generated:v1 --> <picture><img src="https://x/y.svg"></picture>'
+    " Summary ![badge](https://x/b.svg) of the change"
+)
+
+
+def test_comment_events_mark_bots_and_late_edits_and_strip_markup():
+    items = [
+        {
+            "user": {"login": "maint"},
+            "body": "please see",
+            "created_at": "2026-12-07T01:46:08Z",
+            "updated_at": "2026-12-07T02:46:13Z",
+        },
+        {
+            "user": {"login": "me"},
+            "body": "ok",
+            "created_at": "2026-12-07T03:00:00Z",
+            "updated_at": "2026-12-07T03:00:30Z",  # within slack: no edit event
+        },
+        {
+            "user": {"login": "coderabbitai"},
+            "body": BOT_BODY,
+            "created_at": "2026-12-07T04:00:00Z",
+            "updated_at": "2026-12-07T04:00:00Z",
+        },
+    ]
+    evs = reviews.comment_events(items, "7", {"coderabbitai"})
+    assert [(e["kind"], e["by"]) for e in evs] == [
+        ("message", "maint"),
+        ("edit", "maint"),
+        ("message", "me"),
+        ("bot", "coderabbitai"),
+    ]
+    assert evs[1]["at"] == "2026-12-07T02:46:13Z"
+    assert evs[3]["text"] == "Summary of the change", evs[3]["text"]
+    assert reviews.is_bot("dependabot[bot]", set())
+    assert reviews.human_logins(evs, me="me") == ["maint"]
+
+
+def test_split_quiet_keeps_people_and_failures_and_counts_the_rest():
+    evs = [
+        {"kind": "message", "by": "maint", "text": "hi"},
+        {"kind": "bot", "by": "coderabbitai", "text": "x"},
+        {"kind": "bot", "by": "coderabbitai", "text": "y"},
+        {"kind": "ci", "by": "lint", "text": "FAILURE"},
+        {"kind": "ci", "by": "build", "text": "SUCCESS"},
+    ]
+    shown, quiet = reviews.split_quiet(evs)
+    assert [e["by"] for e in shown] == ["maint", "lint"]
+    assert quiet == "quiet: 2 by coderabbitai, 1 passing checks"
+    assert reviews.split_quiet([]) == ([], "")
+
+
+def test_closed_issue_files_with_merged():
+    cfg = _config("github", Path("."))
+    assert reviews.terminal_bucket(cfg, [_review("7", "issue", "CLOSED")]) == "merged"
+    assert (
+        reviews.terminal_bucket(cfg, [_review("7", "issue", "ABANDONED")])
+        == "abandoned"
+    )
+
+
 def main() -> int:
     tests = [
         (name, function)
