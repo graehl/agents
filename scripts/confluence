@@ -25,8 +25,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from base64 import b64encode
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from html import unescape
+from itertools import islice
 from pathlib import Path
 
 AGENTS_ROOT = Path(os.environ.get("AGENTS_DIR", Path.home() / "agents"))
@@ -164,16 +166,14 @@ def _request(args, method: str, path: str, payload: dict | None = None) -> dict:
         acli.die(f"{method} {url} returned non-JSON", acli.ExitCode.DATA)
 
 
-def _paged(args, path: str, limit: int) -> list[dict]:
-    """Follow Confluence v2 cursor links until `limit` rows or exhaustion."""
-    rows: list[dict] = []
-    next_path = path
-    while next_path and len(rows) < limit:
-        page = _request(args, "GET", next_path)
-        rows.extend(page.get("results", []))
-        link = (page.get("_links") or {}).get("next")
-        next_path = link or ""
-    return rows[:limit]
+def _paged(args, path: str, limit: int) -> Iterator[dict]:
+    """Fetch a cursor page only when the caller needs another row."""
+    while path and limit > 0:
+        page = _request(args, "GET", path)
+        results = page.get("results", [])
+        yield from results[:limit]
+        limit -= len(results)
+        path = (page.get("_links") or {}).get("next") or ""
 
 
 def _page(args, page_id: str, body_format: str = "storage") -> dict:
@@ -361,40 +361,27 @@ def _comment_row(kind: str, comment: dict) -> dict:
     }
 
 
-def _replies(args, kind: str, comment_id: str, limit: int) -> list[dict]:
-    """A comment's whole reply thread, depth first, in thread order."""
-    rows: list[dict] = []
-    path = (
-        f"/api/v2/{kind}-comments/{comment_id}/children?body-format=storage&limit=100"
+def _comments(args, kind: str, parent: str = "") -> Iterator[dict]:
+    """Walk one kind depth first. The caller limits the combined stream."""
+    resource = (
+        f"{kind}-comments/{parent}/children"
+        if parent
+        else f"pages/{args.page_id}/{kind}-comments"
     )
-    for child in _paged(args, path, limit):
-        child.setdefault("parentCommentId", comment_id)
-        rows.append(_comment_row(kind, child))
-        if len(rows) >= limit:
-            break
-        rows.extend(_replies(args, kind, str(child.get("id")), limit - len(rows)))
-    return rows
+    path = f"/api/v2/{resource}?body-format=storage&limit=100"
+    for comment in _paged(args, path, args.limit):
+        if parent:
+            comment.setdefault("parentCommentId", parent)
+        yield _comment_row(kind, comment)
+        yield from _comments(args, kind, str(comment["id"]))
 
 
 def cmd_comments(args) -> dict:
-    rows: list[dict] = []
-    for kind in COMMENT_KINDS:
-        path = (
-            f"/api/v2/pages/{args.page_id}/{kind}-comments"
-            "?body-format=storage&limit=100"
-        )
-        for top in _paged(args, path, args.limit):
-            if len(rows) >= args.limit:
-                break
-            rows.append(_comment_row(kind, top))
-            if len(rows) < args.limit:
-                rows.extend(
-                    _replies(args, kind, str(top.get("id")), args.limit - len(rows))
-                )
+    rows = (row for kind in COMMENT_KINDS for row in _comments(args, kind))
     return {
         "name": "comments",
         "columns": ["id", "kind", "parent", "created", "author", "status", "text"],
-        "rows": rows[: args.limit],
+        "rows": list(islice(rows, max(0, args.limit))),
     }
 
 
