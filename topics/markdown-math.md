@@ -33,8 +33,9 @@ two differ the contract wins (graehl, 2026-12-11).
 
 - **Code** is never math: code spans, fenced and indented code, `<pre>`
   blocks, and YAML front matter.
-- **`\[` in running text** is an escaped bracket, as Markdown needs before a
-  parenthesis (`\[1\](note)`); only the block forms above are display math.
+- **Literal brackets in running text.** Repo-view treats `\[1\](note)`
+  as escaped text. YA reads the paired brackets as display math. Use a
+  code span for literal examples that must survive both renderers.
 - **`\(` against or across a link label** stays a parenthesis. Paper
   extractors write citations that way:
   `[\(Devlin et al.,](#r) [2019\)](#r)`.
@@ -43,8 +44,7 @@ two differ the contract wins (graehl, 2026-12-11).
 
 ## Renderers
 
-Keep both renderers aligned when changing this contract. They currently
-differ on escaped brackets in running text.
+Keep both renderers aligned when changing this contract.
 
 - **Repository web view** (`project-templates/bases/repo-view/`):
   `gfm_math` in `files/repo_view.py` rewrites the bracket forms to the
@@ -54,6 +54,3 @@ differ on escaped brackets in running text.
   directly; `packages/server/src/augments/table-math-pipes.ts` keeps a
   formula's pipes inside its table cell. Contract text:
   `~/ya/topics/rich-text-rendering.md` § Math delimiter parity.
-
-Known difference: YA reads `\[...\]` as display math in running text too,
-where the web view keeps an escaped bracket.
