@@ -55,26 +55,50 @@ These rules come from the draft repository's speech-recognition program
   conservative leg.
 - **Fresh or fragile parameters keep a longer warm-up:** a new head, a new
   language, or an unconverged student takes large early gradients.
-- **Prefer Schedule-Free AdamW or WSD over multi-segment cosine legs.**
-  Repeated cosine legs regress at each restart and underperform a single
-  horizon. When training with **fp32 master weights** (standard mixed
-  precision: fp32 parameters + bf16 autocast, as in HF `Trainer(bf16=True)`),
-  default to `AdamWScheduleFree` (Defazio et al., 2024;
-  `optim="schedule_free_adamw"` in HF Transformers) for anytime evaluation and
-  seamless multi-segment continuation with carried optimizer state, or
-  Warmup-Stable-Decay (WSD) when an explicit cooldown branch is preferred.
-  - **fp32 master weights are mandatory for `AdamWScheduleFree`.** Under pure
-    `bfloat16` parameter storage, in-place `lerp_` and the `1 - 1/beta1`
-    eval/train inversion suffer severe 7-bit mantissa rounding drift and stall
-    or diverge; fall back to `AdamW` + WSD when weights are stored in pure
-    `bfloat16`.
+- **Judge optimizers holistically by total wall time/compute to best reachable
+  result**, not by per-step overhead alone.
+  - **Safe general baseline: `AdamWScheduleFree` or WSD over multi-segment
+    cosine legs.** Repeated cosine legs regress at each restart and
+    underperform a single horizon. When training with **fp32 master weights**
+    (standard mixed precision: fp32 parameters + bf16 autocast, as in HF
+    `Trainer(bf16=True)`), default to `AdamWScheduleFree` (Defazio et al.,
+    2024; `optim="schedule_free_adamw"` in HF Transformers) for anytime
+    evaluation and seamless multi-segment continuation with carried optimizer
+    state, or Warmup-Stable-Decay (WSD) when an explicit cooldown branch is
+    preferred.
+  - **fp32 master weights are mandatory for `AdamWScheduleFree` and low-LR
+    fine-tuning.** Under pure `bfloat16` parameter storage, `AdamWScheduleFree`
+    suffers severe 7-bit mantissa rounding drift in `lerp_` and the
+    \(1 - 1/\beta_1\) eval/train inversion and stalls or diverges; even plain
+    AdamW updates underflow BF16 ULP at small CPT/FT learning rates
+    (`1e-5`–`3e-5`) without fp32 master weights or stochastic rounding. Fall
+    back to `AdamW` + WSD when pure `bfloat16` storage is unavoidable.
   - **Call `optimizer.eval()` before both evaluation and checkpoint saving**,
     and `optimizer.train()` before stepping (HF `Trainer` does this
     automatically; custom PyTorch loops must do it explicitly).
   - **BatchNorm caveat:** models with BatchNorm layers (e.g. CNN/Conformer
     conv modules) need a short forward pass in `model.train(); optimizer.eval()`
-    to refresh BN running stats at $x$ before eval, or should use WSD instead.
-    LayerNorm/RMSNorm Transformers need nothing extra.
+    to refresh BN running stats at \(x\) before eval, or should use WSD
+    instead. LayerNorm/RMSNorm Transformers need nothing extra.
+  - **Muon (`torch.optim.Muon` on 2D hidden matrices + AdamW on 1D/embed/head):**
+    stores only one momentum buffer (`2 B/param` in BF16 or `4 B/param` in FP32
+    vs. `8 B/param` for FP32 AdamW), making it a strong candidate for
+    from-scratch pretraining and memory-tight or convergence-limited runs. Test
+    per regime rather than assuming universal dominance: in `~/draft`,
+    `muon_cosine` beat `AdamWScheduleFree` holistically on from-scratch LM
+    pretraining (`L4 d768` GLA), whereas on small-batch (`batch=16`)
+    encoder–decoder MT fine-tuning (`MADLAD-400`), `AdamW`/`AdamWScheduleFree`
+    were ~3× faster wall-clock than Muon; `sf_muon` did not benefit from late
+    cooldown. When continuing an AdamW-pretrained checkpoint with Muon, use
+    warmup and Moonlight-style RMS update matching
+    (\(\approx 0.2\sqrt{\max(d_{\text{out}}, d_{\text{in}})} \cdot
+    \text{lr}_{\text{AdamW}}\)).
+  - **VRAM-tight and multi-GPU FSDP2 (`DTensor`) optimizers:** `bitsandbytes`
+    `AdamW8bit` works on single-GPU runs, whereas PyTorch FSDP2 (`DTensor`
+    parameters) requires **`torchao.optim.AdamW8bit`** (native `DTensor`
+    support). `Adafactor` (`scale_parameter=False, relative_step=False`)
+    remains an ultra-tiny-state single-GPU option when 8-bit AdamW is
+    unavailable or slower.
   - **Partial optimizer-state retention across leg boundaries
     (`--resume-state-retain` in `[0, 1]`):** default `1.0` carries full state
     (appropriate for continuations and adding same-task data). Use `0.0` to
@@ -82,6 +106,43 @@ These rules come from the draft repository's speech-recognition program
     head/unfrozen modules, or large batch/LR jumps) to keep curvature
     conditioning (`exp_avg_sq`) while damping first-moment/momentum buffers
     and Schedule-Free's `k` / `weight_sum` / `z` offset.
+  - **Logical batch parity, packed loss normalization, and resume verification:**
+    hold `global_batch = micro_batch × num_gpus × grad_accum` constant when
+    scaling across GPUs (scaling LR roughly \(\propto \sqrt{\text{batch
+    ratio}}\) only when intentionally raising global batch below
+    \(B_{\text{crit}}\)); for variable-length packed sequences across ranks,
+    divide summed target-token cross-entropy by the **global** valid target
+    token count per step. Distinguish **same-stage resume** (restoring weights,
+    optimizer, scheduler, RNG, and data pointer) from a **new data stage**
+    (initializing weights only into a fresh output dir with a newly declared
+    schedule), and verify every custom or composite optimizer round-trips its
+    state by resuming a saved checkpoint and comparing the next update with
+    uninterrupted training.
+
+## Supervision quality, initialization, and Trainer defaults
+
+- **Supervision-quality ceiling:** You cannot SFT clean-input behavior above
+  the quality of its targets or silver labels. Before fine-tuning to *improve*
+  a strong base model, score the training targets/references with the same
+  evaluation metric: if the base already outscores them, standard SFT drags the
+  model down toward target quality (use stronger teacher distillation or
+  verified better-than-base targets instead). Controlled robustness experiments
+  on corrupted inputs where the base underperforms the references remain valid
+  when reported alongside clean controls.
+- **Warm initialization for added vocabulary or conditioning branches:** When
+  adding new tokens to a pretrained embedding/output head, initialize new rows
+  from semantically or structurally similar existing tokens rather than random
+  vectors or large negative biases (at low fine-tuning LRs, random or heavily
+  suppressed rows stay starved). When adding a new conditioning branch to a
+  pretrained model, zero-initialize its residual gate so step 0 reproduces the
+  pretrained model exactly, and use a higher LR multiplier on the new
+  parameters if needed.
+- **Explicit HF `Trainer` schedules and decoded selection:** Raw Hugging Face
+  `Trainer` defaults to linear decay to zero over a short fixed epoch count;
+  set `schedule_free_adamw` (with fp32 master weights) or WSD/cosine,
+  early-stopping patience, and best-checkpoint selection explicitly. Select
+  checkpoints on decoded task metrics when validation loss and decoded quality
+  can diverge (e.g., generation loops or style drift).
 
 ### Early stopping during adaptation
 
@@ -155,3 +216,14 @@ steps, fp32 master + bf16 autocast, same Albanian `cust-voanews` stream,
   FastConformer FFN), but eager PyTorch quantization overhead makes it
   `0.39×–0.88×` slower end-to-end; requires fused kernels (`torchao` +
   `torch.compile` or `transformer_engine` / `DeepGEMM`).
+
+Regime-dependent Muon vs. AdamW comparisons (`~/draft`, Dec 2026):
+
+- **From-scratch LM pretraining (`L4 d768` GLA, 328M tokens):** `muon_cosine`
+  beat `AdamWScheduleFree` by `−0.076` BPT (`1.25×` faster wall-clock to target
+  BPT) and `sf_muon` beat it by `−0.030` BPT (`1.16×` faster) despite `+6.4%`
+  per-step Newton–Schulz overhead; `sf_muon` did not benefit from late
+  cooldown (`~/draft/research/speech-recognition/topics/gla-fusion-lm.md`).
+- **Small-batch (`batch=16`) encoder–decoder MT FT (`MADLAD-400`):** `AdamW`
+  and `AdamWScheduleFree` were ~3× faster wall-clock than `Muon`, showing that
+  holistic wall-clock comparisons remain regime-specific.

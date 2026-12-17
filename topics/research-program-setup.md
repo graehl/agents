@@ -18,7 +18,11 @@ The categories below are suggestions for program design. Record which defaults
 the program adopts; they do not silently migrate existing corpora, checkpoints
 or scoring protocols. An unresolved choice is acceptable until work depends on
 it: name the decision needed before that boundary. Do not invent binding
-`Program instructions` while merely inferring a charter.
+`Program instructions` while merely inferring a charter; canonical binding
+project/program rules live only in the allowlist (`RULES.md`, `AGENTS*.md`,
+`PROGRAM.md` § Program instructions, routed `_PROGRAM/` packets, or explicitly
+indexed contracts — see `AGENTS.global.md` § Project topics), keeping
+descriptive `topics/` free of standing holds or bans.
 
 ## Common decisions
 

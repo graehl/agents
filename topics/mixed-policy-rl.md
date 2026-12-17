@@ -35,7 +35,7 @@ or straggler-dropping async loops:
 
 ## Model-specific RL and async-RL complications
 
-- **Mixture-of-Experts (MoE):** discrete top-$k$ expert routing can flip
+- **Mixture-of-Experts (MoE):** discrete top-\(k\) expert routing can flip
   between sampler and learner (even at lag 0 under batching/precision
   differences), causing importance-ratio blowups and collapse. Save sampler
   expert indices alongside token provenance and use **Routing Replay** (Qwen
@@ -69,6 +69,34 @@ or straggler-dropping async loops:
 - **Multi-turn / tool-use / stateful-environment agents:** external state
   (shell, DB, sandbox) is often non-idempotent, so partial rollouts cannot be
   cheaply restarted—pair *never-drop-stragglers* with environment snapshotting.
+
+## Reward selection and metric-gaming guardrails
+
+Universal defaults distilled from `~/draft` generation RL runs (`PROGRAM.md`,
+`topics/reward-tuning.md`):
+
+- **Presume learned-metric RL is metric-gaming until confirmed off-reward:**
+  optimizing a neural quality score (e.g., MetricX) routinely raises the
+  rewarded metric while degrading independent metrics (`chrF++`) or human
+  quality. Confirm with human or out-of-family evaluation before shipping a
+  learned-metric RL run as a quality upgrade.
+- **Anchor task RL on general capabilities:** mix general-domain /
+  pretrained-capability data or an NLL anchor rather than optimizing a narrow
+  task reward in isolation.
+- **Prefer verifiable / structural rewards gated on measured baseline failures:**
+  rule-based or verifiable RL patches (repetition loops, wrong-language output,
+  format/alignment defects) pay off only when the base model exhibits a
+  non-trivial failure rate on that defect.
+- **Sequence-level objective (`GSPO`):** Group Sequence Policy Optimization
+  ([arXiv:2507.18071](https://arxiv.org/abs/2507.18071), one length-normalized
+  importance ratio per sampled output) matches GRPO at 1 update/batch and
+  supports heavier sample reuse (`8×`) on dense and MoE models; when combining
+  with Score Centering, use martingale `SeqSC` (above) rather than token-level
+  SC.
+- **Initialization and SFT comparison hygiene:** start RL from the stock/base
+  model rather than a supervised adapter that already introduced loops or style
+  drift, and select supervised baselines by decoded task quality rather than
+  validation loss alone.
 
 ## Related
 

@@ -71,9 +71,12 @@ Separate three questions:
   timestamps, last-frame consumption, and end-of-input scoring. Include a
   sensitive control that consumes the tail or truncates valid input.
 - **Quantization and runtime:** dynamic activation quantization can couple
-  utterances through batch-wide ranges even without padding. Compare fp32 and
-  quantized batching separately, recording batch composition, task error,
-  runtime, and memory. Masking is not a promise of bitwise batch invariance.
+  utterances through batch-wide ranges even without padding. For dynamic-int8
+  autoregressive decoders, step at **batch = 1** so batch-wide range shifts
+  cannot flip transcripts; reserve batched decoder steps for float or
+  statically quantized graphs. Compare fp32 and quantized batching separately,
+  recording batch composition, task error, runtime, and memory. Masking is not
+  a promise of bitwise batch invariance.
 
 Record input/output names, shapes, dtypes, length units, padding side/value,
 normalization, special-token treatment, supported batch sizes, model identity,
@@ -82,12 +85,22 @@ and validation with the export. Keep the previous artifact for matched checks.
 ## Model family cards
 
 Keep one machine-readable card for a model family, listing only available
-precision variants. Share token-table references and preprocessing; record each
-variant's artifact hashes, interfaces, quantization, batching validation and
-measurements separately. Performance depends on hardware and batch size; a
-deployment preference for int8 does not restrict callers to that precision.
-Quality measurements name the dataset, metric version/view and decoder settings.
-Use explicit unknown or unverified values when evidence is absent.
+precision variants, and ship a basename-matched sibling `<stem>.README.md` for
+each exported graph family (purpose, exact inputs/outputs/normalization,
+provenance, validated runtime/parity, compatibility, and limits; a
+directory-level README is not a substitute). Share token-table references and
+preprocessing; record each variant's artifact hashes, interfaces, quantization,
+batching validation and measurements separately. Performance depends on
+hardware and batch size; a deployment preference for int8 does not restrict
+callers to that precision. Quality measurements name the dataset, metric
+version/view and decoder settings. Use explicit unknown or unverified values
+when evidence is absent.
+
+For **calibrated or AOT-compiled static accelerator graphs** (such as LiteRT /
+Tensor TPU `.tflite` exports), activation statistics are baked into the
+compiled artifact: any weight update requires re-running calibration, AOT
+compilation, and on-device parity/RTF checks rather than swapping weights in
+place.
 
 Distinguish equal-length batching, mixed-length batching with lengths, and
 validated zero-padding without lengths. The last case must specify whether

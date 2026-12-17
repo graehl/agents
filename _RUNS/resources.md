@@ -31,9 +31,10 @@ reuse established project facilities.
 
 For every greedy, sampled or beam decode, verify the applicable basics:
 efficient scheduling with source-order restoration for offline inputs
-(consider in-flight batching for sustained queues; length sorting/bucketing
-for static batches or complementary scheduling—see
-`~/agents/topics/ml-model-development.md` § In-flight batching for inference);
+(length sorting/bucketing for static batches is usually sufficient; reserve
+continuous/in-flight batching for sustained high-volume queues with wide
+length variance—see `~/agents/topics/ml-model-development.md` § Quality,
+experiment order, and execution);
 actual batching across examples and live beam hypotheses; incremental KV
 state reuse and shared-prefix prefill reuse; and reuse of unchanged encoder
 outputs, logits or scores across compatible comparisons. Beam width is not

@@ -50,9 +50,13 @@ methods. A project may override these dataset-specific defaults explicitly.
 
 A superiority claim uses paired bootstrap over per-example scores, normally
 10,000 two-tailed resamples, reports both means, difference, p-value, and win
-rate, and uses at least N=200. Save per-example scores so later comparisons do
-not rerun the model. Eval tools should compare two hypothesis files and rerun
-bootstrap comparisons from saved scores without loading the model again.
+rate, and uses at least N=200. When examples cluster into correlated sources
+(speakers, recordings, documents), resample at the independent group/cluster
+level (or state the non-independence caveat explicitly when splitting a small
+number of long clips to gain power). Save per-example scores so later
+comparisons do not rerun the model. Eval tools should compare two hypothesis
+files and rerun bootstrap comparisons from saved scores without loading the
+model again.
 Significance symbols are `*` p<.05, `**` p<.01 unless a
 project declares otherwise. An inconclusive comparison is unresolved, not
 evidence that the two systems are equivalent.

@@ -37,6 +37,27 @@ available grouping or overlap check. A tiny smoke may still diagnose decoding
 or transcript alignment without supporting a generalization claim; do not
 discard useful diagnostics merely because stronger independence is impossible.
 
+## Order, packing, and non-destructive filtering
+
+- **Never pre-shuffle corpora on disk:** keep canonical document/recording
+  order and provenance intact on disk, and shuffle only at draw time.
+- **Document-boundary-aware packing or length-binned batching:** put `>1`
+  sentence or utterance in one training sequence only when preserving in-source
+  order and resetting attention/recurrent state at true document or recording
+  boundaries. For single-example efficiency without cross-document leakage, use
+  length-binned batching rather than unreset concatenation of unrelated items.
+- **Non-destructive storage, filtering, and directionality:** keep canonical
+  raw/NFC text immutable on disk; store intake, alignment, and QE scores in
+  queryable tables/views (e.g., DuckDB) and apply model-specific surface
+  transforms on the fly. On parallel or synthetic corpora, preserve original
+  human-authored direction (`orig_dir`) and gate reversed/translated directions
+  independently rather than assuming symmetric quality.
+- **Materialize reusable splits on growing corpora:** a fixed random seed
+  changes split membership whenever rows are appended. When a selection or
+  early-stopping pool will be reused across corpus updates, materialize the
+  group-disjoint stratified split files before the first run and pin their
+  hashes.
+
 ## Acquire to the decision's scale
 
 For a bounded quality evaluation, retrieve the needed source material and
