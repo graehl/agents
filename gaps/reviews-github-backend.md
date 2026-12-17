@@ -22,7 +22,8 @@ whose `reviews/config.toml` says `kind = "github"`.
 **Progress 2026-12-16:** `show`/`sync` (unmarked) run live against
 k2-fsa/sherpa-onnx open PR #4357 (reviews, inline comments, 62 check runs)
 and merged PRs; the human-vote projection and `statusCheckRollup` names read
-correctly. Still unverified: team-shaped `reviewRequests` and `sync --mark`
-end to end on GitHub.
+correctly. `sync --mark` ran end to end on 2026-12-17 (Observed logs,
+Seen: advance, closed issue filed to `merged/`). Still unverified:
+team-shaped `reviewRequests`.
 
 Contributing-model: opus-5.5
