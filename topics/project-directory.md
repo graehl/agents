@@ -43,6 +43,8 @@ Paths are relative to the owning program's directory.
 | Paper proposals | `paper-proposals.md`, `paper-proposals/<form>-<focus>.md` | [paper-drafting](paper-drafting.md) |
 | Papers | `papers/<slug>/index.qmd` (built project), `papers/<slug>.md` (skeleton) | [paper-projects](paper-projects.md) |
 | Field surveys | `surveys/<field>/survey.md`, `surveys/<field>/related-work/papers.yaml` | [research-survey](research-survey.md) |
+| Participant dossiers | `people/<slug>.md` | [people](people.md) |
+| Intellectual fields | `fields/<slug>.md` | [people](people.md) |
 | Handouts | `<slug>-handout.md`, `handouts/<slug>.md`, `[<slug>-]progress-YYYY-MM-DD.md` | [handout-writing](handout-writing.md), [progress-report](progress-report.md) |
 | Built report | `report.html` | [document-writing](document-writing.md) |
 

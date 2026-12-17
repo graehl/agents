@@ -233,6 +233,14 @@ Governs: surveying a research field, mapping its frontier, or fetching related w
   reviewed and distributed; raw HTML/PDF can remain locally for comparison but
   is ignored and trivially re-fetched from recorded provenance.
 
+- **Survey-to-participant roster integration.** Grounded surveys consult
+  `people/` and `fields/` (project-first, else `~/agents/`) as a fresh-work
+  source prior and link the corresponding `fields/<field-slug>.md` node (via
+  `survey: surveys/<field-slug>/`) when present. When a principal clears the
+  selectivity bar in [people](people.md), auto-create an
+  `origin: agent-surfaced` / `status: provisional` dossier with explicit
+  `attribution:` provenance and report it in the survey summary.
+
 ## Invariants
 
 - **Grounding mode is explicit and orthogonal to length.** Ungrounded (`light`,

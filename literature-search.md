@@ -76,17 +76,22 @@ The very newest papers have **no citations yet**, so snowballing cannot reach
 them. For that frontier slice only, fall back to phrase search (arXiv recent
 listings in the relevant categories; web search) — but citation relevance is
 absent there, so substitute an **author/lab prior**:
-- Keep a **known-productive-labs/authors model** for the subfield (a short
-  curated roster). Filter fresh keyword hits through it; a paper from a
-  known-strong group is higher-prior than one from an unknown.
+- Keep a **known-productive-labs/authors model** for the subfield backed by
+  `people/<slug>.md` and dual `fields/<slug>.md` (project-first, else
+  `~/agents/people/` and `~/agents/fields/`; schema and attribution heuristics
+  in `topics/people.md`). Filter fresh keyword hits through it; a paper from a
+  known-strong principal or group is higher-prior than one from an unknown.
 - **Engagement signal**: a known author/lab posting, presenting, or discussing
   a paper (including social media) is a fresh-relevance signal when citation
   counts don't exist yet.
 - Promote a vetted fresh hit to an anchor so the next snowball pass picks up its
   neighborhood as citations accrue.
 
-Maintain the labs/authors roster as you go — it is reusable across tasks and is
-itself a cheap source of anchors.
+Maintain `people/` and `fields/` selectively as you go: auto-create
+`origin: agent-surfaced` / `status: provisional` dossiers only when a principal
+clears the selectivity bar in `topics/people.md` (and report new/updated
+dossiers in the summary); reuse the roster across tasks as a cheap source of
+anchors.
 
 ## Output and hygiene
 

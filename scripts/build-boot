@@ -367,6 +367,7 @@ GROUPS = (
         "**Research data and evidence.**",
         (
             "research-survey",
+            "people",
             "claim-provenance",
             "provenance-tracking",
             "runs-ledger",

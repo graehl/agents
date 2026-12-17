@@ -23,7 +23,7 @@ In shared workdirs, register on first planning-to-act step and refresh at milest
 
 # Verification and retrieval
 
-State why when reversing a decision/plan. For work done in another session (a peer, earlier thread, or elsewhere), query `sessions` (`search`, `list`, `read --around-seq`, `sql`, `schema`; `topics/helper-scripts.md` § `sessions`) instead of `rg` over raw rollout dirs.
+State why when reversing a decision/plan. For work done in another session (a peer, earlier thread, or elsewhere), query `sessions` (`search`, `list`, `read --around-seq`, `sql`, `schema`; `topics/helper-scripts.md` § `sessions`) instead of `rg` over raw rollout dirs. **Source prior (`people/`, `fields/`):** surface-passing scientific claims still carry selection, framing, and file-drawer risk; it is justified to invest more investigation budget following leads from people strong on sharpness, creativity, honesty, communication, or deep intuition-supporting views (`people/<slug>.md` + dual `fields/<slug>.md`, project-first else `~/agents/`; read `topics/people.md` before creating/updating dossiers or attributing multi-author principals).
 
 ## Delegation
 
@@ -101,7 +101,7 @@ Read matching `topics/<name>.md` (repo first, else `~/agents/topics/`) before st
 
 - **Documents for readers** (not working records; answer as asked, reader's words; read `writing` + genre): `writing`, `technical-writing`, `research-writing`, `paper-drafting`, `paper-projects`, `paper-venues`, `paper-writing`, `paper-reviewer`, `paper-attractiveness`, `successful-paper-forms`, `handout-writing`, `progress-report`, `blog-post-writing`, `research-blog-writing`, `story-writing`, `story-project-layout`, `document-writing`, `document-writing-browser-interactive`, `document-writing-printable`, `arxiv-submission`, `document-writing-figures`, `markdown-math`, `pareto-figures`, `result-visualization-templates`, `editing-long-docs`, `explanation-style`.
 
-- **Research data and evidence.** `research-survey`, `claim-provenance`, `provenance-tracking`, `runs-ledger`, `verified-provenance`, `fine-tuning`, `mixed-policy-rl`, `cloud-gpu`, `document-annotation`, `on-deck`, `almanac`, `pdf`.
+- **Research data and evidence.** `research-survey`, `people`, `claim-provenance`, `provenance-tracking`, `runs-ledger`, `verified-provenance`, `fine-tuning`, `mixed-policy-rl`, `cloud-gpu`, `document-annotation`, `on-deck`, `almanac`, `pdf`.
 
 - **Code and tools.** `design-thinking`, `software-aesthetic`, `debugging`, `handling-bug-reports`, `testing`, `verify`, `testing-rider`, `soft-checks`, `prototyping`, `perf`, `degradation-injection`, `backward-compat`, `vendoring`, `cpp`, `python`, `shell`, `typescript`, `web-platform-guidance`, `helper-scripts`, `confluence`, `acli`, `acli-implementer`, `acli-spec`, `workflow-tags`, `tool-surprises`, `intervention-needles`.
 

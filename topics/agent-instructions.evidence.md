@@ -7248,3 +7248,15 @@ Contributing-model: 4-neon
 - **Status** — `assumed`.
 
 Contributing-model: 4-neon
+
+## 2026-12-17 — participant dossiers (`people/`), dual `fields/`, and source-prior rules
+
+- **Trigger (user-directed)** — user established a global, tracked `~/agents/people/<slug>.md` convention with symmetric `~/agents/fields/<slug>.md` intellectual-field nodes, direct person-to-person `links` (carrying optional `note` asides for venues/interviews rather than separate venue nodes), source-prior weighting along five traits (sharp, creative, honest, good communicator, deep intuition-supporting views), first-mention conversational memory-anchor parentheticals, and a deferred sketch (`gaps/sketches/people-index-cli.md`) for an auto-built derived SQLite `acli` index.
+- **Decision** — added `topics/people.md` (with `Glossary: participant dossiers` to avoid YA tooltip collisions on the common word "people"), `people/README.md` (explicit agent-generated working-assessment disclaimer), `fields/README.md`, starter seeds (`people/dwarkesh-patel.md`, `people/carl-shulman.md`, `fields/ai-futures.md`), a compact source-prior boot line in `AGENTS.global.md` § Verification and retrieval, personal parenthetical memory-cue guidance in `AGENTS.user.md` § Participant memory anchors, survey integration in `literature-search.md` and `topics/research-survey.md`, directory-table rows in `topics/project-directory.md` and its `program-view` template mirror, glossary rows, and `people` in `scripts/build-boot` research group.
+- **Trace: surface-passing preprint vs unpolished note from high-honesty/intuition source** — agent allocates more follow-up effort to the high-prior lead and applies stronger disconfirming probes to the unknown slick claim while keeping direct verification for high-stakes choices.
+- **Trace: repeated mention of a tracked person in conversation** — agent attaches the stable `anchor` + claim-relevant trait parenthetical on first mention only, avoiding clutter on later mentions.
+- **Trace: 35-author paper during grounded survey** — agent applies multi-author attribution heuristics and the selectivity bar, creating `origin: agent-surfaced` / `status: provisional` entries only for qualifying principals (reported in summary) without diluting or pruning `user-seeded` dossiers.
+- **Trace: intellectual domain vs agent policy** — broad research areas go to `fields/<slug>.md`, keeping `topics/` and `GLOSSARY.agents.md` Activity routes free of domain-knowledge bloat.
+- **Status** — `assumed`.
+
+Contributing-model: 4-neon-high

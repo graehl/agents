@@ -84,6 +84,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `pareto-figures` | Governs: making a quality-versus-cost Pareto figure | [pareto-figures](topics/pareto-figures.md) |
 | path-trace | Attach provenance from this session's tool output to a claim about project code, or mark the claim unverified; no third register. | |
 | `pdf` | Governs: reading or extracting a PDF | [pdf](topics/pdf.md) |
+| `people` | Governs: evaluating sources by participant track record, maintaining people/ dossiers or fields/ nodes, or resolving people/field relationships | [people](topics/people.md) |
 | `perf` | Governs: benchmarking, profiling, or load simulation on a shared host | [perf](topics/perf.md) |
 | `plan-grilling` | Governs: the user says "grill" about a plan or design | [plan-grilling](topics/plan-grilling.md) |
 | program instructions, program scope, self-rooted program | Binding rules under a `PROGRAM.md` heading `Program instructions`, the subproject it declares, and the `Program root: self` marker that stops parent inheritance there. | [TOPICS](TOPICS.md) |
