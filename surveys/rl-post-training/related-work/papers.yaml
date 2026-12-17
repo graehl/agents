@@ -1,0 +1,226 @@
+# Metadata manifest for surveys/rl-post-training.
+# Build and check with `related-work fetch` / `related-work audit`.
+
+meta:
+  field_slug: rl-post-training
+  coverage_cutoff: 2026-12-17
+  grounding_mode: grounded
+
+papers:
+  - key: marek2026-score-centering
+    title: 'Score Centering Stabilizes Off-policy Reinforcement Learning'
+    authors: ['Martin Marek', 'Max Ryabinin']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2609.20807v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    short: score-centering
+    concept_page: concepts/off-policy-stabilizers.md
+    cluster: off-policy-stabilizers
+  - key: liu2026-drift-distance
+    title: 'Drift and Distance: When Is Score Centering Enough in Asynchronous RL?'
+    authors: ['Shu Liu', 'Qi Fang', 'Shubham Agarwal']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2612.21267v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/off-policy-stabilizers.md
+    cluster: off-policy-stabilizers
+  - key: zhang2026-seq-score-centering
+    title: 'Sequence-Level Score Centering Stabilizes Off-Policy LLM Reinforcement Learning'
+    authors: ['Ruixiang Zhang']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2612.02448v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/off-policy-stabilizers.md
+    cluster: off-policy-stabilizers
+  - key: zheng2025-stabilizing-rl
+    title: 'Stabilizing Reinforcement Learning with LLMs: Formulation and Practices'
+    authors: ['Chujie Zheng', 'Kai Dang', 'Bowen Yu', 'Mingze Li', 'Huiqiang Jiang', 'Junrong Lin', 'Yuqiong Liu', 'Hao Lin', 'Chencan Wu', 'Feng Hu', 'An Yang', 'Jingren Zhou', 'Junyang Lin']
+    venue: 'arXiv'
+    year: 2025
+    arxiv: 2512.01374v3
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/off-policy-stabilizers.md
+    cluster: off-policy-stabilizers
+  - key: jin2026-router-drift
+    title: 'Router Drift Control: Mitigating Off-Policy Degradation in Mixture-of-Experts Reinforcement Learning'
+    authors: ['Liangyao Jin', 'Zhixin Wang', 'Liming Liu', 'Mingjun Zhang', 'Zhengzhou Zhu', 'Fangcheng Fu', 'Jinlong Hou', 'Yuan Cheng', 'Xiaohe Hu', 'Ping Zhang', 'Siyuan Feng']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2610.21682v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/off-policy-stabilizers.md
+    cluster: off-policy-stabilizers
+  - key: zheng2025-m2po
+    title: 'Prosperity before Collapse: How Far Can Off-Policy RL Reach with Stale Data on LLMs?'
+    authors: ['Haizhong Zheng', 'Jiawei Zhao', 'Beidi Chen']
+    venue: 'arXiv'
+    year: 2025
+    arxiv: 2510.01161v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/off-policy-stabilizers.md
+    cluster: off-policy-stabilizers
+  - key: ritter2026-oapl
+    title: 'LLMs Can Learn to Reason Via Off-Policy RL'
+    authors: ['Daniel Ritter', 'Owen Oertell', 'Bradley Guo', 'Jonathan Chang', 'Kianté Brantley', 'Wen Sun']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2602.19362v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/off-policy-stabilizers.md
+    cluster: off-policy-stabilizers
+  - key: yu2025-dapo
+    title: 'DAPO: An Open-Source LLM Reinforcement Learning System at Scale'
+    authors: ['Qiying Yu', 'Zheng Zhang', 'Ruofei Zhu', 'Yufeng Yuan', 'Xiaochen Zuo', 'Yu Yue', 'Weinan Dai', 'Tiantian Fan', 'Gaohong Liu', 'Lingjun Liu', 'Xin Liu', 'Haibin Lin', 'et al.']
+    venue: 'arXiv'
+    year: 2025
+    arxiv: 2503.14476v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/rl-scaling-and-objectives.md
+    cluster: rl-scaling-and-objectives
+  - key: liu2025-drgrpo
+    title: 'Understanding R1-Zero-Like Training: A Critical Perspective'
+    authors: ['Zichen Liu', 'Changyu Chen', 'Wenjun Li', 'Penghui Qi', 'Tianyu Pang', 'Chao Du', 'Wee Sun Lee', 'Min Lin']
+    venue: 'arXiv'
+    year: 2025
+    arxiv: 2503.20783v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/rl-scaling-and-objectives.md
+    cluster: rl-scaling-and-objectives
+  - key: khatri2025-scalerl
+    title: 'The Art of Scaling Reinforcement Learning Compute for LLMs'
+    authors: ['Devvrit Khatri', 'Lovish Madaan', 'Rishabh Tiwari', 'Rachit Bansal', 'Sai Surya Duvvuri', 'Manzil Zaheer', 'Inderjit S. Dhillon', 'David Brandfonbrener', 'Rishabh Agarwal']
+    venue: 'arXiv'
+    year: 2025
+    arxiv: 2510.13786v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/rl-scaling-and-objectives.md
+    cluster: rl-scaling-and-objectives
+  - key: aggarwal2025-l1
+    title: 'L1: Controlling How Long A Reasoning Model Thinks With Reinforcement Learning'
+    authors: ['Pranjal Aggarwal', 'Sean Welleck']
+    venue: 'COLM 2025'
+    year: 2025
+    arxiv: 2503.04697v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/length-and-effort-control.md
+    cluster: length-and-effort-control
+  - key: liu2026-controllable-tradeoffs
+    title: 'Learning Controllable Trade-offs in Language Models'
+    authors: ['Xuecheng Liu', 'Xinyi Yang', 'Stefano Viel', 'Daman Arora', 'Fahim Tajwar', 'Andrea Zanette']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2612.17821v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/length-and-effort-control.md
+    cluster: length-and-effort-control
+  - key: xiaomi2026-mimo-v2-flash
+    title: 'MiMo-V2-Flash Technical Report'
+    authors: ['Xiaomi LLM-Core Team', 'Bangjun Xiao', 'Bingquan Xia', 'Bo Yang', 'Bofei Gao', 'Bowen Shen', 'Chen Zhang', 'Chenhong He', 'Chiheng Lou', 'Fuli Luo', 'Gang Wang', 'Gang Xie', 'et al.']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2601.02780v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/mopd-and-on-policy-distillation.md
+    cluster: mopd-and-on-policy-distillation
+  - key: li2026-rethinking-opd
+    title: 'Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe'
+    authors: ['Yaxuan Li', 'Yuxin Zuo', 'Bingxiang He', 'Jinqian Zhang', 'Chaojun Xiao', 'Cheng Qian', 'Tianyu Yu', 'Huan-ang Gao', 'Wenkai Yang', 'Zhiyuan Liu', 'Ning Ding']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2604.13016v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/mopd-and-on-policy-distillation.md
+    cluster: mopd-and-on-policy-distillation
+  - key: yu2026-opd-mismatch
+    title: 'How Much Training-Inference Mismatch Can On-Policy Distillation Tolerate?'
+    authors: ['Cong Yu', 'Ziting Wang', 'Songlin Jiang', 'Sitong Zhang', 'Chengliang Chai', 'Youhe Jiang', 'Eiko Yoneki', 'Tuo Shi']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2611.11450v1
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/mopd-and-on-policy-distillation.md
+    cluster: mopd-and-on-policy-distillation
+  - key: adhikari2026-opd-recovery
+    title: 'Recovery, Transfer and Forgetting with On-Policy Distillation'
+    authors: ['Ashutosh Adhikari', 'Florian Strub', 'Tom Hosking']
+    venue: 'arXiv'
+    year: 2026
+    arxiv: 2612.13544v2
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'arXiv API metadata, 2026-12-17'
+    concept_page: concepts/mopd-and-on-policy-distillation.md
+    cluster: mopd-and-on-policy-distillation
+  - key: baselabs2026-nibbling
+    title: 'Nibbling: Open-source post-training of Inkling 2 Small'
+    authors: ['Harry Partridge', 'Charles O''Neill', 'Paras Stefanopoulos', 'Yuhang Yang', 'Ali Taha']
+    venue: 'Base Labs technical report'
+    year: 2026
+    url: 'https://labs.baseten.co/articles/nibbling-open-source-post-training'
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'Base Labs primary article HTML, 2026-12-17'
+    concept_page: concepts/length-and-effort-control.md
+    cluster: length-and-effort-control
+  - key: cognition2026-swe2
+    title: 'Introducing SWE-2: Pushing the Pareto Frontier'
+    authors: ['Cognition']
+    venue: 'Cognition blog'
+    year: 2026
+    url: 'https://cognition.ai/blog/swe-2'
+    verified: true
+    grounded: true
+    fetched: 2026-12-17
+    source: 'Cognition primary article HTML, 2026-12-17'
+    concept_page: concepts/length-and-effort-control.md
+    cluster: length-and-effort-control

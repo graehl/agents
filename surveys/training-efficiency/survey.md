@@ -62,6 +62,14 @@ with Score Centering / `StableReinforce`** is the tentative standard:
   **no straggler dropping** (oldest completed groups consumed first—avoiding
   the length/difficulty selection bias of deprecated `max_steps_off_policy`),
   and token-level `sequence_id` provenance (`record_stability_info=True`).
+- **Algorithmic boundaries & Dec 2026 grounding:** For full grounded coverage
+  of off-policy RL stabilizers (`SC + TIS`, small-batch/high-staleness distance
+  bounds in `liu2026-drift-distance`, `SeqSC` for GSPO/MoE without R3 in
+  `zhang2026-seq-score-centering`, `RDC` vs. `R3`, `M2PO`, `OAPL`), length/cost
+  penalties, and MOPD (including why pure reverse-KL OPD tolerates `>200×` TIM
+  with SC/TIS **off**, `yu2026-opd-mismatch`, corroborated by Base Labs
+  *Nibbling*'s 594B MoE run), see
+  [`surveys/rl-post-training/survey.md`](../rl-post-training/survey.md).
 
 **Model-specific complications & resumability hazards:**
 - **Mixture-of-Experts (MoE):** discrete top-$k$ routing can flip between the

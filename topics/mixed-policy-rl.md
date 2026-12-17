@@ -51,11 +51,27 @@ or straggler-dropping async loops:
 - **Quantized / FP8 samplers vs. BF16 learners:** quantization log-prob drift
   acts like off-policy staleness even in synchronous (lag-0) runs; apply
   score centering / IS correction regardless of async lag.
+- **Guardrails from Dec 2026 RL post-training survey (`surveys/rl-post-training/`):**
+  - *Small-batch / high-staleness distance:* SC removes drift, but `SC + TIS`
+    still collapses in small-batch, high-staleness SGD regimes via
+    vocabulary-tail leaks (\(\mathrm{KL}_k \approx c_{\text{noise}}\eta^2 k/B + c_{\text{signal}}\eta^2 k^2\),
+    `arXiv:2612.21267`); raise \(B\), cut \(\eta\), or tighten lag \(k\)
+    before adding KL-to-sampler penalties.
+  - *Sequence-level RL (GSPO / TOPR / Seq-TIS):* Never bolt naive token-level
+    SC onto sequence-level weights (leaves covariance drift and collapses
+    GSPO); use martingale Sequence-Level SC (`SeqSC`, `arXiv:2612.02448`).
+  - *Pure on-policy distillation (OPD/MOPD):* Keep SC and TIS **off** in pure
+    reverse-KL OPD (computing \(A_t = \log p_T - \log p_\theta\) with trainer
+    \(\log p_\theta\)); teacher-anchored stationarity tolerates `>200×` BF16
+    mismatch, while SC/TIS slightly worsen held-out KL (`arXiv:2611.11450`,
+    corroborated in Base Labs *Nibbling*). Re-enable RL stabilizers only when
+    adding an ORM RL term.
 - **Multi-turn / tool-use / stateful-environment agents:** external state
   (shell, DB, sandbox) is often non-idempotent, so partial rollouts cannot be
   cheaply restarted—pair *never-drop-stragglers* with environment snapshotting.
 
 ## Related
 
-- Survey context: [surveys/training-efficiency/survey.md](../surveys/training-efficiency/survey.md)
+- RL post-training field map: [surveys/rl-post-training/survey.md](../surveys/rl-post-training/survey.md)
+- Rollout systems survey: [surveys/training-efficiency/survey.md](../surveys/training-efficiency/survey.md)
 - Single-GPU RL program: `~/draft/research/single-gpu-rl/PROGRAM.md`
