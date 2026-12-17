@@ -7234,3 +7234,17 @@ Contributing-model: 4-neon
 - **Status** — `assumed`.
 
 Contributing-model: 4-neon
+
+## 2026-12-17 — canonical `RULES.md` allowlist and `harsh-review` rule-governance gate
+
+- **Trigger (user-directed)** — user approved locking binding project/program
+  rules to canonical paths (`RULES.md` / git-excluded `RULES.local.md` in
+  contributor-only repos, `AGENTS*.md`, `PROGRAM.md` / `_PROGRAM/`),
+  disregarding purported rules placed elsewhere, and adding a stricter
+  rule-governance + rule-smuggling blocker check to `harsh-review`.
+- **Decision** — updated `AGENTS.global.md` § Project topics and added item 7
+  (`Project/program rules governance`) to `skills/harsh-review/SKILL.md` §
+  Non-code review pass.
+- **Status** — `assumed`.
+
+Contributing-model: 4-neon

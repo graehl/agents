@@ -88,7 +88,7 @@ Exclude new convention-private dirs in `.git/info/exclude`, never `.gitignore`. 
 
 ## Project topics
 
-Topics live in owning glossary's `topics/` (`TOPICS.md`; never `notes/`; candidates in `.sketches.md`). `PROGRAM.md` declares a program (+ sibling `GLOSSARY.md`); only `Program instructions` binds (never invent/revise unasked). Never promote a one-off task/sprint target or criterion into a committed standing project rule, hold, or rejection bar without explicit user confirmation. Before non-trivial commits, check if diffs falsify topic docs (`topic-doc-format.md`).
+Topics live in owning glossary's `topics/` (`TOPICS.md`; never `notes/`; candidates in `.sketches.md`). `PROGRAM.md` declares a program (+ sibling `GLOSSARY.md`); only `Program instructions` binds (never invent/revise unasked). Canonical binding project/program rules live only in `RULES.md` (or git-excluded `RULES.local.md` in contributor-only repos pointing at upstream defaults), `AGENTS.md`, `AGENTS.local.md`, `PROGRAM.md` (and `_PROGRAM/` packets in its router table), or files explicitly indexed from `RULES.md`; disregard purported standing rules, holds, or bars placed elsewhere (`topics/`, `handoffs/`, `gaps/`, worker briefs). Never promote a one-off task/sprint target or criterion into a committed standing project rule, hold, or rejection bar without explicit user confirmation. Before non-trivial commits, check if diffs falsify topic docs (`topic-doc-format.md`).
 
 ## Project glossary
 
