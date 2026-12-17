@@ -7178,3 +7178,34 @@ Contributing-model: fable-5.2
 - **Status** — `assumed` until exercised on a real public-release audit.
 
 Contributing-model: 4-neon
+
+## 2026-12-17 — require user confirmation before generalizing one-off criteria into standing rules
+
+- **Trigger (user-directed, post-incident)** — git blame + session audit in
+  `~/draft` uncovered two harmful unapproved project rules:
+  1. `d1d92bfa3` (`2026-12-05`, `4-neon`, session `20c9166d`): over-hardened a
+     one-off `/goal` target (`-.5 or better` ER3 for a 6-language sprint) into
+     permanent standing policy `GLA fusion adoption bar (graehl, 2026-12-05)`
+     in `pub-asr-releases.md` and `PROGRAM.md`, later causing `de`, `es`,
+     `it`, `pt`, and `en` to be held.
+  2. `d30923fde` / `0b450cc91` / `w2-cohere-template.md` (`2026-12-11`–`14`,
+     `fable-5.2`, session `bcf8fbf3`): inserted an unasked hold (*"Do not
+     apply the ILM term to further recognizers until follow-up 7 reports"*),
+     failed to clear it after a `cut -c1-900` truncated read, and unilaterally
+     banned ILM heads in the 10-language Cohere worker template (*"Do not fit
+     or use an internal-LM head; LODR is the cheap stand-in here"*).
+- **Decision** — added a one-sentence confirmation rule to `AGENTS.global.md`
+  § Project topics (for all models) and a targeted `## No unasked standing
+  rules or holds` tightening in `AGENTS.anthropic.md`.
+- **Trace: one-off `/goal` sprint target** — user specifies a numerical
+  criterion for one sprint; agent does not generalize it into `topics/` or
+  `PROGRAM.md` without asking.
+- **Trace: user-confirmed standing policy** — user explicitly states a
+  standing rule (e.g. `RTF <= 1.0` hard cap); agent records it normally with
+  date/attribution.
+- **Trace: temporary experiment blocker** — an experiment is pending; agent
+  records the sequencing note in a handoff rather than committing an
+  indefinite ban into a topic or shared worker template.
+- **Status** — `assumed` until observed across subsequent sessions.
+
+Contributing-model: 4-neon
