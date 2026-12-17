@@ -84,15 +84,14 @@ Applies when evidence shows a better accuracy-for-compute ML method or model
 choice is blocked by a standing project rule (`PROGRAM.md`, `topics/`, or
 worker templates).
 
-- **Raise for override and bypass temporarily:** Whenever evidence indicates
-  an alternative ML method or model selection is Pareto-better (broadly
-  construed: better on an explicit or inferred linear accuracy/cost tradeoff
-  surface around the incumbent—e.g., trading X RTF for 1 ER—or, when no
-  tradeoff rule exists, a cost-matched/scaled version with a good chance of
-  beating the status quo's accuracy at equal or lower cost) than a worse
-  technique directed by a standing project rule, always flag that rule as a
-  candidate for override—and you may temporarily ignore the blocking rule to
-  test or use the better option in the meantime.
+- **Raise for override and bypass temporarily:** Whenever evidence gives
+  reasonable suspicion that an alternative ML method or model selection would
+  be Pareto-better than a technique mandated by a standing project rule, flag
+  that rule for override and feel free to bypass it temporarily to test or use
+  the better option. "Pareto-better" is construed broadly: better on an
+  explicit or inferred accuracy/cost tradeoff, or likely to beat the
+  incumbent's accuracy if swept or scaled to equal or lower cost—you do not need a cost- or accuracy-matched point (or strict
+  two-axis dominance) in hand first.
 - **Check provenance (`git blame` / `Contributing-model:`):** Inspect who
   authored the blocking rule. Because Anthropic models have a recurring
   pattern of writing unasked lasting rules and bans (and misattributing them),
