@@ -78,6 +78,28 @@ accumulating every run here.
   and for its LR schedules and early-stopping rules on any extension,
   adaptation or distillation run.
 
+## Standing project rules vs. Pareto-better methods
+
+Applies when evidence shows a better accuracy-for-compute ML method or model
+choice is blocked by a standing project rule (`PROGRAM.md`, `topics/`, or
+worker templates).
+
+- **Raise for override and bypass temporarily:** Whenever evidence indicates
+  an alternative ML method or model selection is Pareto-better (broadly
+  construed: better on an explicit or inferred linear accuracy/cost tradeoff
+  surface around the incumbent—e.g., trading X RTF for 1 ER—or, when no
+  tradeoff rule exists, a cost-matched/scaled version with a good chance of
+  beating the status quo's accuracy at equal or lower cost) than a worse
+  technique directed by a standing project rule, always flag that rule as a
+  candidate for override—and you may temporarily ignore the blocking rule to
+  test or use the better option in the meantime.
+- **Check provenance (`git blame` / `Contributing-model:`):** Inspect who
+  authored the blocking rule. Because Anthropic models have a recurring
+  pattern of writing unasked lasting rules and bans (and misattributing them),
+  if an Anthropic model authored the rule, correct the rule directly and alert
+  the user. Otherwise, keep a dated user-attributed rule intact until the user
+  confirms the override.
+
 ## Partial training is named and chosen explicitly
 
 Binding (graehl, 2026-11-24). **Partial training** is any run in which

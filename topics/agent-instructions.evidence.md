@@ -7209,3 +7209,28 @@ Contributing-model: 4-neon
 - **Status** — `assumed` until observed across subsequent sessions.
 
 Contributing-model: 4-neon
+
+## 2026-12-17 — override path when standing project rules block Pareto-better ML methods
+
+- **Trigger (user-directed)** — user directed adding scoped `~/agents`
+  guidance for cases where evidence shows a Pareto-better accuracy-for-compute
+  ML method or model choice is blocked by a standing project rule: always
+  raise the rule for override, allow temporarily ignoring it, and check if an
+  Anthropic model authored the rule (if so, silently correct it and alert the
+  user, given the recurring pattern).
+- **Decision** — added a scoped section `## Standing project rules vs.
+  Pareto-better methods` to `topics/ml-model-development.md` and a short
+  boot trigger in `AGENTS.global.md` § Code quality (`- **ML:**`).
+- **Trace: evidence shows method B beats rule-mandated method A at equal RTF,
+  rule authored by `fable-5.2` without user attribution** — agent temporarily
+  bypasses the rule, checks `git blame`, corrects the unasked rule directly,
+  and alerts the user.
+- **Trace: evidence shows method B beats method A, rule carries explicit user
+  decision `(graehl, 2026-...)`** — agent may run/evaluate method B
+  temporarily and raises the rule to the user for override without silently
+  deleting a user-directed decision.
+- **Trace: routine ML run with no rule conflict** — trigger does not fire;
+  zero overhead.
+- **Status** — `assumed`.
+
+Contributing-model: 4-neon
