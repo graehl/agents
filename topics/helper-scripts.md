@@ -1345,3 +1345,30 @@ filtered or self-excluding queries never hide events from other query modes).
 
 **Canonical source**: `scripts/corpus-watch` (in this repo); tests in `tests/test_corpus_watch.py`.
 **Install target**: `~/bin/corpus-watch` (symlink by default).
+
+### gate
+
+Optional mechanical + semantic big-effect command gate (`acli: 1 +commentary`)
+for git pushes and wrapped high-impact commands. Emits a structured JSON/JSONL
+gate record carrying Markdown `_acli.commentary` (or renders Markdown directly
+with `--text`, data-only with `--no-commentary`).
+
+**CLI** (place encoding flags `--json`, `--pretty`, `--text`, `--full`,
+`--no-commentary` after the subcommand):
+- `gate push [--repo PATH] [--remote origin] [--refspec SPEC] --auth REASON [--why TEXT] [--scope TEXT] [--force --policy-quote QUOTE [--expected-remote-sha SHA]] [--no-fetch] [--dry-run]` — runs live `git fetch`, ahead/behind fast-forward check, and `scripts/pre-push-no-attrib` over outgoing commits; rejects deletion refspecs (`:branch`), `+`-prefixed force refspecs, and leading-dash option injection; redacts HTTP(S) URL credentials; blocks (`exit 3`) on any failed check or missing `--auth`; otherwise pushes with `--` (and pinned `--force-with-lease=<ref>:<sha> --force-if-includes` under `--force`).
+- `gate run --action LABEL --why TEXT --auth REASON [--check TAG=VALUE]... [--check-cmd TAG=CMD]... [--policy-quote QUOTE] [--dry-run] -- CMD [ARGS...]` — requires explicit `--` before the gated argv so trailing gate flags cannot be swallowed; runs repeatable `--check-cmd` predicates (via `shlex.split`, no `shell=True`); blocks (`exit 3`) if any check fails or `--auth` is missing; otherwise executes exact argv.
+
+**Exit codes**: `0` passed/executed (or `--dry-run`), `1` gated command failed
+after passing checks (also writes compact JSON error envelope to stderr), `2`
+usage error, `3` gate blocked (ordinary gate record on stdout, command not run),
+`4` repo/remote/ref not found.
+
+**Usage note**: populate `--auth`, `--why`, `--scope`, `--refspec`, and
+`--policy-quote` deliberately (use `--dry-run` first when uncertain), never as
+rote filler, and follow any completed big-effect action with a brief summary of
+what was shipped or changed and what it means (commits/paths/effects).
+
+**Canonical source**: `scripts/gate` (in this repo); tests in
+`tests/test_gate.py`.
+**Install target**: `~/bin/gate` (symlink when installed; also callable as
+`~/agents/scripts/gate`).
