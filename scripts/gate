@@ -1,0 +1,679 @@
+#!/usr/bin/env python3
+# acli: 1 +commentary
+"""Prototype big-effect command gate with acli commentary/1 rendering.
+
+Runs live mechanical preflight checks, requires explicit semantic attestation
+(--auth) before executing, emits a structured gate record with Markdown
+`_acli.commentary`, and executes the exact gated command only when every check
+passes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+AGENTS_ROOT = Path(os.environ.get("AGENTS_DIR", Path(__file__).resolve().parent.parent))
+if str(AGENTS_ROOT) not in sys.path:
+    sys.path.insert(0, str(AGENTS_ROOT))
+
+import acli  # noqa: E402
+
+CAPABILITIES = ("+commentary",)
+EXIT_CODES = {
+    0: "all checks passed (and command succeeded, or --dry-run)",
+    1: "gated command failed after passing preflight checks",
+    2: "invalid arguments or repository state",
+    3: "gate blocked by a failed or missing check; command was not executed",
+}
+
+CO_AUTHOR_RE = re.compile(r"^\s*co-authored-by:", re.IGNORECASE | re.MULTILINE)
+BANNER_RE = re.compile(
+    r"^\s*(?:🤖|generated with\s+(?:\[|(?:claude|codex|copilot|gemini|chatgpt|openai|cursor|aider)\b))",
+    re.IGNORECASE | re.MULTILINE,
+)
+BOT_ID_RE = re.compile(r"\[bot\]", re.IGNORECASE)
+NOREPLY_RE = re.compile(r"noreply@", re.IGNORECASE)
+GH_USER_NOREPLY_RE = re.compile(r"@users\.noreply\.github\.com>", re.IGNORECASE)
+ARG_ATTRIB_RE = re.compile(r"co-authored-by|generated with|noreply@|🤖", re.IGNORECASE)
+
+
+def _run_cmd(
+    argv: list[str], *, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        argv,
+        cwd=str(cwd) if cwd is not None else None,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return _run_cmd(["git", "-C", str(repo), *args])
+
+
+def _first_nonempty_line(text: str, limit: int = 160) -> str:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped if len(stripped) <= limit else stripped[: limit - 1] + "…"
+    return ""
+
+
+def _parse_tag_value(raw: str, flag: str) -> tuple[str, str]:
+    if "=" not in raw:
+        raise ValueError(f"{flag} expects TAG=VALUE, got {raw!r}")
+    tag, value = raw.split("=", 1)
+    tag = tag.strip()
+    if not tag or not re.fullmatch(r"[a-zA-Z0-9._-]+", tag):
+        raise ValueError(f"{flag} tag must match [a-zA-Z0-9._-]+, got {tag!r}")
+    return tag, value.strip()
+
+
+def _format_gate_markdown(
+    *,
+    title: str,
+    status: str,
+    action: str,
+    why: str,
+    checks: list[dict[str, Any]],
+    command: list[str],
+    policy_quote: str | None = None,
+    execution: dict[str, Any] | None = None,
+) -> str:
+    lines = [
+        f"**Gate record ({title}) — {status}**",
+        f"- **Action:** {action} ({why})",
+        "- **Checks:**",
+    ]
+    for chk in checks:
+        mark = "OK" if chk["ok"] else "BLOCK"
+        lines.append(f"  - `[{chk['tag']}]` {mark}: {chk['detail']}")
+    if policy_quote:
+        lines.append(f"- **Policy:** {policy_quote}")
+    lines.append(f"- **Command:** `{shlex.join(command)}`")
+    if execution is not None:
+        summary = execution.get("summary") or f"exit {execution['returncode']}"
+        lines.append(f"- **Execution:** exit `{execution['returncode']}` — {summary}")
+    return "\n".join(lines)
+
+
+def _emit_gate(
+    result: dict[str, Any],
+    markdown: str,
+    output_format: acli.Format,
+    *,
+    include_commentary: bool,
+) -> None:
+    if output_format in (acli.Format.COMPACT, acli.Format.PRETTY):
+        payload = (
+            acli.commentary(markdown, value=result) if include_commentary else result
+        )
+        acli.emit(payload, output_format, commentary=include_commentary)
+        return
+    acli.emit(result, output_format, text=markdown, commentary=False)
+
+
+def _resolve_push_target(
+    repo: Path, remote: str, refspec: str | None
+) -> tuple[str, str, str, str, str]:
+    """Return (repo_root, branch, effective_refspec, local_ref, remote_branch)."""
+    top = _git(repo, "rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        raise ValueError(top.stderr.strip() or f"not a git repository: {repo}")
+    repo_root = top.stdout.strip()
+
+    br = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    branch = br.stdout.strip() if br.returncode == 0 else "HEAD"
+
+    if refspec:
+        if ":" in refspec:
+            local_part, remote_part = refspec.split(":", 1)
+            local_ref = local_part or "HEAD"
+            remote_branch = remote_part.removeprefix("refs/heads/")
+        else:
+            local_ref = refspec
+            remote_branch = refspec.removeprefix("refs/heads/")
+        effective_refspec = refspec
+    else:
+        upstream = _git(
+            repo, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"
+        )
+        if upstream.returncode == 0 and "/" in upstream.stdout.strip():
+            up_remote, up_branch = upstream.stdout.strip().split("/", 1)
+            if up_remote == remote:
+                local_ref = "HEAD"
+                remote_branch = up_branch
+                effective_refspec = (
+                    branch
+                    if branch == up_branch and branch != "HEAD"
+                    else f"HEAD:{up_branch}"
+                )
+            else:
+                local_ref = "HEAD"
+                remote_branch = branch
+                effective_refspec = branch
+        else:
+            if branch == "HEAD":
+                raise ValueError(
+                    "detached HEAD with no --refspec; pass --refspec HEAD:<branch>"
+                )
+            local_ref = "HEAD"
+            remote_branch = branch
+            effective_refspec = branch
+
+    return repo_root, branch, effective_refspec, local_ref, remote_branch
+
+
+def _scan_no_attrib(
+    repo: Path,
+    remote: str,
+    local_sha: str,
+    remote_sha: str | None,
+    extra_texts: list[tuple[str, str]],
+) -> tuple[bool, str, list[dict[str, Any]]]:
+    """Check outgoing commits (mirroring scripts/pre-push-no-attrib) and args."""
+    if remote_sha:
+        rev_args = [f"{remote_sha}..{local_sha}"]
+        pub_scope = "refs/remotes/"
+    else:
+        rev_args = [local_sha]
+        pub_scope = f"refs/remotes/{remote}/"
+
+    tips_proc = _git(repo, "for-each-ref", "--format=%(objectname)", pub_scope)
+    if tips_proc.returncode == 0:
+        for tip in tips_proc.stdout.splitlines():
+            tip = tip.strip()
+            if tip:
+                rev_args.append(f"^{tip}")
+
+    rev_proc = _git(repo, "rev-list", *rev_args)
+    if rev_proc.returncode != 0:
+        return False, f"git rev-list failed: {rev_proc.stderr.strip()}", []
+
+    commits = [line.strip() for line in rev_proc.stdout.splitlines() if line.strip()]
+    hits: list[dict[str, Any]] = []
+    for sha in commits:
+        msg = _git(repo, "log", "-1", "--format=%B", sha).stdout
+        ids = _git(repo, "log", "-1", "--format=%an <%ae>%n%cn <%ce>", sha).stdout
+        reasons: list[str] = []
+        if CO_AUTHOR_RE.search(msg):
+            reasons.append("Co-Authored-By trailer")
+        if BANNER_RE.search(msg):
+            reasons.append("generated-with/robot banner")
+        for line in ids.splitlines():
+            if BOT_ID_RE.search(line) or (
+                NOREPLY_RE.search(line) and not GH_USER_NOREPLY_RE.search(line)
+            ):
+                reasons.append(f"bot/noreply identity ({line.strip()})")
+        if reasons:
+            subj = _git(repo, "log", "-1", "--format=%s", sha).stdout.strip()
+            hits.append({"sha": sha[:10], "subject": subj, "reasons": reasons})
+
+    for label, text in extra_texts:
+        if text and ARG_ATTRIB_RE.search(text):
+            hits.append({"arg": label, "reasons": ["attribution marker in argument"]})
+
+    if hits:
+        summary = "; ".join(
+            f"{h.get('sha') or h.get('arg')}: {', '.join(h['reasons'])}" for h in hits
+        )
+        return False, f"found attribution markers ({summary})", hits
+    return True, f"CLEAN across {len(commits)} outgoing commit(s)", []
+
+
+def _handle_push(
+    args: argparse.Namespace, output_format: acli.Format, include_commentary: bool
+) -> int:
+    repo = args.repo.expanduser().resolve()
+    try:
+        repo_root, branch, refspec, local_ref, remote_branch = _resolve_push_target(
+            repo, args.remote, args.refspec
+        )
+    except ValueError as exc:
+        acli.die(str(exc), acli.ExitCode.USAGE)
+
+    repo_path = Path(repo_root)
+    url_proc = _git(repo_path, "remote", "get-url", args.remote)
+    if url_proc.returncode != 0:
+        acli.die(
+            f"unknown remote {args.remote!r}: {url_proc.stderr.strip()}",
+            acli.ExitCode.USAGE,
+        )
+    remote_url = url_proc.stdout.strip()
+
+    checks: list[dict[str, Any]] = []
+    checks.append(
+        {
+            "tag": "target",
+            "ok": True,
+            "detail": f"{repo_path.name} ({branch} -> {args.remote}/{remote_branch}, refspec `{refspec}`, {remote_url})",
+        }
+    )
+
+    if not args.no_fetch:
+        fetch_proc = _git(repo_path, "fetch", args.remote)
+        if fetch_proc.returncode != 0:
+            checks.append(
+                {
+                    "tag": "fetch",
+                    "ok": False,
+                    "detail": _first_nonempty_line(fetch_proc.stderr)
+                    or f"git fetch {args.remote} failed",
+                }
+            )
+
+    local_sha_proc = _git(repo_path, "rev-parse", local_ref)
+    if local_sha_proc.returncode != 0:
+        acli.die(
+            f"cannot resolve local ref {local_ref!r}: {local_sha_proc.stderr.strip()}",
+            acli.ExitCode.USAGE,
+        )
+    local_sha = local_sha_proc.stdout.strip()
+
+    remote_ref = f"refs/remotes/{args.remote}/{remote_branch}"
+    remote_sha_proc = _git(repo_path, "rev-parse", "--verify", remote_ref)
+    remote_sha = (
+        remote_sha_proc.stdout.strip() if remote_sha_proc.returncode == 0 else None
+    )
+
+    ahead = 0
+    behind = 0
+    if remote_sha is not None:
+        counts_proc = _git(
+            repo_path,
+            "rev-list",
+            "--left-right",
+            "--count",
+            f"{remote_ref}...{local_sha}",
+        )
+        if counts_proc.returncode == 0:
+            parts = counts_proc.stdout.strip().split()
+            behind, ahead = int(parts[0]), int(parts[1])
+        sync_ok = behind == 0 or args.force
+        if behind == 0:
+            sync_detail = f"ahead {ahead}, behind 0 (fast-forward)"
+        elif args.force:
+            sync_detail = f"ahead {ahead}, behind {behind} (force-with-lease requested)"
+        else:
+            sync_detail = f"ahead {ahead}, behind {behind} (non-fast-forward; rebase or pass --force)"
+        checks.append({"tag": "sync", "ok": sync_ok, "detail": sync_detail})
+    else:
+        ahead_proc = _git(repo_path, "rev-list", "--count", local_sha)
+        ahead = int(ahead_proc.stdout.strip()) if ahead_proc.returncode == 0 else 0
+        checks.append(
+            {
+                "tag": "sync",
+                "ok": True,
+                "detail": f"new remote branch `{args.remote}/{remote_branch}` ({ahead} reachable commit(s))",
+            }
+        )
+
+    if args.force:
+        force_ok = bool(args.policy_quote and args.policy_quote.strip())
+        checks.append(
+            {
+                "tag": "force-policy",
+                "ok": force_ok,
+                "detail": (
+                    "using --force-with-lease --force-if-includes with policy quote"
+                    if force_ok
+                    else "--force requires --policy-quote confirming history rewrite authorization"
+                ),
+            }
+        )
+
+    head_subj = _git(repo_path, "log", "-1", "--format=%h %s", local_sha).stdout.strip()
+    scope_detail = args.scope or f"{ahead} commit(s) ending at {head_subj}"
+    checks.append({"tag": "scope", "ok": True, "detail": scope_detail})
+
+    no_attrib_ok, no_attrib_detail, attrib_hits = _scan_no_attrib(
+        repo_path,
+        args.remote,
+        local_sha,
+        remote_sha,
+        [
+            ("auth", args.auth or ""),
+            ("why", args.why or ""),
+            ("scope", args.scope or ""),
+        ],
+    )
+    checks.append({"tag": "no-attrib", "ok": no_attrib_ok, "detail": no_attrib_detail})
+
+    auth_ok = bool(args.auth and args.auth.strip()) or args.dry_run
+    checks.append(
+        {
+            "tag": "auth",
+            "ok": auth_ok,
+            "detail": (
+                args.auth.strip()
+                if args.auth and args.auth.strip()
+                else (
+                    "(dry-run; --auth required to execute)"
+                    if args.dry_run
+                    else "missing --auth reason"
+                )
+            ),
+        }
+    )
+
+    push_cmd = ["git", "-C", repo_root, "push"]
+    if args.force:
+        push_cmd.extend(["--force-with-lease", "--force-if-includes"])
+    push_cmd.extend([args.remote, refspec])
+
+    why = args.why or "publish local commits to remote"
+    action = f"push {repo_path.name} to {args.remote}/{remote_branch}"
+    blocked = [c for c in checks if not c["ok"]]
+
+    execution: dict[str, Any] | None = None
+    if blocked:
+        status = "BLOCKED"
+        exit_code = 3
+    elif args.dry_run:
+        status = "DRY-RUN"
+        exit_code = 0
+    else:
+        proc = _run_cmd(push_cmd)
+        combined = "\n".join(
+            part for part in (proc.stdout.strip(), proc.stderr.strip()) if part
+        )
+        summary = _first_nonempty_line(proc.stderr or proc.stdout) or (
+            "pushed" if proc.returncode == 0 else "push failed"
+        )
+        execution = {
+            "returncode": proc.returncode,
+            "summary": summary,
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+        }
+        status = "PUSHED" if proc.returncode == 0 else "FAILED"
+        exit_code = 0 if proc.returncode == 0 else 1
+        if combined and args.verbose:
+            print(combined, file=sys.stderr)
+
+    result: dict[str, Any] = {
+        "kind": "gate_push",
+        "status": status.lower(),
+        "ok": exit_code == 0,
+        "repo": repo_root,
+        "remote": args.remote,
+        "remote_url": remote_url,
+        "branch": branch,
+        "refspec": refspec,
+        "ahead": ahead,
+        "behind": behind,
+        "force": bool(args.force),
+        "dry_run": bool(args.dry_run),
+        "auth": args.auth,
+        "why": why,
+        "policy_quote": args.policy_quote,
+        "checks": checks,
+        "attrib_hits": attrib_hits,
+        "command": push_cmd,
+        "execution": execution,
+    }
+    markdown = _format_gate_markdown(
+        title=f"push {repo_path.name}",
+        status=status,
+        action=action,
+        why=why,
+        checks=checks,
+        command=push_cmd,
+        policy_quote=args.policy_quote,
+        execution=execution,
+    )
+    _emit_gate(result, markdown, output_format, include_commentary=include_commentary)
+    return exit_code
+
+
+def _handle_run(
+    args: argparse.Namespace, output_format: acli.Format, include_commentary: bool
+) -> int:
+    command = list(args.command or [])
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        acli.die("missing gated command after `--`", acli.ExitCode.USAGE)
+
+    checks: list[dict[str, Any]] = []
+    for raw in args.checks or []:
+        try:
+            tag, val = _parse_tag_value(raw, "--check")
+        except ValueError as exc:
+            acli.die(str(exc), acli.ExitCode.USAGE)
+        checks.append({"tag": tag, "ok": True, "detail": val})
+
+    for raw in args.check_cmds or []:
+        try:
+            tag, cmd_str = _parse_tag_value(raw, "--check-cmd")
+            argv = shlex.split(cmd_str)
+        except ValueError as exc:
+            acli.die(str(exc), acli.ExitCode.USAGE)
+        if not argv:
+            acli.die(f"--check-cmd {tag!r} command is empty", acli.ExitCode.USAGE)
+        proc = _run_cmd(argv)
+        line = (
+            _first_nonempty_line(proc.stdout or proc.stderr)
+            or f"exit {proc.returncode}"
+        )
+        checks.append(
+            {
+                "tag": tag,
+                "ok": proc.returncode == 0,
+                "detail": f"{line} (`{cmd_str}`)",
+            }
+        )
+
+    auth_ok = bool(args.auth and args.auth.strip()) or args.dry_run
+    checks.append(
+        {
+            "tag": "auth",
+            "ok": auth_ok,
+            "detail": (
+                args.auth.strip()
+                if args.auth and args.auth.strip()
+                else (
+                    "(dry-run; --auth required to execute)"
+                    if args.dry_run
+                    else "missing --auth reason"
+                )
+            ),
+        }
+    )
+
+    blocked = [c for c in checks if not c["ok"]]
+    execution: dict[str, Any] | None = None
+    if blocked:
+        status = "BLOCKED"
+        exit_code = 3
+    elif args.dry_run:
+        status = "DRY-RUN"
+        exit_code = 0
+    else:
+        proc = _run_cmd(command)
+        summary = (
+            _first_nonempty_line(proc.stdout or proc.stderr)
+            or f"exit {proc.returncode}"
+        )
+        execution = {
+            "returncode": proc.returncode,
+            "summary": summary,
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+        }
+        status = "EXECUTED" if proc.returncode == 0 else "FAILED"
+        exit_code = 0 if proc.returncode == 0 else 1
+
+    result: dict[str, Any] = {
+        "kind": "gate_run",
+        "status": status.lower(),
+        "ok": exit_code == 0,
+        "action": args.action,
+        "why": args.why,
+        "auth": args.auth,
+        "policy_quote": args.policy_quote,
+        "dry_run": bool(args.dry_run),
+        "checks": checks,
+        "command": command,
+        "execution": execution,
+    }
+    markdown = _format_gate_markdown(
+        title=args.action,
+        status=status,
+        action=args.action,
+        why=args.why,
+        checks=checks,
+        command=command,
+        policy_quote=args.policy_quote,
+        execution=execution,
+    )
+    _emit_gate(result, markdown, output_format, include_commentary=include_commentary)
+    return exit_code
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = acli.argument_parser(
+        prog="gate",
+        description=(
+            "Big-effect command gate prototype emitting structured JSON/JSONL with "
+            "acli commentary/1 Markdown gate records."
+        ),
+        capabilities=CAPABILITIES,
+        exit_codes=EXIT_CODES,
+    )
+    acli.add_standard_args(parser)
+    sub = parser.add_subparsers(dest="subcommand", required=True)
+
+    p_push = sub.add_parser(
+        "push",
+        help="Run live git push preflight checks ([sync], [no-attrib], [auth]) and push.",
+        exit_codes=EXIT_CODES,
+    )
+    p_push.add_argument(
+        "--repo", type=Path, default=Path("."), help="Target git repo (default: .)."
+    )
+    p_push.add_argument(
+        "--remote", default="origin", help="Git remote name (default: origin)."
+    )
+    p_push.add_argument(
+        "--refspec",
+        default=None,
+        help="Explicit refspec such as HEAD:master (default: tracked upstream or current branch).",
+    )
+    p_push.add_argument(
+        "--auth",
+        default=None,
+        help="Explicit authorization basis (required unless --dry-run).",
+    )
+    p_push.add_argument(
+        "--why",
+        default=None,
+        help="Short reason why this push is gated.",
+    )
+    p_push.add_argument(
+        "--scope",
+        default=None,
+        help="Optional scope summary overriding the auto-generated commit summary.",
+    )
+    p_push.add_argument(
+        "--force",
+        action="store_true",
+        help="Push with --force-with-lease --force-if-includes (requires --policy-quote).",
+    )
+    p_push.add_argument(
+        "--policy-quote",
+        default=None,
+        help="Policy/authorization quote (required for --force).",
+    )
+    p_push.add_argument(
+        "--no-fetch",
+        action="store_true",
+        help="Skip `git fetch <remote>` before computing ahead/behind.",
+    )
+    p_push.add_argument(
+        "--dry-run",
+        "--check-only",
+        dest="dry_run",
+        action="store_true",
+        help="Run all checks and emit the gate record without pushing.",
+    )
+    acli.add_standard_args(p_push)
+
+    p_run = sub.add_parser(
+        "run",
+        help="Emit a gate record for an arbitrary big-effect command after live checks.",
+        exit_codes=EXIT_CODES,
+    )
+    p_run.add_argument(
+        "--action", required=True, help="Short label for the gated action."
+    )
+    p_run.add_argument("--why", required=True, help="Why this command is gated.")
+    p_run.add_argument(
+        "--auth",
+        default=None,
+        help="Explicit authorization basis (required unless --dry-run).",
+    )
+    p_run.add_argument(
+        "--check",
+        dest="checks",
+        action="append",
+        default=None,
+        metavar="TAG=VALUE",
+        help="Recorded live check fact (repeatable).",
+    )
+    p_run.add_argument(
+        "--check-cmd",
+        dest="check_cmds",
+        action="append",
+        default=None,
+        metavar="TAG=CMD",
+        help="Executable preflight check split via shlex (repeatable; blocks on nonzero exit).",
+    )
+    p_run.add_argument(
+        "--policy-quote",
+        default=None,
+        help="Policy/authorization quote for destructive or ambiguous actions.",
+    )
+    p_run.add_argument(
+        "--dry-run",
+        "--check-only",
+        dest="dry_run",
+        action="store_true",
+        help="Run checks and emit the gate record without executing the command.",
+    )
+    p_run.add_argument(
+        "command",
+        nargs=argparse.REMAINDER,
+        help="Exact command argv after `--`.",
+    )
+    acli.add_standard_args(p_run)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        output_format = acli.resolve_format(args)
+    except ValueError as exc:
+        acli.die(str(exc), acli.ExitCode.USAGE)
+    include_commentary = not getattr(args, "no_commentary", False)
+
+    if args.subcommand == "push":
+        return _handle_push(args, output_format, include_commentary)
+    if args.subcommand == "run":
+        return _handle_run(args, output_format, include_commentary)
+    acli.die(f"unknown subcommand: {args.subcommand}", acli.ExitCode.USAGE)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
