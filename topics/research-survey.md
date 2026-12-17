@@ -196,6 +196,13 @@ Governs: surveying a research field, mapping its frontier, or fetching related w
 - **Frontier analysis depends on a field map.** Void-ranking is unfounded
   without a map of what is already filled; `frontier-map.md` builds
   the relevant region of `survey.md` first if none exists.
+- **Survey-to-participant roster integration.** Grounded surveys consult
+  `people/` and `fields/` (project-first, else `~/agents/`) as a fresh-work
+  source prior and link the corresponding `fields/<field-slug>.md` node (via
+  `survey: surveys/<field-slug>/`) when present. When a principal clears the
+  selectivity bar in [people](people.md), auto-create an
+  `origin: agent-surfaced` / `status: provisional` dossier with explicit
+  `attribution:` provenance and report it in the survey summary.
 
 ## Design decisions
 
@@ -232,14 +239,6 @@ Governs: surveying a research field, mapping its frontier, or fetching related w
   fetched page tree as one artifact): Markdown and its referenced assets are
   reviewed and distributed; raw HTML/PDF can remain locally for comparison but
   is ignored and trivially re-fetched from recorded provenance.
-
-- **Survey-to-participant roster integration.** Grounded surveys consult
-  `people/` and `fields/` (project-first, else `~/agents/`) as a fresh-work
-  source prior and link the corresponding `fields/<field-slug>.md` node (via
-  `survey: surveys/<field-slug>/`) when present. When a principal clears the
-  selectivity bar in [people](people.md), auto-create an
-  `origin: agent-surfaced` / `status: provisional` dossier with explicit
-  `attribution:` provenance and report it in the survey summary.
 
 ## Invariants
 

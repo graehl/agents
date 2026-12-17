@@ -87,11 +87,12 @@ absent there, so substitute an **author/lab prior**:
 - Promote a vetted fresh hit to an anchor so the next snowball pass picks up its
   neighborhood as citations accrue.
 
-Maintain `people/` and `fields/` selectively as you go: auto-create
-`origin: agent-surfaced` / `status: provisional` dossiers only when a principal
-clears the selectivity bar in `topics/people.md` (and report new/updated
-dossiers in the summary); reuse the roster across tasks as a cheap source of
-anchors.
+In grounded mode, maintain `people/` and `fields/` selectively as you go:
+auto-create `origin: agent-surfaced` / `status: provisional` dossiers only when
+a principal clears the selectivity bar in `topics/people.md` (and report
+new/updated dossiers in the summary); reuse the roster across tasks as a cheap
+source of anchors. In ungrounded (`light`/`recall`) mode, read `people/` if
+helpful but do not create or edit files.
 
 ## Output and hygiene
 

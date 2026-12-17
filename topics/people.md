@@ -54,7 +54,9 @@ Governs: evaluating sources by participant track record, maintaining people/ dos
   interviews, mentorship, collaboration, intellectual influence, debates) live
   directly as typed `links` edges on dossiers; do not create separate graph
   nodes for venues, interviews, or forums — record those specifics as a brief
-  `note` aside on the link itself.
+  `note` aside on the link itself. A link may be recorded on one dossier or
+  reciprocated on both when distinct notes help; readers and graph traversals
+  treat `links` bidirectionally.
 - **Origin, status, and attribution.** Every dossier distinguishes
   `origin: user-seeded` (explicitly referred or requested by the user) from
   `origin: agent-surfaced` (noticed during research or field surveys), carries
@@ -83,12 +85,13 @@ Governs: evaluating sources by participant track record, maintaining people/ dos
      different first authors). Do not infer principal credit from middle slots
      of large industrial author lists without an explicit signal.
 - **Conversational memory cue.** On first mention in a thread of a person in
-  `people/` (or a notable principal being introduced), add a compact
-  parenthetical pairing their stable `anchor` with the dossier trait bearing on
-  the current claim — e.g., `Name (anchor; trait relevant here)`. Reuse the
-  file's stable `anchor` phrase across conversations rather than inventing
-  biographical trivia (degrees, dates) so repetition reinforces memory. Omit on
-  subsequent mentions in the same thread.
+  `people/`, add a compact parenthetical pairing their stable `anchor` with the
+  dossier trait bearing on the current claim — e.g., `Name (anchor; trait
+  relevant here)` — or a concise role/work gloss when introducing a notable
+  principal not yet in `people/`. Reuse the file's stable `anchor` phrase
+  across conversations rather than inventing biographical trivia (degrees,
+  dates) so repetition reinforces memory. Omit on subsequent mentions in the
+  same thread.
 - **Lookup today and planned derived index.** Currently, lookup uses filenames
   and `rg` across `people/` and `fields/`. Keep frontmatter flat and
   deterministic so a future `acli` helper can auto-build a disposable,
@@ -121,11 +124,9 @@ links:
     rel: referred_by  # referred_by | interviewed | interviewed_by | recommended_by | advisor | influenced_by | collaborates_with | colleague | debates (any concise snake_case rel)
     note: "<optional brief aside: specific interview, venue, or context>"
 traits:
-  sharp: null         # brief 1-line calibrated note, or omit axis when unknown
-  creative: null
-  honest: null
-  communicator: null
-  intuition: null
+  # Include only axes with signal (sharp, creative, honest, communicator, intuition); omit unknown axes.
+  sharp: "<brief 1-line calibrated note>"
+  honest: "<brief 1-line calibrated note>"
 ---
 
 # Full Name

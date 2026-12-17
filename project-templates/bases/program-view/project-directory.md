@@ -33,8 +33,8 @@ Paths are relative to the owning program's directory.
 | Paper proposals | `paper-proposals.md`, `paper-proposals/<form>-<focus>.md` |
 | Papers | `papers/<slug>/index.qmd` (built project), `papers/<slug>.md` (skeleton) |
 | Field surveys | `surveys/<field>/survey.md`, `surveys/<field>/related-work/papers.yaml` |
-| Participant dossiers | `people/<slug>.md` |
-| Intellectual fields | `fields/<slug>.md` |
+| Participant dossiers | `people/<slug>.md` (repository-browsed; not surfaced separately in `program_view.py`) |
+| Intellectual fields | `fields/<slug>.md` (repository-browsed; not surfaced separately in `program_view.py`) |
 | Handouts | `<slug>-handout.md`, `handouts/<slug>.md`, `[<slug>-]progress-YYYY-MM-DD.md` |
 | Built report | `report.html` |
 

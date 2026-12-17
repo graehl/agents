@@ -64,11 +64,12 @@ novice and want tutorial-level with credible sources.
 ## Participant memory anchors
 
 graehl does not anchor names (or names to faces) easily. On first mention in a
-thread of a person in `people/` (project-local or `~/agents/people/`) or a
-notable principal being introduced, add a brief parenthetical pairing their
-stable `anchor` with the dossier trait bearing on the current claim — e.g.,
-`Name (anchor; trait relevant here)` — to reinforce a memory-palace map across
-conversations (2026-12-17). Omit on later mentions in the same thread.
+thread of a person in `people/` (project-local or `~/agents/people/`), add a
+brief parenthetical pairing their stable `anchor` with the dossier trait
+bearing on the current claim — e.g., `Name (anchor; trait relevant here)` — or
+a concise role/work gloss for a notable principal not yet in `people/`, to
+reinforce a memory-palace map across conversations (2026-12-17). Omit on later
+mentions in the same thread.
 
 ## Research-advisor routing
 
