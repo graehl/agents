@@ -47,25 +47,32 @@ before posting.
 ## Wide and multi-column tables
 
 A bare `<table>` in Confluence Cloud storage format renders inside the narrow
-default page column (~760 px), crushing column 1 to 1–2 characters once a table
-exceeds ~6 columns. Always emit:
+default page column (~760 px), and even a `full-width` table given a modest
+pixel budget (e.g. `1100–1300 px`) crushes multi-word or parenthetical cells
+into unreadable 10-character × 6-line vertical stacks. **Default to the full
+modern-monitor table width (`1800 px`, Confluence Cloud's maximum table width)
+unless the table is proven not to wrap at a narrower width** (graehl,
+2026-12-18). Always emit:
 
-1. **Full-width layout and explicit total width:**
+1. **Full-width layout and modern-monitor total width (`1800 px` default):**
    ```html
-   <table data-table-width="1336" data-layout="full-width">
+   <table data-table-width="1800" data-layout="full-width">
    ```
-   Set `data-table-width` to the sum of the column pixel widths (typically
-   `1100–1800` for wide result tables).
-2. **Explicit `<colgroup>` pixel widths for every column:**
+   Set `data-table-width` to **`1800`** by default (matching the sum of the
+   `<colgroup>` pixel widths); only narrow below `1800` when every cell in
+   every column demonstrably fits on 1–2 lines without awkward wrapping.
+2. **Explicit `<colgroup>` pixel widths for every column (summing to `data-table-width`):**
    ```html
    <colgroup>
-     <col style="width: 320.0px;" />
-     <col style="width: 64.0px;" />
+     <col style="width: 340.0px;" />
+     <col style="width: 260.0px;" />
      ...
    </colgroup>
    ```
-   Give text/model-name column 1 **`280–340px`** and numeric/metric columns
-   **`60–96px`**.
+   Size columns to the actual longest cell content (headers + body, including
+   parentheticals, units, and CIs) so cells stay 1–2 lines tall rather than
+   wrapping to 6 narrow lines; avoid squeezing metric+delta+p-value cells into
+   `60–96px` columns (those narrow widths fit only bare 4–5 char numbers).
 3. **Storage-format cell markup:** Wrap cell text in `<p>...</p>` inside every
    `<th>` and `<td>`, inside `<tbody>`.
 4. **Short headers + glossed lead paragraph:** Keep table headers to 1–2 short
