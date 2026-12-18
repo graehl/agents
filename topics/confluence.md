@@ -52,7 +52,8 @@ pixel budget (e.g. `1100–1300 px`) crushes multi-word or parenthetical cells
 into unreadable 10-character × 6-line vertical stacks. **Default to the full
 modern-monitor table width (`1800 px`, Confluence Cloud's maximum table width)
 unless the table is proven not to wrap at a narrower width** (graehl,
-2026-12-18). Always emit:
+2026-12-18: reader tablets and laptops reliably provide at least `1920 px`,
+usually `2560 px`). Always emit:
 
 1. **Full-width layout and modern-monitor total width (`1800 px` default):**
    ```html
