@@ -19,5 +19,7 @@
 
 - Schema, lookup, and bipartite person \(\leftrightarrow\) field rules:
   [`topics/people.md`](../topics/people.md).
-- Planned derived SQLite fuzzy/graph index CLI (not yet implemented):
-  [`gaps/sketches/people-index-cli.md`](../gaps/sketches/people-index-cli.md).
+- Auto-synced fuzzy/graph query CLI across project and `~/agents` directories:
+  `scripts/people` (`people --help`, disposable cache under
+  `~/.cache/agents/people/`); conversational shortcut via
+  [`skills/people/SKILL.md`](../skills/people/SKILL.md).

@@ -92,11 +92,21 @@ Governs: evaluating sources by participant track record, maintaining people/ dos
   across conversations rather than inventing biographical trivia (degrees,
   dates) so repetition reinforces memory. Omit on subsequent mentions in the
   same thread.
-- **Lookup today and planned derived index.** Currently, lookup uses filenames
-  and `rg` across `people/` and `fields/`. Keep frontmatter flat and
-  deterministic so a future `acli` helper can auto-build a disposable,
-  non-committed SQLite fuzzy/graph index without migrating files (see
-  [`gaps/sketches/people-index-cli.md`](../gaps/sketches/people-index-cli.md)).
+- **Conversational lookup (`people: <query>` / `/people <query>`).** Handled by
+  `skills/people/SKILL.md`: run `people find "<query>"` across both
+  project-local and `~/agents/` directories as the first pass, evaluate
+  near-matches/typos, recite a concise context-appropriate synthesis (never
+  verbatim) mentioning top linked people for memory reinforcement, or create a
+  new dossier in `~/agents/people/<slug>.md` by default (reversible if the user
+  says "never mind").
+- **Markdown is sole authority; `scripts/people` auto-syncs a derived index.**
+  Committed `.md` files in `people/` and `fields/` are the only tracked state.
+  `scripts/people` (installed at `~/bin/people`, `acli: 1 complete`) builds and
+  incrementally updates a disposable SQLite FTS5/fuzzy/graph cache under
+  `${XDG_CACHE_HOME:-~/.cache}/agents/people/` from file mtimes on every query
+  (`find`, `show`, `graph`, `list`, `floorplan`, `lint`, `survey-match`; see
+  `topics/helper-scripts.md` § `people`). Keep frontmatter flat and
+  deterministic so the pure-stdlib parser handles every file cleanly.
 
 ## Dossier format (`people/<slug>.md`)
 

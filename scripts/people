@@ -1,0 +1,1585 @@
+#!/usr/bin/env python3
+"""Auto-synced SQLite fuzzy, alias, and graph query tool for people/ and fields/.
+
+Committed Markdown files in project-local and global `~/agents/{people,fields}/`
+directories are the sole source of truth. This tool builds and incrementally
+syncs a disposable SQLite index (FTS5 + normalized fuzzy/typo matching +
+recursive graph traversal) under `${XDG_CACHE_HOME:-~/.cache}/agents/people/`
+before every query so callers never maintain an index manually.
+Contract: topics/people.md and topics/helper-scripts.md § people.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import sys
+import unicodedata
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import Any, Literal
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from acli import (
+    ExitCode,
+    add_standard_args,
+    argument_parser,
+    die,
+    emit,
+    maybe_complete,
+    resolve_format,
+)
+
+CAPABILITIES = ("complete",)
+EXIT_CODES = {
+    3: "lint found schema, dangling-reference, or duplicate-alias issues",
+    4: "requested person, field, or survey manifest was not found",
+}
+
+SCHEMA_VERSION = 1
+TRAIT_KEYS = ("sharp", "creative", "honest", "communicator", "intuition")
+_CONSONANT_RE = re.compile(r"[aeiouy]+")
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
+_FTS_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+@dataclass(frozen=True)
+class SourceRoots:
+    """Resolved project-local and global directories holding people/ and fields/."""
+
+    global_root: Path
+    project_root: Path | None
+    db_path: Path
+
+
+@dataclass
+class ParsedDoc:
+    """One parsed people/<slug>.md or fields/<slug>.md document."""
+
+    kind: Literal["person", "field"]
+    slug: str
+    scope: Literal["project", "global"]
+    path: Path
+    mtime_ns: int
+    size: int
+    meta: dict[str, Any]
+    body: str
+    warnings: list[str] = field(default_factory=list)
+
+
+def fold_text(text: str) -> str:
+    """Normalize text for diacritic-free, case-insensitive fuzzy matching."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    ascii_text = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return _NON_ALNUM_RE.sub(" ", ascii_text.lower()).strip()
+
+
+def _consonant_skeleton(token: str) -> str:
+    if len(token) <= 2:
+        return token
+    return token[0] + _CONSONANT_RE.sub("", token[1:])
+
+
+def _trigrams(text: str) -> set[str]:
+    padded = f"  {text}  "
+    return {padded[i : i + 3] for i in range(len(padded) - 2)}
+
+
+def _token_similarity(query_tok: str, target_tok: str) -> float:
+    """Score similarity between two folded tokens, handling typos and phonetic slips."""
+    if not query_tok or not target_tok:
+        return 0.0
+    if query_tok == target_tok:
+        return 1.0
+    if target_tok.startswith(query_tok) and len(query_tok) >= 3:
+        return 0.88 + 0.1 * (len(query_tok) / len(target_tok))
+    seq = SequenceMatcher(None, query_tok, target_tok).ratio()
+    q_tri, t_tri = _trigrams(query_tok), _trigrams(target_tok)
+    tri = len(q_tri & t_tri) / len(q_tri | t_tri) if (q_tri or t_tri) else 0.0
+    q_sk, t_sk = _consonant_skeleton(query_tok), _consonant_skeleton(target_tok)
+    skel = SequenceMatcher(None, q_sk, t_sk).ratio() if len(q_sk) >= 3 else 0.0
+    return max(seq, 0.55 * seq + 0.45 * tri, 0.45 * seq + 0.55 * skel)
+
+
+def score_name_match(query_folded: str, candidate_folded: str) -> float:
+    """Score a folded query against one folded name, slug, or alias string."""
+    if not query_folded or not candidate_folded:
+        return 0.0
+    if query_folded == candidate_folded:
+        return 1.0
+    q_tokens = query_folded.split()
+    c_tokens = candidate_folded.split()
+    if not q_tokens or not c_tokens:
+        return 0.0
+    if query_folded in candidate_folded and len(query_folded) >= 3:
+        sub_score = 0.86 + 0.1 * (len(query_folded) / len(candidate_folded))
+    else:
+        sub_score = 0.0
+    token_scores = [
+        max(_token_similarity(qt, ct) for ct in c_tokens) for qt in q_tokens
+    ]
+    avg_tok = sum(token_scores) / len(token_scores)
+    min_tok = min(token_scores)
+    # Penalize multi-token queries where one token completely misses.
+    blended_tok = 0.7 * avg_tok + 0.3 * min_tok if len(q_tokens) > 1 else avg_tok
+    full_seq = SequenceMatcher(None, query_folded, candidate_folded).ratio()
+    return max(sub_score, blended_tok, full_seq)
+
+
+def _strip_yaml_comment(raw: str) -> str:
+    """Remove trailing `# ...` comment outside single or double quotes."""
+    in_quote: str | None = None
+    escaped = False
+    for idx, ch in enumerate(raw):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_quote == '"':
+            escaped = True
+            continue
+        if ch in ("'", '"'):
+            if in_quote is None:
+                in_quote = ch
+            elif in_quote == ch:
+                in_quote = None
+            continue
+        if ch == "#" and in_quote is None and (idx == 0 or raw[idx - 1].isspace()):
+            return raw[:idx].rstrip()
+    return raw.rstrip()
+
+
+def _parse_yaml_scalar(raw: str) -> Any:
+    val = _strip_yaml_comment(raw).strip()
+    if not val or val in ("null", "Null", "NULL", "~"):
+        return None
+    if val in ("true", "True"):
+        return True
+    if val in ("false", "False"):
+        return False
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+        inner = val[1:-1]
+        if val[0] == '"':
+            inner = inner.replace('\\"', '"').replace("\\\\", "\\")
+        else:
+            inner = inner.replace("''", "'")
+        return inner
+    if val.startswith("[") and val.endswith("]"):
+        return _split_inline_list(val[1:-1])
+    return val
+
+
+def _split_inline_list(inner: str) -> list[str]:
+    items: list[str] = []
+    buf: list[str] = []
+    in_quote: str | None = None
+    escaped = False
+    for ch in inner:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            continue
+        if ch == "\\" and in_quote == '"':
+            buf.append(ch)
+            escaped = True
+            continue
+        if ch in ('"', "'"):
+            if in_quote is None:
+                in_quote = ch
+            elif in_quote == ch:
+                in_quote = None
+            buf.append(ch)
+            continue
+        if ch == "," and in_quote is None:
+            parsed = _parse_yaml_scalar("".join(buf))
+            if parsed is not None and parsed != "":
+                items.append(str(parsed))
+            buf = []
+            continue
+        buf.append(ch)
+    parsed = _parse_yaml_scalar("".join(buf))
+    if parsed is not None and parsed != "":
+        items.append(str(parsed))
+    return items
+
+
+def parse_frontmatter(text: str) -> tuple[dict[str, Any], str, list[str]]:
+    """Parse flat YAML frontmatter used by people/<slug>.md and fields/<slug>.md."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}, text, ["missing leading YAML frontmatter (`---`)"]
+    end_idx = None
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            end_idx = idx
+            break
+    if end_idx is None:
+        return {}, text, ["unclosed YAML frontmatter (`---`)"]
+
+    fm_lines = lines[1:end_idx]
+    body = "\n".join(lines[end_idx + 1 :]).lstrip("\n")
+    meta: dict[str, Any] = {}
+    warnings: list[str] = []
+
+    current_key: str | None = None
+    current_item: dict[str, Any] | None = None
+
+    for line_no, raw in enumerate(fm_lines, start=2):
+        cleaned = _strip_yaml_comment(raw)
+        if not cleaned.strip():
+            continue
+        indent = len(cleaned) - len(cleaned.lstrip(" "))
+        stripped = cleaned.strip()
+
+        if indent == 0:
+            current_item = None
+            if ":" not in stripped:
+                warnings.append(f"frontmatter line {line_no}: expected `key: value`")
+                continue
+            key, rest = stripped.split(":", 1)
+            key = key.strip()
+            rest = rest.strip()
+            if rest:
+                meta[key] = _parse_yaml_scalar(rest)
+                current_key = None
+            else:
+                meta[key] = None
+                current_key = key
+            continue
+
+        if current_key is None:
+            warnings.append(f"frontmatter line {line_no}: unexpected indented line")
+            continue
+
+        if stripped.startswith("- "):
+            item_text = stripped[2:].strip()
+            existing = meta.get(current_key)
+            if existing is None:
+                existing = []
+                meta[current_key] = existing
+            if not isinstance(existing, list):
+                warnings.append(
+                    f"frontmatter line {line_no}: mixed list and mapping under `{current_key}`"
+                )
+                continue
+            if ":" in item_text and not item_text.startswith(('"', "'")):
+                sub_k, sub_v = item_text.split(":", 1)
+                current_item = {sub_k.strip(): _parse_yaml_scalar(sub_v)}
+                existing.append(current_item)
+            else:
+                current_item = None
+                val = _parse_yaml_scalar(item_text)
+                if val is not None:
+                    existing.append(val)
+            continue
+
+        if ":" in stripped:
+            sub_k, sub_v = stripped.split(":", 1)
+            sub_k = sub_k.strip()
+            val = _parse_yaml_scalar(sub_v)
+            if current_item is not None and indent >= 4:
+                current_item[sub_k] = val
+            else:
+                current_item = None
+                existing = meta.get(current_key)
+                if existing is None:
+                    existing = {}
+                    meta[current_key] = existing
+                if isinstance(existing, dict):
+                    existing[sub_k] = val
+                else:
+                    warnings.append(
+                        f"frontmatter line {line_no}: unexpected mapping under `{current_key}`"
+                    )
+        else:
+            warnings.append(f"frontmatter line {line_no}: could not parse `{stripped}`")
+
+    return meta, body, warnings
+
+
+def _detect_git_root(start: Path) -> Path | None:
+    cur = start.resolve()
+    for parent in (cur, *cur.parents):
+        if (parent / ".git").exists():
+            return parent
+    return None
+
+
+def resolve_roots(
+    *,
+    global_dir: str | None = None,
+    project_dir: str | None = None,
+    db_override: str | None = None,
+) -> SourceRoots:
+    """Resolve global ~/agents root, optional project root, and cache SQLite path."""
+    env_global = os.environ.get("AGENTS_PEOPLE_GLOBAL")
+    if global_dir:
+        g_root = Path(global_dir).expanduser().resolve()
+    elif env_global:
+        g_root = Path(env_global).expanduser().resolve()
+    else:
+        g_root = _REPO_ROOT
+
+    if project_dir:
+        p_root: Path | None = Path(project_dir).expanduser().resolve()
+    else:
+        detected = _detect_git_root(Path.cwd())
+        p_root = detected if (detected and detected != g_root) else None
+    if p_root == g_root:
+        p_root = None
+
+    if db_override:
+        db_path = Path(db_override).expanduser().resolve()
+    else:
+        cache_base = Path(
+            os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))
+        ).expanduser()
+        key_src = f"{g_root}\0{p_root or ''}".encode()
+        digest = hashlib.sha256(key_src).hexdigest()[:16]
+        db_path = cache_base / "agents" / "people" / f"{digest}.sqlite"
+
+    return SourceRoots(global_root=g_root, project_root=p_root, db_path=db_path)
+
+
+def _iter_markdown_files(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    result: list[Path] = []
+    for entry in sorted(directory.iterdir()):
+        if not entry.is_file():
+            continue
+        name = entry.name
+        if (
+            not name.endswith(".md")
+            or name == "README.md"
+            or name.startswith(".")
+            or name.endswith(".local.md")
+        ):
+            continue
+        result.append(entry)
+    return result
+
+
+def scan_source_files(roots: SourceRoots) -> list[tuple[str, str, str, Path, int, int]]:
+    """Collect (kind, slug, scope, path, mtime_ns, size) with project overriding global."""
+    chosen: dict[tuple[str, str], tuple[str, str, str, Path, int, int]] = {}
+    layers: list[tuple[Literal["global", "project"], Path]] = [
+        ("global", roots.global_root)
+    ]
+    if roots.project_root is not None:
+        layers.append(("project", roots.project_root))
+
+    for scope, base in layers:
+        for kind, subdir in (("person", "people"), ("field", "fields")):
+            for path in _iter_markdown_files(base / subdir):
+                st = path.stat()
+                slug = path.stem
+                chosen[(kind, slug)] = (
+                    kind,
+                    slug,
+                    scope,
+                    path,
+                    st.st_mtime_ns,
+                    st.st_size,
+                )
+    return sorted(chosen.values(), key=lambda row: (row[0], row[1]))
+
+
+def _as_str_list(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if x is not None and str(x).strip()]
+    return []
+
+
+def _parse_doc_file(
+    kind: Literal["person", "field"],
+    slug: str,
+    scope: Literal["project", "global"],
+    path: Path,
+    mtime_ns: int,
+    size: int,
+) -> ParsedDoc:
+    text = path.read_text(encoding="utf-8")
+    meta, body, warnings = parse_frontmatter(text)
+    return ParsedDoc(
+        kind=kind,
+        slug=slug,
+        scope=scope,
+        path=path,
+        mtime_ns=mtime_ns,
+        size=size,
+        meta=meta,
+        body=body,
+        warnings=warnings,
+    )
+
+
+def _init_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS source_files (
+            kind TEXT NOT NULL,
+            slug TEXT NOT NULL,
+            scope TEXT NOT NULL,
+            path TEXT NOT NULL,
+            mtime_ns INTEGER NOT NULL,
+            size INTEGER NOT NULL,
+            PRIMARY KEY (kind, slug)
+        );
+        CREATE TABLE IF NOT EXISTS nodes (
+            kind TEXT NOT NULL,
+            slug TEXT NOT NULL,
+            scope TEXT NOT NULL,
+            path TEXT NOT NULL,
+            name TEXT NOT NULL,
+            name_folded TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            aliases_json TEXT NOT NULL,
+            affiliation TEXT,
+            openalex_id TEXT,
+            origin TEXT,
+            origin_note TEXT,
+            status TEXT,
+            attribution TEXT,
+            survey TEXT,
+            traits_json TEXT NOT NULL,
+            warnings_json TEXT NOT NULL,
+            body TEXT NOT NULL,
+            PRIMARY KEY (kind, slug)
+        );
+        CREATE TABLE IF NOT EXISTS aliases (
+            kind TEXT NOT NULL,
+            slug TEXT NOT NULL,
+            alias TEXT NOT NULL,
+            alias_folded TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_aliases_folded ON aliases(alias_folded);
+        CREATE TABLE IF NOT EXISTS edges (
+            src_kind TEXT NOT NULL,
+            src_slug TEXT NOT NULL,
+            dst_kind TEXT NOT NULL,
+            dst_slug TEXT NOT NULL,
+            rel TEXT NOT NULL,
+            note TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src_kind, src_slug);
+        CREATE INDEX IF NOT EXISTS idx_edges_dst ON edges(dst_kind, dst_slug);
+        CREATE VIRTUAL TABLE IF NOT EXISTS nodes_fts USING fts5(
+            kind UNINDEXED,
+            slug,
+            name,
+            aliases,
+            summary,
+            traits,
+            body,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+        """
+    )
+    conn.execute(
+        "INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?)",
+        (str(SCHEMA_VERSION),),
+    )
+
+
+def _reset_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        DROP TABLE IF EXISTS meta;
+        DROP TABLE IF EXISTS source_files;
+        DROP TABLE IF EXISTS nodes;
+        DROP TABLE IF EXISTS aliases;
+        DROP TABLE IF EXISTS edges;
+        DROP TABLE IF EXISTS nodes_fts;
+        """
+    )
+    _init_schema(conn)
+
+
+def open_synced_db(roots: SourceRoots) -> sqlite3.Connection:
+    """Open the derived SQLite cache and incrementally sync any changed Markdown files."""
+    roots.db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(roots.db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key = 'schema_version'"
+        ).fetchone()
+        if row is None or int(row["value"]) != SCHEMA_VERSION:
+            _reset_schema(conn)
+    except sqlite3.OperationalError:
+        _reset_schema(conn)
+
+    live = scan_source_files(roots)
+    live_map = {(k, s): (scope, str(p), m, sz) for k, s, scope, p, m, sz in live}
+    existing = {
+        (r["kind"], r["slug"]): (r["scope"], r["path"], r["mtime_ns"], r["size"])
+        for r in conn.execute(
+            "SELECT kind, slug, scope, path, mtime_ns, size FROM source_files"
+        ).fetchall()
+    }
+
+    removed = set(existing) - set(live_map)
+    changed = [key for key, sig in live_map.items() if existing.get(key) != sig]
+
+    if not removed and not changed:
+        return conn
+
+    with conn:
+        for kind, slug in removed:
+            _delete_doc_rows(conn, kind, slug)
+        for kind, slug in changed:
+            scope, path_str, mtime_ns, size = live_map[(kind, slug)]
+            _delete_doc_rows(conn, kind, slug)
+            doc = _parse_doc_file(
+                kind,  # type: ignore[arg-type]
+                slug,
+                scope,  # type: ignore[arg-type]
+                Path(path_str),
+                mtime_ns,
+                size,
+            )
+            _insert_doc_rows(conn, doc)
+
+    return conn
+
+
+def _delete_doc_rows(conn: sqlite3.Connection, kind: str, slug: str) -> None:
+    conn.execute("DELETE FROM source_files WHERE kind = ? AND slug = ?", (kind, slug))
+    conn.execute("DELETE FROM nodes WHERE kind = ? AND slug = ?", (kind, slug))
+    conn.execute("DELETE FROM aliases WHERE kind = ? AND slug = ?", (kind, slug))
+    conn.execute("DELETE FROM edges WHERE src_kind = ? AND src_slug = ?", (kind, slug))
+    conn.execute("DELETE FROM nodes_fts WHERE kind = ? AND slug = ?", (kind, slug))
+
+
+def _insert_doc_rows(conn: sqlite3.Connection, doc: ParsedDoc) -> None:
+    meta = doc.meta
+    name = str(meta.get("name") or doc.slug.replace("-", " ").title()).strip()
+    summary = str(meta.get("anchor" if doc.kind == "person" else "gloss") or "").strip()
+    aliases = _as_str_list(meta.get("aliases"))
+    traits_raw = meta.get("traits")
+    traits: dict[str, str] = {}
+    if isinstance(traits_raw, dict):
+        for k, v in traits_raw.items():
+            if v is not None and str(v).strip():
+                traits[str(k).strip()] = str(v).strip()
+
+    conn.execute(
+        """
+        INSERT INTO source_files(kind, slug, scope, path, mtime_ns, size)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (doc.kind, doc.slug, doc.scope, str(doc.path), doc.mtime_ns, doc.size),
+    )
+    conn.execute(
+        """
+        INSERT INTO nodes(
+            kind, slug, scope, path, name, name_folded, summary, aliases_json,
+            affiliation, openalex_id, origin, origin_note, status, attribution,
+            survey, traits_json, warnings_json, body
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            doc.kind,
+            doc.slug,
+            doc.scope,
+            str(doc.path),
+            name,
+            fold_text(name),
+            summary,
+            json.dumps(aliases),
+            str(meta["affiliation"]).strip() if meta.get("affiliation") else None,
+            str(meta["openalex_id"]).strip() if meta.get("openalex_id") else None,
+            str(meta["origin"]).strip() if meta.get("origin") else None,
+            str(meta["origin_note"]).strip() if meta.get("origin_note") else None,
+            str(meta["status"]).strip() if meta.get("status") else None,
+            str(meta["attribution"]).strip() if meta.get("attribution") else None,
+            str(meta["survey"]).strip() if meta.get("survey") else None,
+            json.dumps(traits),
+            json.dumps(doc.warnings),
+            doc.body,
+        ),
+    )
+
+    for alias in aliases:
+        folded = fold_text(alias)
+        if folded:
+            conn.execute(
+                "INSERT INTO aliases(kind, slug, alias, alias_folded) VALUES (?, ?, ?, ?)",
+                (doc.kind, doc.slug, alias, folded),
+            )
+
+    edge_rows: list[tuple[str, str, str, str, str, str]] = []
+    if doc.kind == "person":
+        raw_fields = meta.get("fields")
+        if isinstance(raw_fields, list):
+            for entry in raw_fields:
+                if isinstance(entry, dict) and entry.get("field"):
+                    edge_rows.append(
+                        (
+                            "person",
+                            doc.slug,
+                            "field",
+                            str(entry["field"]).strip(),
+                            str(entry.get("role") or "works_in").strip(),
+                            str(entry.get("note") or "").strip(),
+                        )
+                    )
+                elif isinstance(entry, str) and entry.strip():
+                    edge_rows.append(
+                        ("person", doc.slug, "field", entry.strip(), "works_in", "")
+                    )
+        raw_links = meta.get("links")
+        if isinstance(raw_links, list):
+            for entry in raw_links:
+                if isinstance(entry, dict) and entry.get("target"):
+                    edge_rows.append(
+                        (
+                            "person",
+                            doc.slug,
+                            "person",
+                            str(entry["target"]).strip(),
+                            str(entry.get("rel") or "linked").strip(),
+                            str(entry.get("note") or "").strip(),
+                        )
+                    )
+    else:
+        for rel_key, rel_name in (
+            ("parents", "parent"),
+            ("related", "related"),
+            ("reframing_of", "reframing_of"),
+        ):
+            for target in _as_str_list(meta.get(rel_key)):
+                edge_rows.append(("field", doc.slug, "field", target, rel_name, ""))
+
+    if edge_rows:
+        conn.executemany(
+            """
+            INSERT INTO edges(src_kind, src_slug, dst_kind, dst_slug, rel, note)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            edge_rows,
+        )
+
+    traits_text = " ".join(f"{k} {v}" for k, v in traits.items())
+    extra_ref = (
+        " ".join(_as_str_list(meta.get("reframing_of"))) if doc.kind == "field" else ""
+    )
+    conn.execute(
+        """
+        INSERT INTO nodes_fts(kind, slug, name, aliases, summary, traits, body)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            doc.kind,
+            doc.slug,
+            name,
+            " ".join(aliases + ([extra_ref] if extra_ref else [])),
+            summary,
+            traits_text,
+            doc.body,
+        ),
+    )
+
+
+def _node_summary_map(
+    conn: sqlite3.Connection,
+) -> dict[tuple[str, str], dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT kind, slug, name, summary, scope, path, origin, status, traits_json, survey FROM nodes"
+    ).fetchall()
+    return {
+        (r["kind"], r["slug"]): {
+            "kind": r["kind"],
+            "slug": r["slug"],
+            "name": r["name"],
+            "summary": r["summary"],
+            "scope": r["scope"],
+            "path": r["path"],
+            "origin": r["origin"],
+            "status": r["status"],
+            "traits": json.loads(r["traits_json"]),
+            "survey": r["survey"],
+        }
+        for r in rows
+    }
+
+
+def _linked_people_for_person(
+    conn: sqlite3.Connection,
+    slug: str,
+    node_map: dict[tuple[str, str], dict[str, Any]],
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    """Return top directly linked people (bidirectional) plus shared-field neighbors."""
+    seen: dict[str, dict[str, Any]] = {}
+
+    direct_rows = conn.execute(
+        """
+        SELECT dst_slug AS other, rel, note, 'outgoing' AS direction
+        FROM edges WHERE src_kind = 'person' AND src_slug = ? AND dst_kind = 'person'
+        UNION ALL
+        SELECT src_slug AS other, rel, note, 'incoming' AS direction
+        FROM edges WHERE dst_kind = 'person' AND dst_slug = ? AND src_kind = 'person'
+        """,
+        (slug, slug),
+    ).fetchall()
+    for row in direct_rows:
+        other = row["other"]
+        if other == slug or other in seen:
+            continue
+        info = node_map.get(("person", other))
+        seen[other] = {
+            "slug": other,
+            "name": info["name"] if info else other,
+            "anchor": info["summary"] if info else "",
+            "via": "direct",
+            "rel": row["rel"],
+            "direction": row["direction"],
+            "note": row["note"],
+        }
+
+    shared_rows = conn.execute(
+        """
+        SELECT DISTINCT e2.src_slug AS other, e1.dst_slug AS shared_field
+        FROM edges e1
+        JOIN edges e2
+          ON e1.dst_kind = 'field' AND e2.dst_kind = 'field'
+         AND e1.dst_slug = e2.dst_slug
+        WHERE e1.src_kind = 'person' AND e1.src_slug = ?
+          AND e2.src_kind = 'person' AND e2.src_slug != ?
+        """,
+        (slug, slug),
+    ).fetchall()
+    for row in shared_rows:
+        other = row["other"]
+        if other in seen:
+            continue
+        info = node_map.get(("person", other))
+        seen[other] = {
+            "slug": other,
+            "name": info["name"] if info else other,
+            "anchor": info["summary"] if info else "",
+            "via": "shared_field",
+            "rel": f"field:{row['shared_field']}",
+            "direction": "shared",
+            "note": "",
+        }
+
+    return list(seen.values())[:limit]
+
+
+def _fields_for_person(
+    conn: sqlite3.Connection,
+    slug: str,
+    node_map: dict[tuple[str, str], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT dst_slug, rel, note FROM edges
+        WHERE src_kind = 'person' AND src_slug = ? AND dst_kind = 'field'
+        ORDER BY dst_slug
+        """,
+        (slug,),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        info = node_map.get(("field", row["dst_slug"]))
+        out.append(
+            {
+                "slug": row["dst_slug"],
+                "name": info["name"] if info else row["dst_slug"],
+                "role": row["rel"],
+                "note": row["note"],
+                "gloss": info["summary"] if info else "",
+                "survey": info["survey"] if info else None,
+            }
+        )
+    return out
+
+
+def _people_for_field(
+    conn: sqlite3.Connection,
+    slug: str,
+    node_map: dict[tuple[str, str], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT src_slug, rel, note FROM edges
+        WHERE src_kind = 'person' AND dst_kind = 'field' AND dst_slug = ?
+        ORDER BY src_slug
+        """,
+        (slug,),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        info = node_map.get(("person", row["src_slug"]))
+        out.append(
+            {
+                "slug": row["src_slug"],
+                "name": info["name"] if info else row["src_slug"],
+                "role": row["rel"],
+                "note": row["note"],
+                "anchor": info["summary"] if info else "",
+                "origin": info["origin"] if info else None,
+                "status": info["status"] if info else None,
+                "traits": info["traits"] if info else {},
+            }
+        )
+    return out
+
+
+def _field_relations(conn: sqlite3.Connection, slug: str) -> dict[str, list[str]]:
+    rels: dict[str, list[str]] = {
+        "parents": [],
+        "children": [],
+        "related": [],
+        "reframing_of": [],
+        "reframed_by": [],
+    }
+    for row in conn.execute(
+        "SELECT dst_slug, rel FROM edges WHERE src_kind = 'field' AND src_slug = ? AND dst_kind = 'field'",
+        (slug,),
+    ).fetchall():
+        if row["rel"] == "parent":
+            rels["parents"].append(row["dst_slug"])
+        elif row["rel"] == "related":
+            rels["related"].append(row["dst_slug"])
+        elif row["rel"] == "reframing_of":
+            rels["reframing_of"].append(row["dst_slug"])
+    for row in conn.execute(
+        "SELECT src_slug, rel FROM edges WHERE src_kind = 'field' AND dst_kind = 'field' AND dst_slug = ?",
+        (slug,),
+    ).fetchall():
+        if row["rel"] == "parent":
+            rels["children"].append(row["src_slug"])
+        elif row["rel"] == "related" and row["src_slug"] not in rels["related"]:
+            rels["related"].append(row["src_slug"])
+        elif row["rel"] == "reframing_of":
+            rels["reframed_by"].append(row["src_slug"])
+    return {k: sorted(set(v)) for k, v in rels.items()}
+
+
+def _build_node_record(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    node_map: dict[tuple[str, str], dict[str, Any]],
+    *,
+    include_body: bool = False,
+) -> dict[str, Any]:
+    kind = row["kind"]
+    slug = row["slug"]
+    rec: dict[str, Any] = {
+        "kind": kind,
+        "slug": slug,
+        "name": row["name"],
+        "scope": row["scope"],
+        "path": row["path"],
+        "aliases": json.loads(row["aliases_json"]),
+    }
+    if kind == "person":
+        rec["anchor"] = row["summary"]
+        rec["affiliation"] = row["affiliation"]
+        rec["openalex_id"] = row["openalex_id"]
+        rec["origin"] = row["origin"]
+        rec["origin_note"] = row["origin_note"]
+        rec["status"] = row["status"]
+        rec["attribution"] = row["attribution"]
+        rec["traits"] = json.loads(row["traits_json"])
+        rec["fields"] = _fields_for_person(conn, slug, node_map)
+        rec["linked_people"] = _linked_people_for_person(conn, slug, node_map)
+    else:
+        rec["gloss"] = row["summary"]
+        rec["survey"] = row["survey"]
+        rec["relations"] = _field_relations(conn, slug)
+        rec["people"] = _people_for_field(conn, slug, node_map)
+    if include_body:
+        rec["body"] = row["body"]
+    return rec
+
+
+def query_find(
+    conn: sqlite3.Connection,
+    query: str,
+    *,
+    kind_filter: str = "all",
+    limit: int = 8,
+    min_score: float = 0.45,
+) -> list[dict[str, Any]]:
+    """Run fuzzy name/alias + FTS5 clue search across people/ and fields/."""
+    q_folded = fold_text(query)
+    if not q_folded:
+        return []
+
+    node_map = _node_summary_map(conn)
+    sql = "SELECT * FROM nodes"
+    params: list[Any] = []
+    if kind_filter in ("person", "field"):
+        sql += " WHERE kind = ?"
+        params.append(kind_filter)
+    rows = conn.execute(sql, params).fetchall()
+
+    # FTS5 clue pass (OR over tokens so partial clues surface candidates cleanly).
+    fts_scores: dict[tuple[str, str], float] = {}
+    fts_tokens = _FTS_TOKEN_RE.findall(q_folded)
+    if fts_tokens:
+        fts_expr = " OR ".join(f'"{tok}"*' for tok in fts_tokens[:10])
+        try:
+            fts_rows = conn.execute(
+                """
+                SELECT kind, slug, bm25(nodes_fts, 0.0, 2.0, 4.0, 3.0, 2.0, 1.5, 1.0) AS rank
+                FROM nodes_fts
+                WHERE nodes_fts MATCH ?
+                ORDER BY rank
+                LIMIT 30
+                """,
+                (fts_expr,),
+            ).fetchall()
+            for r in fts_rows:
+                # SQLite bm25() returns negative scores (more negative = better).
+                fts_scores[(r["kind"], r["slug"])] = min(
+                    0.82, 0.50 + min(0.32, abs(float(r["rank"])) / 15.0)
+                )
+        except sqlite3.OperationalError:
+            pass
+
+    scored: list[tuple[float, str, sqlite3.Row, str]] = []
+    for row in rows:
+        key = (row["kind"], row["slug"])
+        slug_folded = fold_text(row["slug"])
+        aliases = json.loads(row["aliases_json"])
+        candidates = [
+            ("slug", slug_folded),
+            ("name", row["name_folded"]),
+            *[("alias", fold_text(a)) for a in aliases],
+        ]
+        best_name_score = 0.0
+        best_via = "name"
+        for via, cand in candidates:
+            sc = score_name_match(q_folded, cand)
+            if sc > best_name_score:
+                best_name_score = sc
+                best_via = via
+
+        fts_score = fts_scores.get(key, 0.0)
+        # Boost slightly when both fuzzy name and FTS clue agree.
+        if best_name_score >= 0.999:
+            final_score = 1.0
+            match_kind = "exact"
+        elif best_name_score >= max(min_score, fts_score):
+            final_score = min(0.99, best_name_score + (0.04 if fts_score > 0 else 0.0))
+            match_kind = "near"
+        elif fts_score >= min_score:
+            final_score = fts_score
+            match_kind = "clue"
+            best_via = "fts"
+        else:
+            continue
+
+        scored.append((final_score, match_kind, row, best_via))
+
+    scored.sort(key=lambda item: (-item[0], item[2]["kind"], item[2]["slug"]))
+    results: list[dict[str, Any]] = []
+    for sc, match_kind, row, via in scored[:limit]:
+        rec = _build_node_record(conn, row, node_map, include_body=False)
+        rec["score"] = round(sc, 3)
+        rec["match_kind"] = match_kind
+        rec["matched_on"] = via
+        results.append(rec)
+    return results
+
+
+def _render_node_text(rec: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    prefix = (
+        f"[{rec['match_kind']} {rec['score']:.2f}] "
+        if "match_kind" in rec and "score" in rec
+        else ""
+    )
+    if rec["kind"] == "person":
+        anchor = rec["anchor"] or "(no anchor)"
+        lines.append(
+            f"{prefix}person:{rec['slug']} — {rec['name']} ({anchor}) [{rec['scope']}]"
+        )
+        if rec["traits"]:
+            traits_str = "; ".join(f"{k}: {v}" for k, v in rec["traits"].items())
+            lines.append(f"    traits: {traits_str}")
+        if rec["fields"]:
+            f_str = ", ".join(f"{f['slug']} ({f['role']})" for f in rec["fields"])
+            lines.append(f"    fields: {f_str}")
+        if rec["linked_people"]:
+            l_str = "; ".join(
+                f"{lp['name']} ({lp['rel']}{': ' + lp['note'] if lp['note'] else ''})"
+                for lp in rec["linked_people"]
+            )
+            lines.append(f"    linked: {l_str}")
+    else:
+        lines.append(
+            f"{prefix}field:{rec['slug']} — {rec['name']} ({rec['gloss']}) [{rec['scope']}]"
+        )
+        if rec["people"]:
+            p_str = "; ".join(f"{p['name']} ({p['role']})" for p in rec["people"])
+            lines.append(f"    people: {p_str}")
+    return lines
+
+
+def _render_find_text(records: list[dict[str, Any]], query: str) -> str:
+    if not records:
+        return f"No matches for {query!r}.\n"
+    lines: list[str] = []
+    for rec in records:
+        lines.extend(_render_node_text(rec))
+    return "\n".join(lines) + "\n"
+
+
+def _cmd_find(args: Any, conn: sqlite3.Connection) -> int:
+    query = " ".join(args.query).strip()
+    if not query:
+        die("Query must not be empty.", ExitCode.USAGE)
+    results = query_find(conn, query, kind_filter=args.kind, limit=args.limit)
+    fmt = resolve_format(args)
+    if fmt.value == "text":
+        sys.stdout.write(_render_find_text(results, query))
+    else:
+        emit({"query": query, "count": len(results), "matches": results}, fmt)
+    return 0
+
+
+def _cmd_show(args: Any, conn: sqlite3.Connection) -> int:
+    slug = args.slug.strip()
+    node_map = _node_summary_map(conn)
+    sql = "SELECT * FROM nodes WHERE slug = ?"
+    params: list[Any] = [slug]
+    if args.kind in ("person", "field"):
+        sql += " AND kind = ?"
+        params.append(args.kind)
+    rows = conn.execute(sql, params).fetchall()
+    if not rows:
+        near = query_find(conn, slug, kind_filter=args.kind, limit=3)
+        hint_names = [f"{m['kind']}:{m['slug']} ({m['score']:.2f})" for m in near]
+        msg = f"No exact slug `{slug}`."
+        if hint_names:
+            msg += f" Near matches: {', '.join(hint_names)}"
+        die(msg, ExitCode.NOT_FOUND)
+    rec = _build_node_record(conn, rows[0], node_map, include_body=True)
+    fmt = resolve_format(args)
+    if fmt.value == "text":
+        sys.stdout.write(_render_find_text([rec], slug))
+        if rec.get("body"):
+            sys.stdout.write("\n" + rec["body"].rstrip() + "\n")
+    else:
+        emit(rec, fmt)
+    return 0
+
+
+def _cmd_graph(args: Any, conn: sqlite3.Connection) -> int:
+    slug = args.slug.strip()
+    hops = max(1, min(args.hops, 5))
+    node_map = _node_summary_map(conn)
+    start_row = conn.execute(
+        "SELECT kind, slug FROM nodes WHERE slug = ? ORDER BY kind DESC LIMIT 1",
+        (slug,),
+    ).fetchone()
+    if start_row is None:
+        die(f"No node with slug `{slug}`.", ExitCode.NOT_FOUND)
+    start_kind, start_slug = start_row["kind"], start_row["slug"]
+
+    reached = conn.execute(
+        """
+        WITH RECURSIVE walk(kind, slug, hop, path) AS (
+            SELECT ?, ?, 0, ? || ':' || ?
+            UNION ALL
+            SELECT next_kind, next_slug, w.hop + 1, w.path || '->' || next_kind || ':' || next_slug
+            FROM walk w
+            JOIN (
+                SELECT src_kind AS a_kind, src_slug AS a_slug, dst_kind AS next_kind, dst_slug AS next_slug FROM edges
+                UNION ALL
+                SELECT dst_kind AS a_kind, dst_slug AS a_slug, src_kind AS next_kind, src_slug AS next_slug FROM edges
+            ) e ON e.a_kind = w.kind AND e.a_slug = w.slug
+            WHERE w.hop < ?
+              AND instr(w.path, next_kind || ':' || next_slug) = 0
+        )
+        SELECT kind, slug, MIN(hop) AS hop
+        FROM walk
+        GROUP BY kind, slug
+        ORDER BY hop, kind, slug
+        """,
+        (start_kind, start_slug, start_kind, start_slug, hops),
+    ).fetchall()
+
+    node_keys = {(r["kind"], r["slug"]) for r in reached}
+    nodes_out: list[dict[str, Any]] = []
+    for r in reached:
+        info = node_map.get((r["kind"], r["slug"]))
+        nodes_out.append(
+            {
+                "kind": r["kind"],
+                "slug": r["slug"],
+                "hop": r["hop"],
+                "name": info["name"] if info else r["slug"],
+                "summary": info["summary"] if info else "",
+                "missing": info is None,
+            }
+        )
+
+    edges_out: list[dict[str, Any]] = []
+    for e in conn.execute("SELECT * FROM edges").fetchall():
+        if (e["src_kind"], e["src_slug"]) in node_keys and (
+            e["dst_kind"],
+            e["dst_slug"],
+        ) in node_keys:
+            edges_out.append(
+                {
+                    "src": f"{e['src_kind']}:{e['src_slug']}",
+                    "dst": f"{e['dst_kind']}:{e['dst_slug']}",
+                    "rel": e["rel"],
+                    "note": e["note"],
+                }
+            )
+
+    payload = {
+        "root": f"{start_kind}:{start_slug}",
+        "hops": hops,
+        "nodes": nodes_out,
+        "edges": edges_out,
+    }
+    fmt = resolve_format(args)
+    if fmt.value == "text":
+        lines = [f"Graph from {start_kind}:{start_slug} (hops<={hops}):"]
+        for n in nodes_out:
+            lines.append(
+                f"  [hop {n['hop']}] {n['kind']}:{n['slug']} — {n['name']}"
+                + (f" ({n['summary']})" if n["summary"] else "")
+            )
+        if edges_out:
+            lines.append("Edges:")
+            for e in edges_out:
+                aside = f" — {e['note']}" if e["note"] else ""
+                lines.append(f"  {e['src']} -[{e['rel']}]-> {e['dst']}{aside}")
+        sys.stdout.write("\n".join(lines) + "\n")
+    else:
+        emit(payload, fmt)
+    return 0
+
+
+def _cmd_list(args: Any, conn: sqlite3.Connection) -> int:
+    node_map = _node_summary_map(conn)
+    sql = "SELECT * FROM nodes WHERE 1=1"
+    params: list[Any] = []
+    person_only_filters = any((args.origin, args.status, args.field, args.trait))
+    effective_kind = (
+        "person" if person_only_filters and args.kind == "all" else args.kind
+    )
+    if effective_kind in ("person", "field"):
+        sql += " AND kind = ?"
+        params.append(effective_kind)
+    if args.origin:
+        sql += " AND origin = ?"
+        params.append(args.origin)
+    if args.status:
+        sql += " AND status = ?"
+        params.append(args.status)
+    sql += " ORDER BY kind, slug"
+    rows = conn.execute(sql, params).fetchall()
+
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        rec = _build_node_record(conn, row, node_map, include_body=False)
+        if args.field and (
+            rec["kind"] != "person"
+            or not any(f["slug"] == args.field for f in rec["fields"])
+        ):
+            continue
+        if args.trait and (rec["kind"] != "person" or args.trait not in rec["traits"]):
+            continue
+        out.append(rec)
+
+    fmt = resolve_format(args)
+    if fmt.value == "text":
+        lines = [
+            f"{r['kind']}:{r['slug']} — {r['name']} [{r['scope']}]"
+            + (f" ({r['origin']}/{r['status']})" if r["kind"] == "person" else "")
+            for r in out
+        ]
+        sys.stdout.write(("\n".join(lines) + "\n") if lines else "(empty)\n")
+    else:
+        emit(out, fmt)
+    return 0
+
+
+def _cmd_floorplan(args: Any, conn: sqlite3.Connection) -> int:
+    node_map = _node_summary_map(conn)
+    fields = conn.execute(
+        "SELECT * FROM nodes WHERE kind = 'field' ORDER BY slug"
+    ).fetchall()
+    rooms: list[dict[str, Any]] = []
+    anchored_people: set[str] = set()
+    for f in fields:
+        ppl = _people_for_field(conn, f["slug"], node_map)
+        for p in ppl:
+            anchored_people.add(p["slug"])
+        rooms.append(
+            {
+                "slug": f["slug"],
+                "name": f["name"],
+                "gloss": f["summary"],
+                "survey": f["survey"],
+                "relations": _field_relations(conn, f["slug"]),
+                "people": ppl,
+            }
+        )
+    unfielded: list[dict[str, Any]] = []
+    for p in conn.execute(
+        "SELECT * FROM nodes WHERE kind = 'person' ORDER BY slug"
+    ).fetchall():
+        if p["slug"] not in anchored_people:
+            unfielded.append(_build_node_record(conn, p, node_map, include_body=False))
+
+    payload = {"fields": rooms, "unfielded_people": unfielded}
+    fmt = resolve_format(args)
+    if fmt.value == "text":
+        lines: list[str] = []
+        for room in rooms:
+            survey_tag = f" [survey: {room['survey']}]" if room["survey"] else ""
+            lines.append(f"## {room['slug']} — {room['name']}{survey_tag}")
+            if room["gloss"]:
+                lines.append(f"  {room['gloss']}")
+            for p in room["people"]:
+                lines.append(f"  - {p['name']} ({p['role']}): {p['anchor']}")
+        if unfielded:
+            lines.append("## (direct-link / unfielded)")
+            for p in unfielded:
+                lines.append(f"  - {p['name']}: {p['anchor']}")
+        sys.stdout.write(("\n".join(lines) + "\n") if lines else "(empty)\n")
+    else:
+        emit(payload, fmt)
+    return 0
+
+
+def _cmd_lint(args: Any, conn: sqlite3.Connection) -> int:
+    issues: list[dict[str, Any]] = []
+    node_keys: set[tuple[str, str]] = set()
+    alias_owners: dict[tuple[str, str], list[str]] = {}
+
+    for row in conn.execute("SELECT * FROM nodes ORDER BY kind, slug").fetchall():
+        key = (row["kind"], row["slug"])
+        node_keys.add(key)
+        for warn in json.loads(row["warnings_json"]):
+            issues.append(
+                {
+                    "severity": "warning",
+                    "node": f"{row['kind']}:{row['slug']}",
+                    "path": row["path"],
+                    "message": warn,
+                }
+            )
+        if not row["summary"]:
+            missing_field = "anchor" if row["kind"] == "person" else "gloss"
+            issues.append(
+                {
+                    "severity": "error",
+                    "node": f"{row['kind']}:{row['slug']}",
+                    "path": row["path"],
+                    "message": f"missing `{missing_field}`",
+                }
+            )
+        for alias in json.loads(row["aliases_json"]):
+            folded = fold_text(alias)
+            if folded:
+                alias_owners.setdefault((row["kind"], folded), []).append(row["slug"])
+
+    for (kind, folded), slugs in sorted(alias_owners.items()):
+        if len(slugs) > 1:
+            issues.append(
+                {
+                    "severity": "warning",
+                    "node": f"{kind}:{','.join(slugs)}",
+                    "path": "",
+                    "message": f"colliding folded alias `{folded}` across {', '.join(slugs)}",
+                }
+            )
+
+    for e in conn.execute("SELECT * FROM edges").fetchall():
+        if (e["dst_kind"], e["dst_slug"]) not in node_keys:
+            issues.append(
+                {
+                    "severity": "error",
+                    "node": f"{e['src_kind']}:{e['src_slug']}",
+                    "path": "",
+                    "message": f"dangling {e['rel']} reference to {e['dst_kind']}:{e['dst_slug']}",
+                }
+            )
+
+    fmt = resolve_format(args)
+    payload = {"ok": len(issues) == 0, "issue_count": len(issues), "issues": issues}
+    if fmt.value == "text":
+        if not issues:
+            sys.stdout.write("people lint: OK (no issues)\n")
+        else:
+            for item in issues:
+                sys.stdout.write(
+                    f"[{item['severity']}] {item['node']}: {item['message']}\n"
+                )
+    else:
+        emit(payload, fmt)
+    return 0 if not issues else int(ExitCode.DATA)
+
+
+def _extract_papers_authors(manifest: Path) -> list[dict[str, Any]]:
+    """Extract {key, title, authors} rows from a survey's papers.yaml."""
+    text = manifest.read_text(encoding="utf-8")
+    try:
+        import yaml  # type: ignore[import-not-found]
+
+        data = yaml.safe_load(text)
+        raw_papers = data.get("papers", data) if isinstance(data, dict) else data
+        out: list[dict[str, Any]] = []
+        if isinstance(raw_papers, list):
+            for entry in raw_papers:
+                if not isinstance(entry, dict):
+                    continue
+                authors = entry.get("authors") or []
+                if isinstance(authors, str):
+                    authors = [a.strip() for a in authors.split(",") if a.strip()]
+                out.append(
+                    {
+                        "key": str(entry.get("key") or entry.get("id") or ""),
+                        "title": str(entry.get("title") or ""),
+                        "authors": [str(a).strip() for a in authors if a],
+                    }
+                )
+        return out
+    except ImportError:
+        pass
+
+    # Pure-stdlib fallback for standard papers.yaml layout.
+    papers: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    in_authors = False
+    for raw in text.splitlines():
+        line = _strip_yaml_comment(raw)
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith(("- key:", "- id:")):
+            if cur is not None:
+                papers.append(cur)
+            cur = {
+                "key": str(_parse_yaml_scalar(stripped.split(":", 1)[1]) or ""),
+                "title": "",
+                "authors": [],
+            }
+            in_authors = False
+            continue
+        if cur is None:
+            continue
+        if stripped.startswith("title:"):
+            cur["title"] = str(_parse_yaml_scalar(stripped.split(":", 1)[1]) or "")
+            in_authors = False
+        elif stripped.startswith("authors:"):
+            rest = stripped.split(":", 1)[1].strip()
+            if rest:
+                parsed = _parse_yaml_scalar(rest)
+                if isinstance(parsed, list):
+                    cur["authors"] = parsed
+                elif isinstance(parsed, str):
+                    cur["authors"] = [a.strip() for a in parsed.split(",") if a.strip()]
+                in_authors = False
+            else:
+                in_authors = True
+        elif in_authors and stripped.startswith("- "):
+            val = _parse_yaml_scalar(stripped[2:])
+            if val:
+                cur["authors"].append(str(val))
+        elif ":" in stripped:
+            in_authors = False
+    if cur is not None:
+        papers.append(cur)
+    return papers
+
+
+def _cmd_survey_match(args: Any, conn: sqlite3.Connection) -> int:
+    target = Path(args.path).expanduser()
+    if target.is_dir():
+        for rel in ("related-work/papers.yaml", "papers.yaml"):
+            cand = target / rel
+            if cand.is_file():
+                target = cand
+                break
+    if not target.is_file():
+        die(f"No papers.yaml found at {args.path}", ExitCode.NOT_FOUND)
+
+    papers = _extract_papers_authors(target)
+    hits: list[dict[str, Any]] = []
+    for paper in papers:
+        matched_authors: list[dict[str, Any]] = []
+        for author in paper["authors"]:
+            cands = query_find(
+                conn, author, kind_filter="person", limit=1, min_score=0.78
+            )
+            if cands and cands[0]["match_kind"] in ("exact", "near"):
+                top = cands[0]
+                matched_authors.append(
+                    {
+                        "author": author,
+                        "slug": top["slug"],
+                        "name": top["name"],
+                        "score": top["score"],
+                        "anchor": top["anchor"],
+                        "traits": top["traits"],
+                        "linked_people": top["linked_people"][:3],
+                    }
+                )
+        if matched_authors:
+            hits.append(
+                {
+                    "key": paper["key"],
+                    "title": paper["title"],
+                    "matched_authors": matched_authors,
+                }
+            )
+
+    payload = {
+        "manifest": str(target.resolve()),
+        "papers_scanned": len(papers),
+        "matched_papers": hits,
+    }
+    fmt = resolve_format(args)
+    if fmt.value == "text":
+        if not hits:
+            sys.stdout.write(
+                f"No tracked people matched across {len(papers)} papers in {target}.\n"
+            )
+        else:
+            lines = [f"Matched {len(hits)}/{len(papers)} papers in {target}:"]
+            for h in hits:
+                lines.append(f"  {h['key']}: {h['title']}")
+                for m in h["matched_authors"]:
+                    lines.append(
+                        f"    - {m['author']} -> {m['name']} ({m['score']:.2f}): {m['anchor']}"
+                    )
+            sys.stdout.write("\n".join(lines) + "\n")
+    else:
+        emit(payload, fmt)
+    return 0
+
+
+def build_parser() -> Any:
+    parser = argument_parser(
+        prog="people",
+        description="Auto-synced fuzzy, alias, and graph query tool for people/ and fields/.",
+        epilog="Contract: topics/people.md and topics/helper-scripts.md § people.",
+        capabilities=CAPABILITIES,
+        exit_codes=EXIT_CODES,
+    )
+    parser.add_argument(
+        "--project-dir",
+        default=None,
+        help="Explicit project root containing optional people/ and fields/.",
+    )
+    parser.add_argument(
+        "--global-dir",
+        default=None,
+        help="Override global root (default: ~/agents).",
+    )
+    parser.add_argument(
+        "--db",
+        default=None,
+        help="Override derived SQLite cache path.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    find_cmd = commands.add_parser(
+        "find",
+        help="Fuzzy/typo/alias/FTS5 search across people/ and fields/, returning linked people for memory reinforcement.",
+    )
+    find_cmd.add_argument("query", nargs="+", help="Name, typo, alias, or search clue.")
+    find_cmd.add_argument("--kind", choices=("all", "person", "field"), default="all")
+    find_cmd.add_argument("--limit", type=int, default=8)
+    add_standard_args(find_cmd)
+    find_cmd.set_defaults(func=_cmd_find)
+
+    show_cmd = commands.add_parser(
+        "show", help="Show one person or field by slug, including body and links."
+    )
+    show_cmd.add_argument("slug")
+    show_cmd.add_argument("--kind", choices=("all", "person", "field"), default="all")
+    add_standard_args(show_cmd)
+    show_cmd.set_defaults(func=_cmd_show)
+
+    graph_cmd = commands.add_parser(
+        "graph",
+        help="Recursive neighborhood traversal across direct links and field edges.",
+    )
+    graph_cmd.add_argument("slug")
+    graph_cmd.add_argument("--hops", type=int, default=2)
+    add_standard_args(graph_cmd)
+    graph_cmd.set_defaults(func=_cmd_graph)
+
+    list_cmd = commands.add_parser(
+        "list", help="List people and/or fields with optional metadata filters."
+    )
+    list_cmd.add_argument("--kind", choices=("all", "person", "field"), default="all")
+    list_cmd.add_argument("--origin", default=None)
+    list_cmd.add_argument("--status", default=None)
+    list_cmd.add_argument("--field", default=None)
+    list_cmd.add_argument("--trait", choices=TRAIT_KEYS, default=None)
+    add_standard_args(list_cmd)
+    list_cmd.set_defaults(func=_cmd_list)
+
+    fp_cmd = commands.add_parser(
+        "floorplan", help="Render intellectual fields and their anchored people."
+    )
+    add_standard_args(fp_cmd)
+    fp_cmd.set_defaults(func=_cmd_floorplan)
+
+    lint_cmd = commands.add_parser(
+        "lint",
+        help="Validate frontmatter, required fields, dangling links, and alias collisions.",
+    )
+    add_standard_args(lint_cmd)
+    lint_cmd.set_defaults(func=_cmd_lint)
+
+    sm_cmd = commands.add_parser(
+        "survey-match",
+        help="Match authors in a survey's papers.yaml against tracked people/.",
+    )
+    sm_cmd.add_argument("path", help="Path to papers.yaml or survey directory.")
+    add_standard_args(sm_cmd)
+    sm_cmd.set_defaults(func=_cmd_survey_match)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    maybe_complete(parser, [sys.argv[0], *(argv if argv is not None else sys.argv[1:])])
+    args = parser.parse_args(argv)
+    roots = resolve_roots(
+        global_dir=args.global_dir,
+        project_dir=args.project_dir,
+        db_override=args.db,
+    )
+    conn = open_synced_db(roots)
+    try:
+        return args.func(args, conn)
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

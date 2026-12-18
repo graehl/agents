@@ -1372,3 +1372,45 @@ what was shipped or changed and what it means (commits/paths/effects).
 `tests/test_gate.py`.
 **Install target**: `~/bin/gate` (symlink when installed; also callable as
 `~/agents/scripts/gate`).
+
+### people
+
+Auto-synced pure-stdlib SQLite fuzzy/typo, alias, FTS5, and recursive graph
+query helper (`acli: 1 complete`) over committed `people/<slug>.md` and
+`fields/<slug>.md` Markdown files across project-local and global `~/agents/`
+directories (project-local overrides global on slug collision). Only Markdown
+files are committed; the disposable SQLite index under
+`${XDG_CACHE_HOME:-~/.cache}/agents/people/<hash>.sqlite` increments from file
+mtimes on every call.
+
+**CLI** (optional global flags `--project-dir DIR`, `--global-dir DIR`,
+`--db FILE` precede the subcommand; standard `acli` output flags follow it):
+- `people find <query...> [--kind all|person|field] [--limit N]` — fuzzy/typo
+  (token + trigram + consonant-skeleton) + alias + FTS5 clue search across both
+  people and fields; each person hit includes `traits`, `fields`, and
+  bidirectional `linked_people` (direct links + shared-field neighbors with
+  anchors).
+- `people show <slug> [--kind all|person|field]` — full structured record +
+  body for one exact slug; exits `4` with top near-match hints when missing.
+- `people graph <slug> [--hops N]` — `WITH RECURSIVE` neighborhood traversal
+  across direct `links` and `fields` edges (default 2 hops, capped at 5).
+- `people list [--kind all|person|field] [--origin ...] [--status ...] [--field SLUG] [--trait AXIS]` — filter dossiers/fields.
+- `people floorplan` — intellectual-field rooms with anchored people and
+  unfielded direct-link hubs.
+- `people lint` — validate frontmatter syntax, required `anchor`/`gloss`,
+  dangling `links`/`fields` targets, and colliding folded aliases (`exit 3` on
+  issues).
+- `people survey-match <papers.yaml-or-survey-dir>` — fuzzy/alias match paper
+  authors against `people/` and surface top linked neighbors.
+
+**Examples**:
+- `people find --text "carl scluman"` → near-matches `person:carl-shulman`
+  with traits, `ai-futures`, and linked `Dwarkesh Patel`.
+- `people graph --text dwarkesh-patel --hops 2` → traverses `dwarkesh-patel` →
+  `carl-shulman` → `ai-futures`.
+- `people lint --text` → exits `0` when clean, `3` on dangling links or
+  duplicate aliases.
+
+**Canonical source**: `scripts/people` (in this repo); tests in
+`tests/test_people.py`.
+**Install target**: `~/bin/people` (symlink by default).

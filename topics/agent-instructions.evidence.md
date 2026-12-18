@@ -7260,3 +7260,14 @@ Contributing-model: 4-neon
 - **Status** — `assumed`.
 
 Contributing-model: 4-neon-high
+
+## 2026-12-18 — `/people` / `people:` trigger and `scripts/people` derived index
+
+- **Trigger (user-directed)** — user requested a `people: <name>` / `/people <name>` shortcut that resolves across both project and `~/agents` directories, evaluates near-matches/typos/clues via an index/query script helper, recites context-appropriately (not verbatim) mentioning top linked people for memory reinforcement, and creates new dossiers in `~/agents` by default (reversible on "never mind").
+- **Decision** — added `skills/people/SKILL.md`, pure-stdlib `acli` helper `scripts/people` (auto-synced disposable SQLite FTS5 + fuzzy/consonant-skeleton + recursive graph cache under `~/.cache/agents/people/`), tests in `tests/test_people.py`, compact triggers in `AGENTS.global.md`, spec in `topics/helper-scripts.md` § `people`, and closed `gaps/sketches/people-index-cli.md`.
+- **Trace: typo query (`people: carl scluman`)** — `people find` scores `person:carl-shulman` as a strong near-match (`0.89`) with bidirectional `linked_people` (`Dwarkesh Patel`); agent states only the intended name and recites context-relevant traits + top linked people without creating a duplicate file.
+- **Trace: new name via `/people` inside another repo** — `people find` checks both project and `~/agents`; with no match, agent creates `~/agents/people/<slug>.md` by default (project-local only if requested) and removes it cleanly if the user says "never mind".
+- **Trace: project override of a global dossier** — project-local `people/<slug>.md` overrides global `~/agents/people/<slug>.md` in `scripts/people` on slug collision without polluting either repo with index files.
+- **Status** — `assumed`.
+
+Contributing-model: 4-neon-high

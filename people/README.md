@@ -20,8 +20,10 @@
 
 - Authoring rules, source-prior policy, non-field-mediated links, and
   multi-author attribution heuristics: [`topics/people.md`](../topics/people.md).
-- Only Markdown dossiers are committed; a planned auto-synced derived SQLite
-  fuzzy/graph index CLI is sketched in
-  [`gaps/sketches/people-index-cli.md`](../gaps/sketches/people-index-cli.md).
+- Only Markdown dossiers are committed; `scripts/people` (`people --help`)
+  auto-builds a disposable SQLite fuzzy/graph cache under
+  `~/.cache/agents/people/` across project and `~/agents` directories.
+- Conversational shortcut: `/people <query>` or `people: <query>`
+  ([`skills/people/SKILL.md`](../skills/people/SKILL.md)).
 - Private colleague or referral notes that should not be pushed belong in
   git-excluded `<slug>.local.md` riders (never linked from tracked files).
