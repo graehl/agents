@@ -6,6 +6,15 @@
 Topic: `confluence`
 Governs: reading, editing, or publishing Confluence Cloud pages and tables
 
+## Freshness check before updating status/results pages
+
+When updating a Confluence status, evaluation, or release page, take a global
+view rather than patching only one row in isolation: check whether the page
+**and** its underlying published release artifacts are up to date with our best
+selected methods — including winning runs or models not yet placed in the
+published release directory — and rectify both when either is delinquent
+(2026-12-18).
+
 ## CLI workflow (`~/bin/confluence`)
 
 `~/bin/confluence` (`~/agents/scripts/confluence`) authenticates via
