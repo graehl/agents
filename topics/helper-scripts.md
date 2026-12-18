@@ -1392,8 +1392,9 @@ mtimes on every call.
   anchors).
 - `people show <slug> [--kind all|person|field]` — full structured record +
   body for one exact slug; exits `4` with top near-match hints when missing.
-- `people graph <slug> [--hops N]` — `WITH RECURSIVE` neighborhood traversal
-  across direct `links` and `fields` edges (default 2 hops, capped at 5).
+- `people graph <slug> [--kind all|person|field] [--hops N]` — `WITH RECURSIVE`
+  neighborhood traversal across direct `links` and `fields` edges (default 2
+  hops, capped at 5).
 - `people list [--kind all|person|field] [--origin ...] [--status ...] [--field SLUG] [--trait AXIS]` — filter dossiers/fields.
 - `people floorplan` — intellectual-field rooms with anchored people and
   unfielded direct-link hubs.

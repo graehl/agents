@@ -29,8 +29,7 @@ def _run_people(
         "--db",
         str(db_path),
     ]
-    if project_dir is not None:
-        cmd.extend(["--project-dir", str(project_dir)])
+    cmd.extend(["--project-dir", str(project_dir or global_dir)])
     cmd.extend(args)
     env = os.environ.copy()
     env["ACLI_QUIET"] = "1"
@@ -330,3 +329,238 @@ def test_live_repo_lint_clean(tmp_path: Path) -> None:
     db = tmp_path / "live.sqlite"
     proc = _run_people("lint", "--text", global_dir=REPO_ROOT, db_path=db)
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_graph_prefix_slugs_and_kind_disambiguation(tmp_path: Path) -> None:
+    g = tmp_path / "global"
+    db = tmp_path / "cache.sqlite"
+    _seed_tree(g)
+    (g / "fields" / "ai-futures-research.md").write_text(
+        """---
+name: AI Futures Research
+gloss: "Sub-field of AI futures with prefix-colliding slug."
+parents: [ai-futures]
+---
+""",
+        encoding="utf-8",
+    )
+    # Same slug as field:ai-futures on a person to test --kind disambiguation.
+    (g / "people" / "ai-futures.md").write_text(
+        """---
+name: AI Futures Collective
+anchor: "Org-like entry colliding with field slug"
+origin: user-seeded
+status: seed
+---
+""",
+        encoding="utf-8",
+    )
+
+    proc = _run_people(
+        "graph",
+        "ai-futures-research",
+        "--hops",
+        "2",
+        "--json",
+        global_dir=g,
+        db_path=db,
+    )
+    assert proc.returncode == 0, proc.stderr
+    graph = json.loads(proc.stdout)
+    nodes = {(n["kind"], n["slug"]): n["hop"] for n in graph["nodes"]}
+    assert nodes[("field", "ai-futures-research")] == 0
+    assert nodes[("field", "ai-futures")] == 1
+    assert nodes[("person", "carl-shulman")] == 2
+
+    # --kind field reaches field:ai-futures despite person:ai-futures collision.
+    proc_field = _run_people(
+        "graph",
+        "ai-futures",
+        "--kind",
+        "field",
+        "--hops",
+        "1",
+        "--json",
+        global_dir=g,
+        db_path=db,
+    )
+    assert proc_field.returncode == 0
+    assert json.loads(proc_field.stdout)["root"] == "field:ai-futures"
+
+
+def test_single_token_exact_vs_partial_and_incoming_link_direction(
+    tmp_path: Path,
+) -> None:
+    g = tmp_path / "global"
+    db = tmp_path / "cache.sqlite"
+    _seed_tree(g)
+    (g / "people" / "alice-john.md").write_text(
+        """---
+name: Alice John
+anchor: "Researcher whose surname is John"
+origin: user-seeded
+status: seed
+---
+""",
+        encoding="utf-8",
+    )
+    (g / "people" / "john.md").write_text(
+        """---
+name: John
+anchor: "Mononymous person named John"
+origin: user-seeded
+status: seed
+---
+""",
+        encoding="utf-8",
+    )
+
+    proc = _run_people("find", "john", "--json", global_dir=g, db_path=db)
+    assert proc.returncode == 0
+    matches = json.loads(proc.stdout)["matches"]
+    assert matches[0]["slug"] == "john"
+    assert matches[0]["match_kind"] == "exact"
+    alice = next(m for m in matches if m["slug"] == "alice-john")
+    assert alice["match_kind"] == "near"
+    assert alice["score"] < 1.0
+
+    # One-sided outgoing link dwarkesh -> interviewed -> carl renders as `<- interviewed` on carl.
+    proc_txt = _run_people("find", "carl shulman", "--text", global_dir=g, db_path=db)
+    assert proc_txt.returncode == 0
+    assert "Dwarkesh Patel (<- interviewed:" in proc_txt.stdout
+
+
+def test_frontmatter_edge_cases_lint_paths_and_in_place_edit(tmp_path: Path) -> None:
+    g = tmp_path / "global"
+    db = tmp_path / "cache.sqlite"
+    _seed_tree(g)
+    # 0-indented block list, URL alias, 3-space continuation, empty {}.
+    edge_file = g / "people" / "yaml-edge.md"
+    edge_file.write_text(
+        """---
+name: Yaml Edge
+anchor: "Tests non-standard but valid YAML frontmatter"
+aliases:
+  - https://example.com/edge
+links:
+- target: carl-shulman
+  rel: collaborates_with
+  note: "Zero-indented block item"
+fields:
+ - field: ai-futures
+   role: works_in
+traits: {}
+origin: user-seeded
+status: seed
+---
+""",
+        encoding="utf-8",
+    )
+    proc_show = _run_people("show", "yaml-edge", "--json", global_dir=g, db_path=db)
+    assert proc_show.returncode == 0, proc_show.stderr
+    rec = json.loads(proc_show.stdout)
+    assert "https://example.com/edge" in rec["aliases"]
+    assert rec["fields"][0]["slug"] == "ai-futures"
+    assert any(lp["slug"] == "carl-shulman" for lp in rec["linked_people"])
+    assert _run_people("lint", "--json", global_dir=g, db_path=db).returncode == 0
+
+    # In-place edit updates synced index automatically on next query.
+    time.sleep(0.02)
+    edge_file.write_text(
+        """---
+name: Yaml Edge
+anchor: "Updated anchor after in-place modification"
+origin: bogus-origin
+status: seed
+links:
+  - slug: wrong-key
+traits:
+  nonexistent_axis: "bad"
+---
+""",
+        encoding="utf-8",
+    )
+    proc_updated = _run_people("show", "yaml-edge", "--json", global_dir=g, db_path=db)
+    assert proc_updated.returncode == 0
+    assert (
+        json.loads(proc_updated.stdout)["anchor"]
+        == "Updated anchor after in-place modification"
+    )
+    proc_lint = _run_people("lint", "--json", global_dir=g, db_path=db)
+    assert proc_lint.returncode == 3
+    issues = json.loads(proc_lint.stdout)["issues"]
+    msgs = " | ".join(i["message"] for i in issues)
+    assert "malformed `links` entry" in msgs
+    assert "unknown trait axis `nonexistent_axis`" in msgs
+    assert "unexpected `origin`" in msgs
+    assert all(i["path"] for i in issues if i["node"] == "person:yaml-edge")
+
+
+def test_survey_match_parenthetical_acli_errors_xdg_and_corrupt_db(
+    tmp_path: Path,
+) -> None:
+    g = tmp_path / "global"
+    db = tmp_path / "cache.sqlite"
+    _seed_tree(g)
+
+    # Parenthetical suffix in author name + FTS shadowing immunity.
+    survey_dir = tmp_path / "survey2"
+    survey_dir.mkdir()
+    (survey_dir / "papers.yaml").write_text(
+        """papers:
+  - key: shulman2026paren
+    title: "Takeoff with Parenthetical Author"
+    authors:
+      - Carl Shulman (Epoch)
+      - J
+""",
+        encoding="utf-8",
+    )
+    proc_sm = _run_people(
+        "survey-match", str(survey_dir), "--json", global_dir=g, db_path=db
+    )
+    assert proc_sm.returncode == 0, proc_sm.stderr
+    sm = json.loads(proc_sm.stdout)
+    matched = sm["matched_papers"][0]["matched_authors"]
+    assert [m["slug"] for m in matched] == ["carl-shulman"]
+
+    # Corrupt SQLite cache self-heals on next query.
+    db.write_bytes(b"not a valid sqlite database!!!")
+    proc_heal = _run_people("find", "carl shulman", "--json", global_dir=g, db_path=db)
+    assert proc_heal.returncode == 0, proc_heal.stderr
+    assert json.loads(proc_heal.stdout)["matches"][0]["slug"] == "carl-shulman"
+
+    # --toon exits 2 with acli JSON error envelope (no traceback); --limit -1 exits 2.
+    proc_toon = _run_people("find", "carl", "--toon", global_dir=g, db_path=db)
+    assert proc_toon.returncode == 2
+    assert "Traceback" not in proc_toon.stderr
+    assert json.loads(proc_toon.stderr.strip().splitlines()[-1])["ok"] is False
+
+    proc_lim = _run_people("find", "carl", "--limit", "-1", global_dir=g, db_path=db)
+    assert proc_lim.returncode == 2
+
+    # --md falls back cleanly to text renderer via acli.emit.
+    proc_md = _run_people("find", "carl shulman", "--md", global_dir=g, db_path=db)
+    assert proc_md.returncode == 0
+    assert "Carl Shulman" in proc_md.stdout
+
+    # Empty XDG_CACHE_HOME="" falls back to HOME/.cache, never cwd.
+    fake_home = tmp_path / "fakehome"
+    fake_home.mkdir()
+    cwd_dir = tmp_path / "cwd"
+    cwd_dir.mkdir()
+    env = os.environ.copy()
+    env["ACLI_QUIET"] = "1"
+    env["XDG_CACHE_HOME"] = ""
+    env["HOME"] = str(fake_home)
+    proc_xdg = subprocess.run(
+        [sys.executable, str(SCRIPT), "--global-dir", str(g), "lint", "--json"],
+        cwd=cwd_dir,
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc_xdg.returncode == 0, proc_xdg.stderr
+    assert not (cwd_dir / "agents").exists()
+    assert list((fake_home / ".cache" / "agents" / "people").glob("*.sqlite"))

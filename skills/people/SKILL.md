@@ -39,7 +39,7 @@ collision).
      - Wire known `fields` and direct person-to-person `links` (with brief
        `note` asides rather than venue nodes).
      - If the user rejects the created entry ("never mind" or similar), remove
-       the newly created file cleanly.
+       the newly created person (and any newly created field) file cleanly.
 
 3. **Recite for the conversation (never verbatim):**
    - Synthesize concisely for the active context: `anchor`, relevant traits and
