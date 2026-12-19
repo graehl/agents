@@ -15,6 +15,7 @@ def _run_gate(
 ) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env["AGENTCTL_SESSION_ID"] = "test-gate"
+    env.pop("ACLI_QUIET", None)
     if env_extra:
         env.update(env_extra)
     return subprocess.run(
@@ -118,6 +119,60 @@ def test_push_blocks_co_authored_by_and_banners(tmp_path: Path) -> None:
     assert rec["status"] == "blocked"
     assert "_acli" not in rec
     assert len(rec["attrib_hits"]) == 1
+    assert not any("flow:" in r for r in rec["attrib_hits"][0]["reasons"])
+
+
+def test_force_push_never_overwrites_an_unseen_peer_commit(tmp_path: Path) -> None:
+    work, bare = _init_repo_with_remote(tmp_path)
+    peer = tmp_path / "peer"
+    subprocess.run(
+        ["git", "clone", str(bare), str(peer)], check=True, capture_output=True
+    )
+    _git(peer, "config", "user.name", "Peer")
+    _git(peer, "config", "user.email", "peer@example.com")
+    _git(peer, "commit", "--allow-empty", "-m", "Peer commit")
+    _git(peer, "push", "origin", "master")
+    peer_sha = _git(peer, "rev-parse", "HEAD")
+    _git(work, "commit", "--amend", "-m", "Rewritten")
+
+    force = ("push", "--repo", str(work), "--auth", "go", "--force")
+    force += ("--policy-quote", "user approved rewrite")
+    first = _run_gate(*force)
+    assert first.returncode == 3
+    assert not next(
+        c for c in json.loads(first.stdout)["checks"] if c["tag"] == "lease"
+    )["ok"]
+    # The fetch above advanced the tracking ref; the retry must still refuse.
+    assert _run_gate(*force).returncode != 0
+    assert _git(bare, "rev-parse", "master") == peer_sha
+
+    wrong = _run_gate(*force, "--expected-remote-sha", "0" * 12)
+    assert wrong.returncode == 3
+    named = _run_gate(*force, "--expected-remote-sha", peer_sha[:12])
+    assert named.returncode == 0, named.stderr
+    assert _git(bare, "rev-parse", "master") == _git(work, "rev-parse", "HEAD")
+
+
+def test_expected_sha_without_force_is_a_usage_error(tmp_path: Path) -> None:
+    work, _ = _init_repo_with_remote(tmp_path)
+    proc = _run_gate(
+        "push", "--repo", str(work), "--auth", "go", "--expected-remote-sha", "abcd"
+    )
+    assert proc.returncode == 2
+
+
+def test_record_names_the_push_url(tmp_path: Path) -> None:
+    work, _ = _init_repo_with_remote(tmp_path)
+    _git(work, "remote", "set-url", "--push", "origin", "/elsewhere/push.git")
+    proc = _run_gate("push", "--repo", str(work), "--dry-run")
+    assert json.loads(proc.stdout)["remote_url"] == "/elsewhere/push.git"
+
+
+def test_run_splits_after_leading_global_flags() -> None:
+    proc = _run_gate(
+        "--acli-quiet", "run", "--action", "a", "--why", "w", "--dry-run", "--", "true"
+    )
+    assert proc.returncode == 0, proc.stderr
 
 
 def test_push_rejects_deletion_plus_and_option_injection(tmp_path: Path) -> None:

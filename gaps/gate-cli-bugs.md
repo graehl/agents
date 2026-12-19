@@ -4,36 +4,20 @@ noticed: 2026-12-17
 where: scripts/gate, tests/test_gate.py
 ---
 
-**Gap:** Four correctness/safety bugs plus test gaps in `scripts/gate` surfaced
-by the `review-due` creation review:
+**Gap:** Open correctness problems in `scripts/gate`. The 2026-12-17 items on
+the stderr parser, pre-verb flags, and the force lease, plus the push-URL
+record, were fixed 2026-12-19 with regression tests. Remaining:
 
-1. **`_scan_no_attrib` stderr parser (`scripts/gate`):** When
-   `scripts/pre-push-no-attrib` rejects a push, it emits a `no-attrib: push
-   refused — ...` summary line followed by an indented `  flow: ...` line. The
-   parser `continue`s on `no-attrib:` without resetting `current = None`, so
-   the indented `flow:` line is appended into `attrib_hits[-1]["reasons"]`.
-2. **`_split_run_argv` fails with pre-verb global flags (`scripts/gate`):**
-   Checks `argv[0] != "run"`, breaking valid `acli` invocations with root flags
-   before the subcommand (e.g., `gate --acli-quiet run ... -- cmd`), which fail
-   to split at `--` and exit 2. Skip leading standard flags (e.g., via
-   `acli.args.skip_standard_flags`) before checking for `"run"`.
-3. **`--force` lease guard and `--expected-remote-sha` (`scripts/gate`):**
-   - If no local tracking ref existed before `git fetch` (`pre_fetch_sha is
-     None`) and fetch discovers an existing remote branch (`remote_sha`
-     non-None), the `[lease]` block does not fire and `gate push --force` pins
-     the freshly fetched `remote_sha`, overwriting unseen remote history.
-   - Help advertises SHA or prefix for `--expected-remote-sha`, but the raw
-     prefix is passed straight to `--force-with-lease=refs/heads/<br>:<pin>`
-     instead of the resolved full `remote_sha` (short `<4`-char prefixes fail
-     in git; when `remote_sha is None`, unvalidated text is forwarded).
-   - Passing `--expected-remote-sha` without `--force` is silently ignored
-     instead of enforced or rejected (exit 2).
-4. **Non-branch refspecs and fallback `ARG_MAX` (`scripts/gate`):**
-   - `--force-with-lease` hardcodes `refs/heads/{remote_branch}:{lease_pin}`,
-     wrong for `refs/tags/...` or Gerrit `refs/for/...` refspecs.
-   - The `_scan_no_attrib` fallback passes `*rev_proc.stdout.splitlines()` on
-     argv to `git log`, hitting `ARG_MAX` on large initial pushes; pass
-     `*rev_args` directly to `git log`.
+1. **Non-branch refspecs:** a pinned `--force-with-lease` hardcodes
+   `refs/heads/{remote_branch}`, wrong for `refs/tags/...` or Gerrit
+   `refs/for/...`.
+2. **Fallback `ARG_MAX`:** `_scan_no_attrib`'s fallback passes every outgoing
+   SHA on argv to `git log`; pass `*rev_args` instead.
+3. **Moving refspec:** checks run on a resolved SHA, but the push sends the
+   ref, so a commit landing in between goes out unscanned. Push the SHA to a
+   fully qualified destination.
+4. **`gate run` has no default checks:** it executes with only the caller's
+   stated reasons unless `--check-cmd` is passed.
 
 **Advisories to fold in when fixing:**
 - Deduplicate `_scan_no_attrib`'s 36-line regex/identity fallback against
@@ -44,15 +28,13 @@ by the `review-due` creation review:
   `refspec`/`remote_branch` commentary spans, remove stale "Prototype" wording
   in the docstring/help, and factor the duplicated block/dry-run/execute/emit
   tail shared by `_handle_push` and `_handle_run`.
-- Expand `tests/test_gate.py` to cover `attrib_hits[*]["reasons"]`, `--force`
-  lease mismatch / moved-during-fetch / newly-discovered-branch, non-fast-forward
-  (`behind > 0`), new remote branch (`remote_sha is None`), pre-verb global
-  flags (`gate --acli-quiet run ...`), and nonzero `--check-cmd` exit.
+- Expand `tests/test_gate.py` to cover non-fast-forward (`behind > 0`), a new
+  remote branch (`remote_sha is None`), and nonzero `--check-cmd` exit.
 
 **Noticed while:** `review-due` creation/periodic harsh review triggered after
 `b7fa67d5`.
 
-**Fix sketch:** Fix items 1–4 in `scripts/gate`, add regression tests in
-`tests/test_gate.py`, and record the `review-due` review once verified.
+**Fix sketch:** Fix items 1–4 in `scripts/gate` with regression tests in
+`tests/test_gate.py`.
 
-Contributing-model: 4-neon-high
+Contributing-model: 4-neon-high, opus-5.5

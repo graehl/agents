@@ -26,7 +26,7 @@ AGENTS_ROOT = Path(
 if str(AGENTS_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENTS_ROOT))
 
-import acli  # noqa: E402
+import acli
 
 CAPABILITIES = ("+commentary",)
 EXIT_CODES = {
@@ -354,6 +354,7 @@ def _scan_no_attrib(
         current: dict[str, Any] | None = None
         for line in proc.stderr.splitlines():
             if line.startswith("no-attrib: push refused"):
+                current = None  # the indented `flow:` line is not a commit's reason
                 continue
             if line.startswith("no-attrib: "):
                 rest = line.removeprefix("no-attrib: ").strip()
@@ -449,6 +450,8 @@ def _execute_gated(
 def _handle_push(
     args: argparse.Namespace, output_format: acli.Format, include_commentary: bool
 ) -> int:
+    if args.expected_remote_sha and not args.force:
+        acli.die("--expected-remote-sha requires --force", acli.ExitCode.USAGE)
     repo = args.repo.expanduser().resolve()
     try:
         repo_root, branch, refspec, local_ref, remote_branch = _resolve_push_target(
@@ -460,14 +463,16 @@ def _handle_push(
         acli.die(str(exc), acli.ExitCode.USAGE)
 
     repo_path = Path(repo_root)
-    url_proc = _git(repo_path, "remote", "get-url", "--", args.remote)
+    # The push URL can differ from the fetch URL; the record must name the former.
+    url_proc = _git(
+        repo_path, "remote", "get-url", "--push", "--all", "--", args.remote
+    )
     if url_proc.returncode != 0:
         acli.die(
             f"unknown remote {args.remote!r}: {_first_nonempty_line(url_proc.stderr)}",
             acli.ExitCode.NOT_FOUND,
         )
-    raw_remote_url = url_proc.stdout.strip()
-    remote_url = _redact_url(raw_remote_url)
+    remote_url = " ".join(_redact_url(u) for u in url_proc.stdout.split())
 
     checks: list[dict[str, Any]] = [
         {
@@ -599,18 +604,17 @@ def _handle_push(
                 ),
             }
         )
-        if expected_sha and remote_sha and not remote_sha.startswith(expected_sha):
+        if expected_sha and not (remote_sha or "").startswith(expected_sha):
             checks.append(
                 {
                     "tag": "lease",
                     "ok": False,
-                    "detail": f"remote tip {remote_sha[:10]} does not match --expected-remote-sha {expected_sha}",
+                    "detail": f"remote tip {(remote_sha or 'absent')[:10]} does not match --expected-remote-sha {expected_sha}",
                 }
             )
         elif (
             not args.no_fetch
             and not expected_sha
-            and pre_fetch_sha
             and remote_sha
             and pre_fetch_sha != remote_sha
         ):
@@ -619,7 +623,7 @@ def _handle_push(
                     "tag": "lease",
                     "ok": False,
                     "detail": (
-                        f"remote tip moved during fetch ({pre_fetch_sha[:10]} -> {remote_sha[:10]}); "
+                        f"remote tip moved during fetch ({(pre_fetch_sha or 'unseen')[:10]} -> {remote_sha[:10]}); "
                         "re-inspect and pass --expected-remote-sha to force-push"
                     ),
                 }
@@ -643,10 +647,12 @@ def _handle_push(
 
     push_cmd = ["git", "-C", repo_root, "push"]
     if args.force:
-        lease_pin = expected_sha or remote_sha
-        if lease_pin:
+        # Pin only a tip the caller named. Pinning the one just fetched would
+        # disable --force-if-includes, and a second run would then overwrite
+        # the peer commit the first run stopped on.
+        if expected_sha:
             push_cmd.append(
-                f"--force-with-lease=refs/heads/{remote_branch}:{lease_pin}"
+                f"--force-with-lease=refs/heads/{remote_branch}:{remote_sha}"
             )
         else:
             push_cmd.append("--force-with-lease")
@@ -954,9 +960,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _split_run_argv(argv: list[str]) -> tuple[list[str], list[str]]:
     """Require an explicit `--` separator for `gate run` so trailing flags cannot leak."""
-    if not argv or argv[0] != "run":
+    verb = acli.args.skip_standard_flags(argv)
+    if argv[verb : verb + 1] != ["run"]:
         return argv, []
-    if any(tok in ("-h", "--help") for tok in argv[1:]):
+    if any(tok in ("-h", "--help") for tok in argv[verb + 1 :]):
         sep = argv.index("--") if "--" in argv else len(argv)
         if any(tok in ("-h", "--help") for tok in argv[1:sep]):
             return argv[:sep], []

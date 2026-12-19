@@ -1363,7 +1363,7 @@ with `--text`, data-only with `--no-commentary`).
 
 **CLI** (place encoding flags `--json`, `--pretty`, `--text`, `--full`,
 `--no-commentary` after the subcommand):
-- `gate push [--repo PATH] [--remote origin] [--refspec SPEC] --auth REASON [--why TEXT] [--scope TEXT] [--force --policy-quote QUOTE [--expected-remote-sha SHA]] [--no-fetch] [--dry-run]` — runs live `git fetch`, ahead/behind fast-forward check, and `scripts/pre-push-no-attrib` over outgoing commits; rejects deletion refspecs (`:branch`), `+`-prefixed force refspecs, and leading-dash option injection; redacts HTTP(S) URL credentials; blocks (`exit 3`) on any failed check or missing `--auth`; otherwise pushes with `--` (and pinned `--force-with-lease=<ref>:<sha> --force-if-includes` under `--force`).
+- `gate push [--repo PATH] [--remote origin] [--refspec SPEC] --auth REASON [--why TEXT] [--scope TEXT] [--force --policy-quote QUOTE [--expected-remote-sha SHA]] [--no-fetch] [--dry-run]` — runs live `git fetch`, ahead/behind fast-forward check, and `scripts/pre-push-no-attrib` over outgoing commits; rejects deletion refspecs (`:branch`), `+`-prefixed force refspecs, and leading-dash option injection; redacts HTTP(S) URL credentials; blocks (`exit 3`) on any failed check or missing `--auth`; otherwise pushes with `--` (adding `--force-with-lease --force-if-includes` under `--force`; the lease is pinned only to a tip named by `--expected-remote-sha`, which requires `--force`).
 - `gate run --action LABEL --why TEXT --auth REASON [--check TAG=VALUE]... [--check-cmd TAG=CMD]... [--policy-quote QUOTE] [--dry-run] -- CMD [ARGS...]` — requires explicit `--` before the gated argv so trailing gate flags cannot be swallowed; runs repeatable `--check-cmd` predicates (via `shlex.split`, no `shell=True`); blocks (`exit 3`) if any check fails or `--auth` is missing; otherwise executes exact argv.
 
 **Exit codes**: `0` passed/executed (or `--dry-run`), `1` gated command failed
@@ -1410,7 +1410,9 @@ mtimes on every call.
   dangling `links`/`fields` targets, and colliding folded aliases (`exit 3` on
   issues).
 - `people survey-match <papers.yaml-or-survey-dir>` — fuzzy/alias match paper
-  authors against `people/` and surface top linked neighbors.
+  authors against `people/` and surface top linked neighbors. Each hit carries
+  `match: exact|near`; a near hit may be a different person with a similar
+  name, so verify it before treating the author as tracked.
 
 **Examples**:
 - `people find --text "carl scluman"` → near-matches `person:carl-shulman`
