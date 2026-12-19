@@ -168,7 +168,11 @@ def _strip_yaml_comment(raw: str) -> str:
             continue
         if ch in ("'", '"'):
             if in_quote is None:
-                in_quote = ch
+                # A quote delimits only at the start of a value; elsewhere it is
+                # text, as in `O'Brien`.
+                before = raw[:idx].strip()
+                if before in ("", "-") or before[-1] in "[,:":
+                    in_quote = ch
             elif in_quote == ch:
                 in_quote = None
             continue
@@ -217,7 +221,8 @@ def _split_inline_list(inner: str) -> list[str]:
             continue
         if ch in ('"', "'"):
             if in_quote is None:
-                in_quote = ch
+                if not "".join(buf).strip():
+                    in_quote = ch
             elif in_quote == ch:
                 in_quote = None
             buf.append(ch)
@@ -1585,6 +1590,9 @@ def _cmd_survey_match(args: Any, conn: sqlite3.Connection, fmt: Format) -> int:
                         "slug": slug,
                         "name": row["name"],
                         "score": sc,
+                        # Short surnames score high against other people
+                        # (Yang Li / Yan Li), so only equal names are exact.
+                        "match": "exact" if sc == 1.0 else "near",
                         "anchor": row["summary"],
                         "traits": json.loads(row["traits_json"]),
                         "linked_people": _linked_people_for_person(
@@ -1613,8 +1621,10 @@ def _cmd_survey_match(args: Any, conn: sqlite3.Connection, fmt: Format) -> int:
         for h in hits:
             lines.append(f"  {h['key']}: {h['title']}")
             for m in h["matched_authors"]:
+                label = "" if m["match"] == "exact" else "near match, verify: "
                 lines.append(
-                    f"    - {m['author']} -> {m['name']} ({m['score']:.2f}): {m['anchor']}"
+                    f"    - {label}{m['author']} -> {m['name']} "
+                    f"({m['score']:.2f}): {m['anchor']}"
                 )
         text = "\n".join(lines) + "\n"
     emit(payload, fmt, text=text)

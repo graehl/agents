@@ -322,7 +322,8 @@ links:
     assert sm["papers_scanned"] == 2
     assert len(sm["matched_papers"]) == 1
     assert sm["matched_papers"][0]["key"] == "shulman2026takeoff"
-    assert sm["matched_papers"][0]["matched_authors"][0]["slug"] == "carl-shulman"
+    author = sm["matched_papers"][0]["matched_authors"][0]
+    assert author["slug"] == "carl-shulman" and author["match"] == "near"
 
 
 def test_live_repo_lint_clean(tmp_path: Path) -> None:
@@ -496,6 +497,23 @@ traits:
     assert all(i["path"] for i in issues if i["node"] == "person:yaml-edge")
 
 
+def test_apostrophes_inside_plain_values_are_text(tmp_path: Path) -> None:
+    g = tmp_path / "global"
+    db = tmp_path / "cache.sqlite"
+    _seed_tree(g)
+    person = g / "people/pat-obrien.md"
+    person.write_text(
+        "---\nname: Pat O'Brien\naliases: [O'Brien, Patster, 'Quoted, Alias']\n"
+        "anchor: Xu's hook # comment\n---\n\nBody.\n",
+        encoding="utf-8",
+    )
+    for query in ("Patster", "O'Brien", "Quoted, Alias"):
+        proc = _run_people("find", query, "--json", global_dir=g, db_path=db)
+        top = json.loads(proc.stdout)["matches"][0]
+        assert (top["slug"], top["score"]) == ("pat-obrien", 1.0), query
+    assert "# comment" not in proc.stdout and "Xu's hook" in proc.stdout
+
+
 def test_survey_match_parenthetical_acli_errors_xdg_and_corrupt_db(
     tmp_path: Path,
 ) -> None:
@@ -522,7 +540,7 @@ def test_survey_match_parenthetical_acli_errors_xdg_and_corrupt_db(
     assert proc_sm.returncode == 0, proc_sm.stderr
     sm = json.loads(proc_sm.stdout)
     matched = sm["matched_papers"][0]["matched_authors"]
-    assert [m["slug"] for m in matched] == ["carl-shulman"]
+    assert [(m["slug"], m["match"]) for m in matched] == [("carl-shulman", "exact")]
 
     # Corrupt SQLite cache self-heals on next query.
     db.write_bytes(b"not a valid sqlite database!!!")
