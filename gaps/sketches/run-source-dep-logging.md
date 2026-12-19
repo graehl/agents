@@ -18,12 +18,12 @@ Provide an efficient `acli` CLI (e.g., `~/agents/scripts/run-sources` or `agentc
 ## Design: `make depend`-style timestamp-driven dep cache + runtime capture
 
 1. **Hidden, non-committed per-entry dep files (`.d` cache, `make depend`-style):**
-   - Store ad-hoc, git-excluded dependency manifests under `.agentctl/deps/<sha256-of-entry-path>.d.json` (keyed by canonical entry path, e.g. a `.py` or `.sh` script, plus each recorded dependency's `(path, mtime_ns, size)`).
-   - **Fast path (cache hit, ~10–20 ms):** When `run-sources check <entry>` runs, stat the entry and every path listed in its `.d.json`. If no `mtime_ns`/`size` changed since the last capture, skip re-tracing completely and proceed directly to per-repo git verification.
-   - **Refresh path (stale or missing `.d.json`):** Re-populate the `.d.json` lazily on the next smoke/run (or on-demand via `run-sources trace <cmd>`) using the cheapest accurate collector for the entry type:
-     - **Python:** tiny `PYTHONPATH` `sitecustomize.py` (enabled only when `AGENTCTL_LOG_DEPS=<path>` is set) dumping `sys.modules` `__file__` at exit plus a lightweight `sys.addaudithook("open")` filtered to workspace roots (skipping `/proc`, `/tmp`, `__pycache__`, `.pyc`, non-editable `site-packages`, and large data/weight extensions like `.wav`, `.onnx`, `.pt`, `.u16`, `.parquet`).
-     - **Shell / compiled / polyglot commands:** `strace -f -e trace=%file` (or `truss` on BSD/macOS / `BASH_XTRACEFD` for pure bash) in `run-sources trace` / `agentctl smoke`, filtering successful read-opens inside workspace roots; plus explicit `--dep <path>` declarations when needed.
-     - **Static fallback (pre-first-run):** lightweight import/source parser when no runtime `.d.json` exists yet, marked `source: "static"` until upgraded to `source: "runtime"` by the first smoke.
+   - Store ad-hoc, git-excluded dependency manifests under `.agentctl/deps/<sha256-of-entry-path>.d.json` (keyed by canonical entry path + interpreter path, plus each recorded dependency's `(path, mtime_ns, size)`).
+   - **Fast path (cache hit, ~10–20 ms):** When `run-sources check <entry>` runs, stat the entry and every path listed in its `.d.json`. If no `mtime_ns`/`size` changed since the last build, skip re-resolution and proceed directly to per-repo git verification.
+   - **Primary collector — static resolution via the target interpreter (works pre-run, zero execution):**
+     - **Python:** invoke the target Python CLI (so its exact `sys.path`, venv, and editable installs match runtime) to recursively parse `ast` imports and resolve each module via `importlib.util.find_spec`, keeping only resolved files inside git repos / workspace roots (skipping stdlib and non-editable `site-packages`). Re-parse only files whose `mtime_ns`/`size` changed since the cached `.d.json`.
+     - **Shell:** parse `source` / `.` and repo-local script invocations (`$DIR/...`, `scripts/...`) into the same `.d.json` cache.
+   - **Optional runtime supplement (for dynamic imports / polyglot / opaque binaries):** `sitecustomize.py` (`sys.modules` + filtered `sys.addaudithook("open")`) or `strace`/`truss` in `run-sources trace` / `agentctl smoke`, plus explicit `--dep <path>` declarations, merging any newly discovered paths into the same `.d.json`.
 
 2. **Fast per-repo git verification (`run-sources check <entry-or-run>`):**
    - Map each recorded path to its owning git root via an in-memory directory-parent cache (`O(unique dirs)` `stat` calls for `.git`).
