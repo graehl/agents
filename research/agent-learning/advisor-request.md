@@ -1,8 +1,6 @@
-# UNDELIVERED — program establishment notification
+# Archived program establishment notification
 
-No advisor response has been obtained. Establish the program's logical advisor
-and a durable provider session under `~/agents/advisor/serve.md`, then deliver
-this packet through `session-turn`. No incumbent id is available to address.
+Retired undelivered on 2026-12-19. No dispatch is pending.
 
 ```text
 [from working-agent codex 01a15538-73fb-7120-b7bd-bdb7e62b72f2; interaction agent-learning-establish-20261019]

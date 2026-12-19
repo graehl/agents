@@ -1,19 +1,7 @@
-# Research advisor — ordinary consultation
+# Research advisor — ordinary consultation (retired)
 
-> The complete worker-and-advisor packet for an ordinary tell/ask interaction.
-> Rare lifecycle, recovery, collision, archival, and shutdown mechanics remain
-> condition-routed in `research-advisor.md` and `advisor/charter.md`.
-
-Read this packet completely when a `RESEARCH.md` advisor condition fires or
-graehl operationally tells, asks, addresses, or refers to the advisor. It owns
-ordinary consultation and wins if the long catalogs conflict with it on that
-path. Do not read either long catalog in full merely because a consultation is
-due; use the rare-case routes at the end of this packet when their observable
-condition occurs.
-
-After compaction or resume, an earlier read is not proof that this packet
-survived. Re-read it at the next advisor boundary unless the harness verifiably
-reconstructs these exact current bytes.
+Historical reference only. All instructions below are obsolete, including
+startup, dispatch, resume and notification procedures.
 
 ## Worker: resolve and prepare
 

@@ -61,18 +61,6 @@ own reader model — e.g. `topics/progress-report.md` writes for colleagues from
 last Monday's meeting without repeating global context — so do not apply this
 pin to them.
 
-When the work uses a durable advisor/oracle co-session that is resumed and
-grown rather than recreated for each review, the handoff records its serving
-logical relation and incumbent. Immediately after an optional `/goal X` line,
-record `Advisor metadata: <role/scope> | <path>`, followed when one is serving
-by `Incumbent advisor session: <role/scope> | <harness> | <canonical durable
-harness resume id> | address: <path>`. Record a differing public address or
-provider-native handle in the address file. Verify the real ids, update the
-line on replacement or provider-session change, and omit disposable subagents.
-A fresh-per-consult policy retains the metadata line but removes the incumbent
-line after closure. Full intake, resume, and unavailable-id handling is in
-`topics/handoffs.md`.
-
 Every handoff ends with `Source session: <harness> | <session id>` for the
 session that wrote it, so the transcript behind the summary stays reachable;
 `topics/handoffs.md` § Contents owns the id source and the multi-session rule.

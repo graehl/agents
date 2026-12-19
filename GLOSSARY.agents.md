@@ -96,7 +96,6 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `provenance-tracking` | Governs: recording what run produced an output and how to regenerate it | [provenance-tracking](topics/provenance-tracking.md) |
 | `python` | Governs: first editing Python in a repo | [python](topics/python.md) |
 | related-work | A survey's `related-work/` directory and the shared `scripts/related-work` engine that owns it; a survey-local fetch script is a defect. | [research-survey](topics/research-survey.md) |
-| research advisor | The long-lived program-scoped advisor under `research/<program>/advisor/`; "tell advisor" delivers a packet, "ask advisor" obtains a response before the named decision. | [advisor serve](advisor/serve.md) |
 | research program | A durable line of inquiry declared by `research/<program>/PROGRAM.md`, whose sibling `GLOSSARY.md` governs that subtree. | [research artifacts](_RESEARCH/artifacts.md) |
 | `research-blog-writing` | Governs: writing a research blog post that showcases one result | [research-blog-writing](topics/research-blog-writing.md) |
 | `research-survey` | Governs: surveying a research field, mapping its frontier, or fetching related work | [research-survey](topics/research-survey.md) |

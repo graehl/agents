@@ -13,20 +13,20 @@ survived. Re-read this index at the next run-operation boundary unless the
 harness verifiably reconstructs this exact current packet in model context or
 a boot-loaded scoped supplement sets an evidence-backed cadence.
 
-This index owns routing and wins if a packet conflicts with it. The packets
-hold the binding rules, schemas, protocols, and examples for their
-named scope. Cross-provider policy in `AGENTS.global.md` wins over both.
+These are adopted conventions. Distinguish launcher constraints from
+recommended practice. Neither idle capacity nor a packet grants permission
+to spend, change scope or disturb another session's work.
 
 ## Packet routes
 
 - [`_RUNS/resources.md`](_RUNS/resources.md) — before implementing, repeating,
   or scaling ML training/evaluation/decoding: verify execution efficiency
-  before repetition or fan-out; also before a Python command that may
-  import a local accelerator stack, before allocating GPU capacity, before a
+  before repetition or fan-out; also before testing accelerator visibility,
+  before allocating GPU capacity, before a
   run with a nontrivial storage footprint, or before launching an on-deck
   filler.
-- [`_RUNS/provenance.md`](_RUNS/provenance.md) — before launching tracked work
-  that produces an important saved output, defining its in-flight record, or
+- [`_RUNS/provenance.md`](_RUNS/provenance.md) — before launching tracked,
+  evidence-producing or large compute work, defining its in-flight record, or
   accepting a row-wise transformed dataset.
 - [`_RUNS/monitoring.md`](_RUNS/monitoring.md) — before launching a job expected
   to outlive the session, waiting on, monitoring, or summarizing a long job, or
@@ -42,8 +42,7 @@ terminal, or status poll is not one, and `start` itself is never backgrounded. `
 skips the launch observation, not the completion-observer requirement.
 
 Run work that reads or produces large JSON/JSONL needs `duckdb`
-(`AGENTS.global.md` § Command output); if `command -v duckdb` fails,
-install the CLI binary into `~/.local/bin`.
+(`AGENTS.global.md` § Command output).
 
 When one action matches multiple conditions, read all matching packets. Do not
 load the directory indiscriminately.

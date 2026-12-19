@@ -1,14 +1,14 @@
 # Run artifacts and provenance
 
-> Rules, schemas, and rationale for in-flight markers, durable run records, saved outputs, and row-wise transforms.
+> Guidance, schemas, and rationale for in-flight markers, durable run records, saved outputs, and row-wise transforms.
 
-Read this packet before launching tracked work that produces an important saved
-output, defining its in-flight record, or accepting a row-wise transformed
+Read this packet before launching tracked, evidence-producing or large compute
+work, defining its in-flight record, or accepting a row-wise transformed
 dataset. `RUNS.md` is the router and wins on conflict.
 
-## Binding rules
+## Practice
 
-For a tracked launch or saved-output lookup, read Research artifact metadata
+For a launch or saved-output lookup, read Research artifact metadata
 through Run records and provenance. Row-wise transforms instead activate
 Verified provenance for row-wise text transforms and its normative topic;
 also read launch rules when launching the transform. The manual templates
@@ -65,10 +65,19 @@ to files recoverable from the recorded commit. A selected `.md` script/control
 is still fingerprinted. A selected Pixi environment must have both `pixi.toml`
 and `pixi.lock`.
 
-Before launch, commit every changed path covered by the chosen scope, every
-non-ignored untracked Python source, and every selected script/environment
-control. This is the minimal source commit guarantee; a default-scope task or
-status Markdown edit need not join it. Queued work repeats the check after its
+The global Run source rule applies across launchers. Check the actual
+dependency chain, including local imports outside the checkout, generated
+code inputs and config files the launcher's filters may skip. Pin external
+packages in committed manifests or locks. Keep secrets out of Git and
+identify data and checkpoints separately. For remote staging, compare the
+deployed bytes against the intended commits.
+
+Commit only your finished work. If the launcher would reject unrelated
+changes, leave them untouched and launch from a clean, durable checkout
+of the intended revision. Verify inputs and environment there. A tracked
+launch can be blocked without blocking independent work.
+
+Queued work repeats the check after its
 waits and before the payload starts. A later commit is accepted when its diff
 from the recorded commit changes only out-of-scope Markdown/bookkeeping; the
 record remains tied to the original source commit. A SHA-256 for bytes absent
@@ -84,7 +93,9 @@ must invoke `agentctl` from a separately materialized, protected checkout.
 
 This makes an exact Git checkout the normal remote staging unit. An rsynced
 source tree without `.git`, or one changed after checkout, cannot launch a
-tracked experiment. Named data inputs may remain outside Git, but declare them
+tracked experiment through this launcher. A different authorized runner can
+stage a verified snapshot if it preserves recoverable source, environment,
+input and output identities. Named data inputs may remain outside Git, but declare them
 with `--input`/`--input-hash` and follow their project-specific provenance
 contract. `--no-aim` bypasses this source gate and is therefore unsuitable for
 evidence-producing work.

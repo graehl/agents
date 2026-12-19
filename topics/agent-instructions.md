@@ -36,7 +36,7 @@ repository remains usable without the other.
   a harness-global install target, or work launched here receives the global
   corpus again as project context.
 - `RUNS.md` and `RESEARCH.md` are compact action-triggered routers. Their
-  canonical subdirectories contain binding concern packets; observable cues in
+  packets describe adopted conventions; observable cues in
   the routers and selected compaction-protected global routes name which
   packets to read.
 - Local project instructions may add narrower rules, but global policy changes

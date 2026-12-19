@@ -58,10 +58,8 @@ Shapes worth considering:
   preferred: direct work appending digests to such a journal has the
   same property. Do not fold away the core investigation — the parent
   keeps the trace it must reason over.
-- **Standing advisor/oracle** — one leaf kept for the task and
-  consulted repeatedly for independent judgment, e.g. a goal oracle
-  asked "is the original request actually finished?" before claiming
-  completion.
+- **Independent review** — give a leaf a bounded question and the evidence
+  it needs. The parent evaluates the findings and retains the decision.
 
 A journal for work starts untracked beside its owning handoff, and no
 journal is ever committed automatically — not every journal has

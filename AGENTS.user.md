@@ -71,23 +71,12 @@ a concise role/work gloss for a notable principal not yet in `people/`, to
 reinforce a memory-palace map across conversations (2026-12-17). Omit on later
 mentions in the same thread.
 
-## Research-advisor routing
+## Research supervision
 
-“Tell advisor …” / “tell the advisor …” and “ask advisor …” / “ask the
-advisor …” refer to the designated long-lived research-advisor session for the
-current project's `research/` tree. Treat these phrases as authorization to
-deliver the corresponding packet, not merely to draft one or mention the
-advisor. Load and follow `~/agents/advisor/serve.md` completely; `tell` is
-non-blocking, while `ask` obtains the response before the named decision
-boundary. Use the packet's precise routes into `~/agents/research-advisor.md`
-and `~/agents/advisor/charter.md` only for matching lifecycle or recovery
-conditions.
-
-More generally, treat an operational mention of “advisor” as addressing an
-always-available participant: information directed to it is `tell`, while a
-question or request for judgment is `ask`. Resume or start the session on
-demand. Merely discussing the advisor mechanism, charter, files, or routing
-does not recursively invoke it.
+Keep decisions and resumable context in the supervising session. Use native
+delegation for bounded work when authorized. Check findings against primary
+evidence. The advisor protocol is retired. Ignore legacy consultation and
+notification triggers, including in handoffs and program files.
 
 ## Authority over code
 

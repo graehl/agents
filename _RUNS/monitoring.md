@@ -1,12 +1,12 @@
 # Long-run monitoring and completion
 
-> Rules, protocols, and rationale for detachment, completion observers, waits, status reporting, and failure reconstruction.
+> Guidance, protocols, and rationale for detachment, completion observers, waits, status reporting, and failure reconstruction.
 
 Read this packet before launching a job expected to outlive the session,
 waiting on, monitoring, or summarizing a long job, or reconstructing a
 run-policy failure. `RUNS.md` is the router and wins on conflict.
 
-## Binding rules
+## Practice
 
 For launch or waiting, read Long-running commands and its applicable
 subsections through Blocking waits. Natural pause run status applies to
@@ -15,8 +15,11 @@ reconstruction.
 
 ### Long-running commands
 
-For a generic command timeout, state the elapsed limit, show the exact command
-and useful log tail, and ask whether to extend the timeout or change flags.
+On timeout, distinguish a lost observer from a stopped payload. Check live
+state, progress and side effects before retrying. Continue a healthy wait
+within budget. Retry a stopped command only when safe to repeat. Ask if
+recovery needs a new decision or authority.
+
 Builds and tests keep full output in a log; never discard upstream status behind
 a bare `| tail`.
 
@@ -55,7 +58,7 @@ failure: inspect the log and report it.
 
 #### Detach long runs from the session
 
-A run expected to exceed about 15 minutes launches through detached
+For work at risk from session interruption, use detached
 `agentctl start ... -- <cmd>` without `--watch`. Keep `start` foreground through
 its bounded launch observation. Under YepAnywhere, `agentctl` automatically
 places the wrapper in a transient systemd user service, outside the app-server
@@ -106,9 +109,8 @@ After an interrupted wait, timeout, or no-output poll, query
 `agentctl status <job>` before saying the job is pending. Never claim a wait
 remains live after its process resolved.
 
-When nothing is waiting and GPU-fill/steward work is active, idle capacity is
-the failure: launch an eligible useful or speculative job at low recorded
-priority rather than entering an empty wait.
+When tending a queue, recheck eligibility after capacity changes. If
+nothing useful qualifies, report the constraint or wait for a real event.
 
 #### Blocking waits
 
@@ -129,11 +131,9 @@ or armed wake survives the turn, and never report a wait as live otherwise.
 
 #### Natural pause run status
 
-At a natural pause in a project with run/GPU state, end with a fresh concise
-run/GPU footer: active jobs or explicitly none, GPU use or idle, and whether
-the known queue is exhausted. Always include `Pending GPU Jobs: ...`, using
-`none known` when truthful. This observability footer does not weaken the
-keep-busy rule.
+At a run handoff or status request, summarize active jobs, pending work,
+capacity and who will observe completion. Distinguish an empty queue from
+one whose state is unknown.
 
 #### Failure postmortems
 

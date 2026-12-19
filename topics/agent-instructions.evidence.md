@@ -7314,3 +7314,37 @@ Contributing-model: opus-5.5
   their rules binding.
 
 Contributing-model: opus-5.5
+
+## 2026-12-19 — supervised research and run provenance
+
+The user retired advisor triggers because a supervising session can keep and
+resume context, and a persona creates recurring cost and ambiguous authority.
+This supersedes the August notification, intake and consultation decisions.
+An old intake header or new draft no longer causes dispatch. A reviewer's
+factual objection still warrants checking the evidence. Neither a proposal
+nor a rebuttal needs reviewer approval.
+
+The user chose one binding rule across projects. Commit the run code and
+dependencies. A tracked smoke uses committed inputs even when short. An
+untracked correctness probe can test an edit before commit. A dirty peer
+file outside the dependency chain can still trip launcher checks, so use a
+clean checkout. A remote copy missing a local import fails the source check
+even if its entry script matches.
+
+The user suggested fresh review of supporting commits after cheap smoke.
+A failed smoke can be repaired before asking for another context. A passed
+smoke exposes evidence for review while scaling is still avoidable. A costly
+probe moves that opportunity earlier. Net benefit is unknown.
+
+Other packet changes are conventions. A compute-bound job with free memory
+needs no companion. An idle GPU can still take a worthwhile follow-up.
+Repeated scoring can inform a release while consuming independence for a
+later claim. A tie on pooled F1 cannot establish harm on the complement.
+An inconclusive slice leaves the mechanism open without lifting a budget
+stop. Use run metadata to avoid reconstructing commands from changed code.
+
+Before/after bytes for global plus user source were 26,634 / 26,316.
+The two routers and eight packets totaled 88,848 / 77,255. These are
+corpus sizes, not per-action context costs.
+
+Contributing-model: 6.3-astra

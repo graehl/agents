@@ -1,13 +1,7 @@
-# RESEARCH ADVISOR — lifecycle and recovery catalog
+# RESEARCH ADVISOR — lifecycle and recovery catalog (retired)
 
-This catalog owns the long-form lifecycle, recovery, collision, transport,
-archival, and shutdown mechanics for a durable logical advisor. Ordinary
-invocation, packet, response, and close behavior lives in
-`advisor/serve.md`; read that complete packet when a `RESEARCH.md` invocation
-condition fires or graehl operationally addresses the advisor. Do not read
-this catalog or `advisor/charter.md` in full solely because a consultation is
-due. `advisor/serve.md` names the observable rare conditions and exact sections
-to read here.
+Historical reference only. All instructions below are obsolete, including
+startup, dispatch, resume and notification procedures.
 
 ## Scope and continuity
 

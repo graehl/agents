@@ -16,11 +16,7 @@ activation and actual dispatch are separate. The job is activated for
 and the inspected YA server source has no `at-queue` integration. Automatic
 monthly dispatch is not established; due jobs can be serviced explicitly.
 
-The program-v1 advisor notification remains undelivered: there is no incumbent
-for this new program, and the available `session-turn` interface resumes an
-existing provider session rather than creating one. The exact pending
-[notification](advisor-request.md) preserves the requested review without
-claiming that consultation occurred.
+The [original review request](advisor-request.md) was retired undelivered.
 
 Next: use the monthly filter to select a bounded replication, or define a
 small raw-session-retrieval pilot against the present manual instruction

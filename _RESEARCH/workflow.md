@@ -1,12 +1,12 @@
 # Research workflow and continuity
 
-> Rules, templates, and rationale for on-deck work, subtasks, checkpoints, direction roots, paths, and resume.
+> Guidance, templates, and rationale for on-deck work, subtasks, checkpoints, direction roots, paths, and resume.
 
 Read this packet before queueing, resuming, checkpointing, or autonomously
 selecting research work, or creating or updating a research handoff.
 `RESEARCH.md` is the router and wins on conflict.
 
-## Binding rules
+## Practice
 
 Read Program-scoped handoffs and recovery plus Research document paths and
 resume for research resume/handoff work; On-deck research runs for queueing;
@@ -104,17 +104,7 @@ Use the program's canonical paper/log paths. Git-branch-derived names remain
 a fallback when no owner has declared paths; a paper does not require a
 separate tracking file merely to satisfy a directory convention.
 
-On explicit `/hi` or resume of research work:
-
-1. perform [program-scoped recovery](#program-scoped-handoffs-and-recovery)
-   when a program governs the work; otherwise resolve the named handoff,
-   or for bare `/hi` the default discovery hint, under the global resume-source
-   priority and reconcile it with live state;
-2. follow the program's canonical document paths when declared, using branch
-   naming only as the fallback;
-3. skim `research/ROOT.md` when present;
-4. skim the branch paper/current framing;
-5. read the relevant gaps and handoff's unfinished work; and
-6. read the newest research-log entries.
-
-Do not run this checklist for a fresh specific request without a resume signal.
+On explicit resume, use [program-scoped recovery](#program-scoped-handoffs-and-recovery)
+for program work. Otherwise reconcile the named handoff or default resume
+hint with live state. Read the framing, gaps and recent log entries needed
+for the next decision. A narrow probe needs no publication history.

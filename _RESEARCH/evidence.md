@@ -1,6 +1,6 @@
 # Research evidence integrity
 
-> Rules and rationale for reproduction, evaluation scale, result sanity, data conditions, and significance claims.
+> Guidance and rationale for reproduction, evaluation scale, result sanity, data conditions, and significance claims.
 
 Read this packet before accepting a newly ingested or materially transformed
 dataset, presenting a newly wired experimental result, making a comparison or
@@ -8,7 +8,7 @@ significance claim, treating a completed run's score or stop/gate outcome as
 decision evidence, or summarizing train/eval/gate conditions. `RESEARCH.md`
 is the router and wins on conflict.
 
-## Binding rules
+## Practice
 
 Read Data goal-fit review for changed data semantics/distribution; Result-sanity
 preview for a newly wired output path; Reproduce before comparing and Evaluation
@@ -18,51 +18,34 @@ train/eval/gate summaries. Read every matching section and follow its routes.
 
 ### Reproduce before comparing
 
-Treat published effectiveness as unverified until reproduced under the
-comparison you will claim. Reproduce the strongest relevant existing variants
-before saying a new method beats them. These include public fine-tunes of a
-base model that claim the task or plausibly beat their base, not only base
-releases: comparing against base releases alone overstates a gain. Reproduce
-each on your held-out sets and scoring, or record why it was excluded (license,
-size, no runnable checkpoint, no claim for the task). Report with/without each technique under
-controls that block selection/evaluation leakage: frozen non-selection splits,
-independent metric families where applicable, controlled seeds/config search,
-tuned baselines, and per-compute cost.
+Match the comparison to the claim. An internal choice can use the available
+credible contenders. For a broad superiority claim, include the strongest
+relevant variants (including task fine-tunes) under comparable data,
+selection effort, scoring and budgets. If a material competitor cannot be
+tested, identify the omission and narrow the claim. Keep published numbers
+distinct from local reproductions. Check for leakage when the selection
+metric or data also enter evaluation.
 
-A research result table always states scoring split and N. Training/decode
-comparisons also include wall time; concurrent decode states batch width.
-Cited results whose source omits these get one document-level statement,
-not a caveat under each table. Use
-one typed column per quantity, carry units in headers, and put free-form caveats
-in footnotes rather than numeric cells. Add explicit `TBD` cells for intended
-unrun comparisons, remove stale conditions to the log, and correlate important
-paper numbers to their run/log artifacts with stable hidden references.
-For table authoring, follow `_RESEARCH/artifacts.md` § Result tables and
-document boundaries.
-
+For measured comparisons state the scoring split and N, once where shared.
+See `_RESEARCH/artifacts.md` § Result tables and document boundaries.
 
 ### Evaluation scale and significance
 
-Use head-20 to head-50 only for smoke/reject-bad checks, not conclusions. Tune
-on dev, increasing N as needed. Default test evaluation is head-1000 after
-selection; full test runs once for final paper confirmation and never chooses
-methods. A project may override these dataset-specific defaults explicitly.
+Choose coverage for the decision. A short prefix can expose a broken path
+but may miss entire populations. Prefer dev for tuning. Preserve any
+reserved confirmation set under its protocol. Repeated release scoring is
+fine where permitted. If scores influence subsequent choices, disclose
+that exposure, even on the only available split. An independent confirmation
+then needs fresh evidence.
 
-A superiority claim uses paired bootstrap over per-example scores, normally
-10,000 two-tailed resamples, reports both means, difference, p-value, and win
-rate, and uses at least N=200. When examples cluster into correlated sources
-(speakers, recordings, documents), resample at the independent group/cluster
-level (or state the non-independence caveat explicitly when splitting a small
-number of long clips to gain power). Save per-example scores so later
-comparisons do not rerun the model. Eval tools should compare two hypothesis
-files and rerun bootstrap comparisons from saved scores without loading the
-model again.
-Significance symbols are `*` p<.05, `**` p<.01 unless a
-project declares otherwise. An inconclusive comparison is unresolved, not
-evidence that the two systems are equivalent.
-
-After editing `research/<branch>.md`, show the modified diff, eliding only long
-unchanged spans to stay readable.
+Select or ship under the actual objective and constraints. A measured lead
+can inform that choice without establishing superiority. For inferential
+claims, report effect size and uncertainty using a design appropriate to
+the data and selection process. For example, resample paired independent
+units (often speakers or documents) and recompute the metric per draw.
+Keep predictions or sufficient statistics for reuse. More resamples cannot
+compensate for too few independent units. Inconclusive evidence establishes
+neither superiority nor equivalence.
 
 ### Data goal-fit review
 
@@ -74,20 +57,11 @@ Do this early enough to redirect corpus intake, extraction, labeling,
 translation, augmentation, filtering, merging, or resampling, not only after
 the final build.
 
-Declare the axes that are acceptance-critical for this decision. Exhaustively
-show every represented level only for a critical axis with at most 12 levels;
-language and example/label type are common examples, but their names alone do
-not make them exhaustive. For higher-cardinality or secondary axes, select
-levels by observed frequency and risk: include common mass, rare and boundary
-cases, known or plausible failures, and any level whose omission could hide a
-decision-changing defect. Report levels shown versus total and the selection
-basis.
+Sample across the axes where defects could change acceptance. Cover common
+cases, risky tails and relevant interactions. Report coverage and omissions.
+Keep the first diagnostic sample small enough to inspect. Separate any
+required exhaustive audit.
 
-Keep the primary table to at most 32 rows unless the project declares a
-different bound before review. Cover cross-products only when interactions are
-a material risk and charge those cells to the same cap. If exhaustive review
-of a high-cardinality axis is itself required, make it a separate audit
-artifact rather than expanding the early diagnostic sample without bound.
 The compact table contains the strata, source/input, resulting example or
 label, a rough English gloss for non-English content, and any observed concern.
 Include informative failures, not only clean examples.
@@ -119,7 +93,7 @@ or extraction result as meaningful—even a pilot—preview the output contract:
 - condition order plus row/item mapping for concatenations, joins, prompt sets,
   extractions, and multi-policy output.
 
-Quote the preview with a new result unless the path is unchanged. Until it
+Show examples when they explain a finding. Until the check
 passes, numbers are provisional; fix the path and explicitly supersede
 contaminated results. For no-reference outputs, use a kept-case property,
 metric, or rubric plus metamorphic checks without leaking the oracle into the
@@ -128,18 +102,17 @@ generator (`topics/soft-checks.md`).
 
 ### Read the failure before reporting it
 
-Before treating a completed run's aggregate score, gate outcome, or frozen
-stop-rule trigger as evidence for a decision — stop, park, reject, select, or
-a user-facing readout — and always when the result is negative or surprising:
+Before acting on a score or stop signal, check that it represents the
+intended run. Existing validated receipts can establish routine checks.
+Verify artifact identity and producer status against the run record,
+and check coverage against the intended population. A successful scorer
+can consume a truncated file. If attempts failed or were retried, check
+for mixed, duplicated or missing outputs.
 
-- Verify the producing run: exact command, exit status, row count against the
-  protocol's N, and the artifact's identity via its run record or meta
-  back-pointer (`_RUNS/provenance.md`). When sibling invocations failed or
-  were retried, classify each as harmless orchestration or score-contaminating
-  before quoting the survivor's number.
-- Read the raw rows behind the score: at least one input/output pair per
-  failure category the scorer counts. A counter or repair statistic is a
-  pointer into the artifact, not a substitute for reading it.
+For failures, surprises or suspect coverage, diagnose before interpreting:
+
+- Inspect raw inputs and outputs behind each material failure category.
+  Follow repair counts and anomaly markers to the affected examples.
 - Sweep the run log for anomaly markers — token/length-ceiling hits,
   truncation, retries, empty decodes, guard rejections, fallbacks — before
   summarizing; a hit routes to the post-run option audit in
@@ -176,14 +149,7 @@ Reuse saved hypotheses/per-example scores for small comparable pilots when
 possible. For MT, also verify source/reference/hypothesis counts and inspect
 aligned plain-text outputs.
 
-Dev is for selection; test is once after selection. A test result never chooses
-a method. Divergent dev/test ranking is evidence about overfitting, not a “bad
-slice.”
-
-Before leaving a substantial weak or surprising experiment line, run reasonable
-closure tests: the run/row/log checks under “Read the failure before reporting
-it,” the strongest cheap baseline, and same-budget null controls where
-combination-only gains need them. Record the closure evidence before parking
-the line. When logs suggest a tool anomaly,
-search current `--help` and nearby option descriptions before declaring a tool
-limit; name the relevant option and smallest discriminating follow-up.
+When dev and test disagree, check exposure, sample variation and population
+differences before attributing the reversal. For closure and suspected tool
+limits see `_RESEARCH/judgment.md` §§ Research-line closure and Post-run
+option audit.

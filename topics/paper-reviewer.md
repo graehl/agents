@@ -1,43 +1,17 @@
 # Paper reviewer
 
-> An advisor-context-aware review mode that tests whether a proposed or drafted
+> A review mode that tests whether a proposed or drafted
 > paper's form, focus, and claims fit the research program's actual evidence.
 
 Topic: `paper-reviewer`
 Governs: reviewing a proposed or drafted paper against program evidence
 
-## Artifact-conditioned advisor guidance
+## Review scope
 
-Paper review is an artifact-conditioned instruction set available to every
-research advisor, not a separate authority or fixed persona. The consulting
-agent decides what it wants reviewed. By default the program advisor answers
-with its independent trajectory, durable program understanding, followed
-documents, and read-only stance; it does not become a supervisor over the
-author or a second owner of program truth. A writing session may apply this
-topic as a self-check, but it must not label its own assessment as advisor
-output.
-
-The user may instead request an ordinary research advisor scoped only to one
-draft. That is a scope choice, not a paper-specific advisor type. Establish its
-independent logical bundle at
-`research/<program>/papers/<paper-slug>/advisor/` under
-`research-advisor.md`; give it `PROGRAM.md`, the program glossary, frozen
-proposal, current draft, and the evidence-bearing documents needed for review.
-It loads the complete ordinary `advisor/serve.md` packet and startup bundle,
-plus condition-routed lifecycle mechanics when needed; the paper-specific
-topics are additive checks, not a reduced competency or context. Its followed
-set is chosen manually under the ordinary advisor protocol. It does not write
-the broader program advisor's state.
-
-A live handoff for paper work identifies every advisor it relies on with the
-exact `Advisor metadata:` and repeatable `Incumbent advisor session:` lines
-from `topics/handoffs.md`. This applies whether the handoff names only the
-program advisor, only a draft-scoped advisor, or both.
-
-Use the ordinary `advisor/serve.md` interaction and challenge memo. Name the
-paper stage and include the proposal or draft as a working-document change;
-request followed-document status when future deltas should remain in the
-advisor's context. After proposal selection, apply `technical-writing.md` and
+Use this as a self-check or for an authorized independent review. Identify
+the paper stage, the claims under review and their primary evidence. Keep
+self-assessment distinct from independent findings. After proposal selection,
+apply `technical-writing.md` and
 `research-writing.md` plus `paper-writing.md` as the authoring contracts under
 review.
 
@@ -76,7 +50,7 @@ the paper-writing sketch.
 
 ## Paper-specific review block
 
-Append this compact block to the ordinary advisor challenge memo when it adds
+Use this compact block when it adds
 information:
 
 ```markdown

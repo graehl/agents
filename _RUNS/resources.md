@@ -1,15 +1,15 @@
 # Run resources and launch authority
 
-> Rules and rationale for GPU-visible Python, storage preflight, capacity use,
+> Guidance and rationale for GPU-visible Python, storage preflight, capacity use,
 > on-deck fillers, and routine run-operation authority.
 
 Read this packet before implementing, repeating, or scaling ML training,
-evaluation or decoding, a Python command that may import a local accelerator
-stack, before allocating GPU capacity, before a run with a nontrivial storage
+evaluation or decoding, before testing accelerator visibility or allocating
+GPU capacity, before a run with a nontrivial storage
 footprint, or before launching an on-deck filler. `RUNS.md` is the router and
 wins on conflict.
 
-## Binding rules
+## Practice
 
 Read ML execution readiness for ML implementation, repeats and scaling;
 GPU access and utilization for accelerator work, Storage preflight and
@@ -18,6 +18,14 @@ Routine run-operation authority for authorized run plumbing. Conditions may
 overlap; a CPU storage job does not activate GPU configuration.
 
 ### ML execution readiness
+
+After a new run passes a cheap smoke, consider a fresh review call on the
+commits supporting that run before scaling. If the smoke itself is costly,
+consider review before it. Give a fresh-context reviewer
+the goal, commit range (including dependencies), full launch configuration
+and available smoke evidence. Ask what could invalidate the scaled run
+despite a passing smoke. Verify findings and repeat affected checks after fixes.
+This is optional, with no sign-off or change to periodic review coverage.
 
 A bounded first correctness probe may use a simple implementation. Before the
 second substantive run, a larger budget, or fan-out across languages, domains
@@ -71,27 +79,14 @@ and source isolation while developing beside a live run.
 
 ### GPU access for Python ML commands
 
-For an ML repository with local accelerators, run Python with GPU-visible
-permissions whenever imports may reach `torch`, `transformers`, `unsloth`,
-`vllm`, TensorRT, or similar code, including `--help` paths that import before
-argument parsing. A sandboxed CUDA-detection failure is not evidence that the
-host has no GPU; retry with GPU visibility before drawing that conclusion.
+Use GPU visibility when testing accelerator behavior. A sandboxed detection
+failure alone cannot establish that the host lacks a GPU. Keep CPU-only
+inspection and help paths independent of GPU access where possible.
 
-Before launch, inspect `nvidia-smi`. Unexpected existing use warrants a warning,
-but proceed when estimated free VRAM still leaves the planned run safe. Block or
-change the plan only when current use makes launch materially risky.
-`agentctl list --host --live` shows every project's running and queued jobs
-on this machine with their VRAM use and leases, under one per-GPU line of
-used, leased, and uncommitted memory.
-
-Every PyTorch job sets:
-
-```text
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True,garbage_collection_threshold:0.5
-```
-
-Source a project `env.sh` that sets it or export it explicitly before detached
-jobs.
+Check live use and queued leases with `nvidia-smi` and
+`agentctl list --host --live` before allocation. Preserve the project's
+allocator settings unless diagnosing a measured problem such as fragmentation.
+Record deviations that could affect timing or memory comparisons.
 
 ### Storage preflight
 
@@ -125,23 +120,17 @@ replica is evicted.
 
 ### GPU utilization and parallelism policy
 
-On a non-shared GPU, keep already-planned work moving without waiting for
-another prompt. Apply ML execution readiness above while keeping useful work
-running; readiness is not a requirement to idle during development:
+Keep useful work moving within the user's scope and budget. For a fully
+idle local or already-running Spot GPU, apply the speculative follow-up
+guidance in `topics/ml-model-development.md`. Compare the opportunity with
+on-deck work and advertise intent before launch.
 
-- After launch or completion, inspect VRAM and utilization.
-- When the current run uses under 50% of total VRAM, launch an independent
-  planned job that fits with at least 10% headroom. One run is sufficient only
-  at 80% or more VRAM or sustained utilization; 50–80% is the trigger zone for
-  finding a compatible second run.
-- Runs are independent only when they use different output locations and
-  neither reads the other's in-progress output.
-- Draw from the accepted task/research queue first. Propose new experiments
-  only when it is exhausted.
-- About 30 seconds after each background launch, confirm VRAM rose and inspect
-  the log if it did not. Never infer launch success from a PID alone.
-  `agentctl list --live` shows each running job's `vram=` and `ram=`, so
-  read it there rather than guessing which nvidia-smi PID is whose.
+- Co-locate independent work when it improves useful throughput. Check
+  sustained utilization, peak memory with headroom, other bottlenecks,
+  urgency and isolation of inputs and outputs. Free VRAM alone says little
+  about throughput. Keep timing baselines isolated.
+- Verify progress from the first expected payload signals (logs, steps or
+  device activity). A PID alone cannot distinguish startup from a stall.
 - Gate chained GPU successors by observed VRAM release rather than a fixed
   sleep; workers may retain memory after the parent exits.
 - When another session or project may launch on the same GPU, launch with
@@ -158,11 +147,10 @@ running; readiness is not a requirement to idle during development:
   and VRAM leases.
 - When a run finishes, promptly report its headline result, key metrics, and
   one or two useful output comparisons.
-- **Free-credit cloud overflow (graehl, 2026-11-29):** when local GPUs are
-  heavily queued, **GCP `g4`** (via `sky`, ~$40/month free credit) and
-  **Colab 80 GB A100** (via `colab`) may be used freely until monthly free
-  credits are consumed; always configure auto-stop/teardown (`autostop: down`)
-  so no worker bills idle.
+- For authorized free-credit overflow (GCP or Colab), check current
+  eligibility, remaining credit, projected cost and automatic teardown
+  before launch. Apply the account limits in `topics/cloud-gpu.md` even
+  when the provider shows more credit.
 
 #### On-deck GPU fillers
 

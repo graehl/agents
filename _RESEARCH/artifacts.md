@@ -1,6 +1,6 @@
 # Research artifacts and publication
 
-> Rules, templates, and rationale for research branches, programs, logs, paper
+> Guidance, templates, and rationale for research branches, programs, logs, paper
 > proposals, papers, handouts, research blogs, result tables, and progress
 > reports.
 
@@ -9,7 +9,7 @@ research branch's paper proposal, paper, handout, research blog, log, task
 structure, program, process map, artifact inventory, result table, or progress
 report. `RESEARCH.md` is the router and wins on conflict.
 
-## Binding rules
+## Practice
 
 Read complete sections for the action below, including their subsections and
 named routes. A paper edit does not activate program setup or every other
@@ -30,16 +30,13 @@ publication form.
 ### Task and branch structure
 
 Follow the project's branch policy; research work alone does not require a
-branch. A significant research work unit maintains, under its owning program
-or the established standalone layout:
+branch. Reuse existing records. A small probe can stay in its run record.
+For sustained work, keep the hypothesis, evidence and current decision in a
+design note or paper, and use a companion log when intermediate experiments
+would obscure that account. Track unresolved defects and continuity needs
+under the project's gap and handoff conventions.
 
-- a paper/design doc — future-reader-readable, with
-  hypotheses, setup, results, findings, and open questions;
-- a companion `.log.md` — newest-first factual running log with commands,
-  intermediate results, dead ends, and decisions; and
-- a governing gap for unresolved work and, when continuity needs it, a handoff.
-
-Reuse existing documents. In a project using task branches, standalone defaults
+In a project using task branches, standalone defaults
 are `research/<branch>.md` and `research/<branch>.log.md`; subtasks stay on the
 parent branch and merge as one work unit. Minor work stays inline; split files
 only when their size, audience, or project convention warrants it.
@@ -54,11 +51,11 @@ program's durable aspirations, themes, and boundaries and whose optional
 is the canonical locator; `<program>` remains its research slug, and an
 optional first-line H1 may supply an alternative formal name. Its sibling
 `GLOSSARY.md` applies by path. `PROGRAM.md` is the sole declaration used for
-program/advisor discovery; an old
+program discovery; an old
 `Research program:` glossary header may coexist but is inert. A directory or
 glossary without `PROGRAM.md` scopes vocabulary only; it does not create an
-advisor/program boundary. Declare a program only when its evidence stream and
-narrative are independent enough to benefit from separate advising.
+independent program boundary. Declare a program only when its evidence stream and
+narrative are independent enough to benefit from independent tracking.
 
 ### Program guidance and process records
 
@@ -135,15 +132,10 @@ needs a renderer, references, assets, or multiple outputs, relocate it under
 maintain both as editable manuscripts.
 Existing papers directly below a program root need no migration.
 
-The intended v1 of a proposal portfolio or promoted draft is a working-document
-change for the program advisor. Use `topics/paper-reviewer.md` when asking the
-advisor to test the publication case.
-
 ### Research log conventions
 
-Prepend entries. Each experiment records what/why, the verbatim command, and
-the result. Mark a reconstructed command explicitly and never log a command
-that was not run. When a paper uses a short run reference, place the same
+Prepend the purpose and outcome. Link the actual run record for the command
+and configuration. Identify any reconstructed invocation as such. When a paper uses a short run reference, place the same
 reference beside the log summary and link its saved metadata. Update the log
 whenever the paper's headline conclusion changes. Use “Research log entry
 template” below when creating entries.
@@ -157,9 +149,9 @@ paper's governing form or focus. After promotion, follow
 web or print output, follow `topics/document-writing.md` and its browser-
 interactive and printable companions.
 
-When a paper compares at least three systems on quality versus cost, read
-`topics/pareto-figures.md` and commit its required scatter, script, and evidence
-(SVG for Markdown, PDF for LaTeX).
+When readers need to compare quality against cost across systems, consider
+a Pareto plot with reproducible source and data (`topics/pareto-figures.md`).
+Use a table when it makes the choice clearer.
 
 Before selecting or generating a claim-bearing graph, diagram, or quantitative
 display for a paper, handout, progress report, or research blog, follow
@@ -280,40 +272,26 @@ follow-ups stay private.
 
 <What was tested and why.>
 
-```bash
-<verbatim command actually run>
-```
+<Run record or captured invocation.>
 
 <Result and decision consequence.>
 ````
 
 ### Result tables and document boundaries
 
-Research result tables must include the following for results the program
-produced. For results cited from a publisher or paper that did not report
-them, say so once in the document's scope statement instead of under each
-table.
-- The **split** (dev / test / dev-subset) and **N** (number of examples) used for scoring.
-  A table row without these is uninterpretable after time passes.
-- Training and decode comparisons must also report **wall time**; decode rows must report
-  **batch width** whenever more than one request/example was translated concurrently.
-  Many methods are attempted speedups, so a result is incomplete unless a future reader can
-  place it on the time/performance Pareto frontier.
-- **A partially trained model's label says so** (graehl, 2026-11-24).
-  When a row, column or legend entry names a model trained with a
-  low-rank adapter, frozen layers or only some layers, the label keeps
-  that scope: `r64`, `r64·top8` (last 8 layers), `frz8` (first 8 frozen),
-  `top4`, `enc-frz`, `head`. An untagged label asserts every weight was
-  trained. Shorten some other part of the label, or give the table a
-  "Trained" column; a footnote or caption alone is not enough. Check the
-  scope against the run's recipe or start-up log, not the label it was
-  handed down with. Full rule:
-  `topics/ml-model-development.md` § Partial training is named and
-  chosen explicitly.
+For measured comparisons, give the scoring split and N once per shared
+condition, marking exceptions by row. Identify missing conditions for cited
+results where they affect interpretation.
+
+- For cost or throughput comparisons, include wall time and effective batch
+  width for concurrent decode.
+- Label partial training (graehl, 2026-11-24) in the model name or a
+  training-scope column. Verify the adapter or frozen layers against the
+  recipe or startup log (`topics/ml-model-development.md`).
 - **One typed column per quantity; caveats go in footnotes, never in the cell.**
   Carry units in headers. Bold, confidence intervals, declared significance
   markers, exception marks, and footnote references may annotate numbers.
-  Significance defaults live in `_RESEARCH/evidence.md` § Evaluation scale and
+  See `_RESEARCH/evidence.md` § Evaluation scale and
   significance. Write explanatory footnotes as caveats arise; after the table,
   caption, and analysis are complete, reorganize notes when readability or the
   renderer benefits. Keep legitimate commentary rather than deleting it to

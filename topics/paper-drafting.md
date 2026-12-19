@@ -15,14 +15,13 @@ paper proposal, or promoting one into a working draft. Load the applicable
 compares results or rests on a simple-baseline claim.
 
 For a declared research program, begin with its `PROGRAM.md`, glossary, and
-durable advisor bundle: the advisor's compact notes, followed-document state,
-and the narrow set of working documents relevant to the candidate. Then inspect
+working documents relevant to the candidate. Then inspect
 the cited papers, handouts, research logs, result tables, run metadata, and
 primary artifacts. Earlier “paper drafts” are useful records of directions and
 attempted narratives, but their claims remain hypotheses until traced to
 evidence.
 
-Do not turn the advisor transcript or research chronology into the paper. The
+Do not turn the review transcript or research chronology into the paper. The
 program record is an evidence index from which to recover a current case.
 
 ## Establish the evidence ceiling first
@@ -98,7 +97,7 @@ Load-bearing gaps: <missing controls, evidence, or related work>
 Required TBDs: <measurement and outcome that would change the verdict>
 Backfill case: <evidence or interest-building effort justified by this form>
 Paper-shape sketch: <section cadence implied by the governing form>
-Advisor disposition: <latest review or not yet reviewed>
+Review findings (if any): <evidence and disposition>
 ```
 
 Prefer several genuinely distinct candidates to superficial changes of title.
@@ -148,10 +147,6 @@ selected under `document-writing.md`. The directory then owns its references,
 figures, data, components, styles, and build configuration. Existing papers
 directly below a program root need no migration until they need that document-
 project boundary.
-
-Creating the intended v1 of the proposal portfolio or promoted draft is a
-working-document change under `advisor/serve.md`. Notify the program advisor
-and propose it for the followed set when its future revisions matter.
 
 Continue from a promoted proposal under
 [`paper-writing`](paper-writing.md). Renderer and output mechanics remain

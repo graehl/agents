@@ -51,9 +51,8 @@ The routed topics cover three kinds of work:
   design and aesthetics, UI design with rendered verification, and language
   notes for C++, Python, shell, and TypeScript.
 - **Research.** `RESEARCH.md` routes evidence, significance, direction-ranking,
-  and judgment packets. A long-lived skeptical research advisor (`advisor/`),
-  field surveys, literature search, and claim provenance keep conclusions
-  traceable to runs and sources.
+  and judgment packets. Field surveys, literature search, and claim provenance
+  keep conclusions traceable to runs and sources.
 - **Writing.** Technical writing, papers, handouts, research blogs, progress
   reports, and fiction; figure and Pareto-plot templates; simulated paper
   review; and reproducible Quarto manuscript builds for venue PDF and HTML.
@@ -147,11 +146,8 @@ branches, commits, shared workdirs, or private notes.
 | `AGENTS.ya.md` | Launcher-specific markers and behavior for sessions Yep Anywhere starts; compiled into each boot under a launcher condition. |
 | `AGENTS.frontier.md`, `AGENTS.weak.md` | Capability-tier latitude and extra reminders; load-bearing policy still belongs in `AGENTS.global.md`. |
 | `AGENTS.anthropic.md`, `AGENTS.opus.md`, `AGENTS.astra.md`, `AGENTS.sol.md`, `AGENTS.deepseek.md` | Model-family behavior patches selected from the harness-recorded model id. `scripts/build-boot` compiles the small ones into each boot under a model condition and names the Opus one by a read-when line; no boot routes `AGENTS.deepseek.md` or `AGENTS.weak.md`. |
-| `RESEARCH.md`, `_RESEARCH/` | Short research router plus binding concern packets that combine rules, templates, rationale, and edge cases. |
-| `advisor/serve.md` | Complete ordinary tell/ask packet for a long-lived skeptical research advisor. |
-| `research-advisor.md` | Condition-routed lifecycle, transport-recovery, and state-continuity catalog. |
-| `advisor/charter.md` | Condition-routed advisor collision, document-recovery, shutdown, and succession catalog. |
-| `RUNS.md`, `_RUNS/` | Short run-operation router plus binding resource, provenance, and monitoring packets. |
+| `RESEARCH.md`, `_RESEARCH/` | Research conventions for evidence, decisions, and continuity. |
+| `RUNS.md`, `_RUNS/` | Run conventions for resources, provenance, and monitoring. |
 | `feature-branch.md` | Optional branch-per-feature workflow for projects that opt into it. |
 | `PROGRAM.md` | A scope's descriptive charter plus optional binding program instructions for its directory subtree. |
 | `GLOSSARY.md` | Project vocabulary that agents should reuse in docs, code, UI copy, and commits. |
