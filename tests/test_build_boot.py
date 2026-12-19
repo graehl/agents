@@ -539,6 +539,21 @@ def test_segmented_boots_and_agy_plugin_links() -> None:
         assert not rule2.exists() and not rule2.is_symlink()
 
 
+def test_harness_reread_config() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        repo = _repo(root)
+        (repo / "AGENTS.agy.md").write_text("agy rules\n")
+        (repo / "AGENTS.claude.md").write_text("claude rules\n")
+        assert _run(repo, "build").returncode == 0
+        agy_boot = (repo / "AGENTS.boot.agy.md").read_text()
+        claude_boot = (repo / "AGENTS.boot.claude.md").read_text()
+        assert "suggested, not mandatory" in agy_boot
+        assert "**Suggested reread registry**" in agy_boot
+        assert "suggested, not mandatory" not in claude_boot
+        assert "**Suggested reread registry**" not in claude_boot
+
+
 if __name__ == "__main__":
     tests = [
         value for name, value in sorted(globals().items()) if name.startswith("test_")

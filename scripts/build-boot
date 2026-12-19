@@ -71,6 +71,68 @@ OMIT_END = "<!-- omit:end -->"
 
 
 @dataclass(frozen=True)
+class HarnessConfig:
+    """Per-harness build-boot policy overrides.
+
+    `mandatory_reread`: `"mandatory"` keeps the strict post-compaction reread
+    block from AGENTS.global.md; `"suggested"` softens it to advisory for
+    harnesses that retain rules more reliably across compaction (e.g. `agy`).
+    """
+
+    mandatory_reread: str = "mandatory"
+
+
+HARNESS_CONFIG: dict[str | None, HarnessConfig] = {
+    "claude": HarnessConfig(mandatory_reread="mandatory"),
+    "codex": HarnessConfig(mandatory_reread="mandatory"),
+    "grok": HarnessConfig(mandatory_reread="mandatory"),
+    "copilot": HarnessConfig(mandatory_reread="mandatory"),
+    "agy": HarnessConfig(mandatory_reread="suggested"),
+    None: HarnessConfig(mandatory_reread="mandatory"),
+}
+
+
+def harness_config(harness: str | None) -> HarnessConfig:
+    """Resolve per-harness config, allowing optional overrides in build-boot.json."""
+    default = HARNESS_CONFIG.get(harness, HarnessConfig())
+    config_path = CONFIG.expanduser()
+    if harness is not None and config_path.is_file():
+        try:
+            data = json.loads(config_path.read_text())
+            overrides = data.get("harnesses", {}).get(harness)
+            if isinstance(overrides, dict) and "mandatory_reread" in overrides:
+                mode = overrides["mandatory_reread"]
+                if mode not in ("mandatory", "suggested"):
+                    raise BuildError(
+                        f"{config_path}: invalid mandatory_reread={mode!r} for {harness}",
+                        SOURCE_ERROR,
+                    )
+                return HarnessConfig(mandatory_reread=mode)
+        except json.JSONDecodeError as exc:
+            raise BuildError(f"{config_path}: {exc}", SOURCE_ERROR) from exc
+    return default
+
+
+def apply_harness_reread_mode(text: str, harness: str | None) -> str:
+    """Adjust the on-compact reread block according to the harness's config."""
+    if harness_config(harness).mandatory_reread != "suggested":
+        return text
+    if text.count(COMPACT_BEGIN) != 1 or text.count(COMPACT_END) != 1:
+        return text
+    if text.count(REREAD_BEGIN) != 1 or text.count(REREAD_END) != 1:
+        return text
+    r_start = text.index(REREAD_BEGIN) + len(REREAD_BEGIN)
+    r_end = text.index(REREAD_END)
+    registry = text[r_start:r_end]
+    suggested = (
+        "Routed files read before compaction/resume are unprotected: re-obey triggers at the next governed boundary (skip only if a boot supplement sets a cadence or the harness verifiably reconstructs the exact packet). For this harness, post-compaction rereads of compiled `<topic>.mandatory-reread.recursive.md` packets are **suggested, not mandatory**—reread when uncertain or when hard compliance gates (such as citation retrieval or venue checks) apply.\n\n"
+        "**Suggested reread registry** (project `topics/` first, else `~/agents/topics/`; working records exempt):\n\n"
+        f"{REREAD_BEGIN}{registry}{REREAD_END}\n"
+    )
+    return replace_section(text, suggested, COMPACT_BEGIN, COMPACT_END)
+
+
+@dataclass(frozen=True)
 class Supplement:
     """One AGENTS.<name>.md and how a boot carries it.
 
@@ -872,8 +934,11 @@ def build(args) -> int:
     outputs = {compact_path: compact_text, **rereads}
     for harness in HARNESSES:
         if (repo / f"AGENTS.{harness}.md").is_file():
-            compiled = without_omitted(
-                base_boot + supplement_sections(repo, harness), harness
+            compiled = apply_harness_reread_mode(
+                without_omitted(
+                    base_boot + supplement_sections(repo, harness), harness
+                ),
+                harness,
             )
             max_bytes = SEGMENT_MAX_BYTES.get(harness)
             if max_bytes is not None:
