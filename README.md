@@ -23,6 +23,12 @@ load, lost at compaction, and invisible to the next session. This repo keeps
 that knowledge in files, loads each piece only when the work in front of the
 agent needs it, and cuts rules that stop earning their tokens.
 
+**Who the instructions are for.** Most of them are meant for agents working in
+your other projects, not in this repository. The exception is the advice on
+developing instructions: the root `AGENTS.md`, `topics/agent-instructions.md`,
+and related topics such as `topics/instruction-ablation.md` cover changing this
+repository itself.
+
 ## Compact Routed Boot
 
 `AGENTS.global.md` is the only file a harness always loads. It carries the
