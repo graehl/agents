@@ -37,7 +37,7 @@ implication, apply the brief honest-footnote rule in
 [`paper-attractiveness.sketches.md`](paper-attractiveness.sketches.md): name the
 specific mismatch without burying the paper's actual point.
 
-## Mechanics delegated to binding topics
+## Mechanics delegated to other topics
 
 Source of truth, renderer choice, web output, and printable submission
 packaging now live in [`document-writing`](document-writing.md),

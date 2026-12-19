@@ -110,8 +110,8 @@ as a dependency. See `topics/helper-scripts.md` § build-boot for outputs and
 the read-coverage contract.
 
 The main topic doc stays free-form prose and may link to its companions. Keep
-current contracts and decision surfaces in the main doc. A sketch that becomes
-binding moves into the main topic or an implementation plan; leaving it only in
+current contracts and decision surfaces in the main doc. A sketch that is
+settled moves into the main topic or an implementation plan; leaving it only in
 `.sketches.md` does not make it guidance. When a sketch describes a capability
 whose absence is current project incompleteness, link it to the existing
 project gap that tracks closure, and link that gap back to the topic/sketch.

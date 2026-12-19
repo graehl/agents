@@ -9,7 +9,7 @@ Topic: ui-quality
 Governs: starting UI work in a project
 
 This is the entry point for UI work in a project. It frames three concerns
-and links to the binding subtopic for each:
+and links to the subtopic for each:
 
 - **Design language** — [`functional-layout`](functional-layout.md): how to
   lay out a screen so it is legible, understood, responsive, and stable.

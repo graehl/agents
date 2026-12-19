@@ -9,7 +9,7 @@
 Topic: `perf`
 Governs: benchmarking, profiling, or load simulation on a shared host
 
-Binds whenever a session launches processes to measure performance —
+Applies whenever a session launches processes to measure performance —
 benchmark scripts, ratchet suites, load simulations, profiling — on
 a host it does not exclusively own, which is the default: dev hosts
 carry live servers the user relies on, peer agents, and the user's
@@ -192,7 +192,7 @@ CI runner labels/instance types are classes the same way.
   (reads JSONL natively) or SQLite for ad-hoc analysis; Bencher,
   Conbench, or github-action-benchmark for a hosted dashboard with
   regression alerts. None has been tried in these projects; the
-  binding conventions are the record schema and keying above, which
+  settled conventions are the record schema and keying above, which
   any of these can sit on. In agentctl-tracked projects, launch
   measurement runs through `agentctl start` so argv/cwd/git
   provenance comes free.

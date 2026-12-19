@@ -95,7 +95,7 @@ choice is blocked by a standing project rule (`RULES.md`, `AGENTS*.md`,
 
 ## Partial training is named and chosen explicitly
 
-Binding (graehl, 2026-11-24). **Partial training** is any run where some
+(graehl, 2026-11-24) **Partial training** is any run where some
 starting weights cannot change freely (LoRA/adapter, frozen layers/modules,
 head-only). An untagged name asserts that every weight was trained.
 

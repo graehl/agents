@@ -155,5 +155,5 @@ and propose it for the followed set when its future revisions matter.
 
 Continue from a promoted proposal under
 [`paper-writing`](paper-writing.md). Renderer and output mechanics remain
-irrelevant to proposal selection, but become binding through the document-
+irrelevant to proposal selection, but apply through the document-
 writing topics once the selected draft needs buildable web or print output.

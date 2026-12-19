@@ -7299,3 +7299,18 @@ Contributing-model: 4-neon-high
 - **Status** — delivery verified; behavioral effect `assumed`.
 
 Contributing-model: opus-5.5
+
+## 2026-12-19 — topics do not claim binding status
+
+- **Trigger (user-directed)** — the user confirmed the intent of
+  `AGENTS.global.md` § Project topics: text not promoted through `RULES.md`
+  or another listed file is suggestion, dated user attributions included.
+  They rejected both an exemption for `topics/` and a rewording of the rule:
+  the fix is to remove "binding" claims from unpromoted topics.
+- **Change** — removed such claims from `ml-model-development`, `perf`,
+  `ui-quality`, `paper-drafting`, `paper-writing.sketches`, and
+  `topic-doc-format`. Advice and dates are unchanged.
+- **Not changed** — `RUNS.md`, `RESEARCH.md`, and their packets still call
+  their rules binding.
+
+Contributing-model: opus-5.5
