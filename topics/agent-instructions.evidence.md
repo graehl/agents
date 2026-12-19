@@ -7348,3 +7348,26 @@ The two routers and eight packets totaled 88,848 / 77,255. These are
 corpus sizes, not per-action context costs.
 
 Contributing-model: 6.3-astra
+
+## 2026-12-19 — Codex summary records after compaction
+
+Contributing-model: 6.3-astra
+
+The user runs frontier models throughout Codex and approved trusting
+explicit topic read records to save context. The user judges that model
+defaults have improved substantially since much of the guidance was
+written, reducing the likely benefit of repeating generic advice.
+The October 1 Sol example
+suggests a summary can omit unusual writing rules. Codex compliance and
+prose quality remain unmeasured. Both Codex boot segments together went
+from 32,430 to 32,336 bytes. Skipping an otherwise repeated paper or
+technical writing packet saves 11,366 or 11,420 bytes respectively.
+
+Traces for the suggested mode in `scripts/build-boot`:
+
+- A report edit can continue from recorded full reads and the retained
+  task constraints. A filename in a pending list gives no such credit.
+- If another compaction drops the record, the next matching action
+  triggers the ordinary read again.
+- Submission still triggers citation checks and a reread even with a
+  complete record. The mandatory override restores strict dispatch.

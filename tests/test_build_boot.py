@@ -545,13 +545,26 @@ def test_harness_reread_config() -> None:
         repo = _repo(root)
         (repo / "AGENTS.agy.md").write_text("agy rules\n")
         (repo / "AGENTS.claude.md").write_text("claude rules\n")
-        assert _run(repo, "build").returncode == 0
+        (repo / "AGENTS.codex.md").write_text("codex rules\n")
+        assert _run(repo, "build", home=root).returncode == 0
+        codex = repo / "AGENTS.boot.codex.md"
+        codex_boot = codex.read_text()
+        assert "**Suggested reread registry**" in codex_boot
+        assert "compaction summaries" in codex_boot
+        assert "Refresh protocol." not in codex_boot
         agy_boot = (repo / "AGENTS.boot.agy.md").read_text()
+        assert "compaction summaries" not in agy_boot
         claude_boot = (repo / "AGENTS.boot.claude.md").read_text()
         assert "suggested, not mandatory" in agy_boot
         assert "**Suggested reread registry**" in agy_boot
         assert "suggested, not mandatory" not in claude_boot
         assert "**Suggested reread registry**" not in claude_boot
+        config = root / ".config/agents/build-boot.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('{"harnesses":{"codex":{"mandatory_reread":"mandatory"}}}')
+        assert _run(repo, "build", home=root).returncode == 0
+        assert "Refresh protocol." in codex.read_text()
+        assert "compaction summaries" not in codex.read_text()
 
 
 if __name__ == "__main__":

@@ -188,6 +188,14 @@ Reading a complete recursive packet also satisfies the included packets for
 that boundary. Summary retention of the once-opened set is helpful but not
 guaranteed; the boot registry survives independently of it.
 
+`scripts/build-boot` defaults Codex and agy to `suggested` for both
+writing packets. Only Codex accepts an explicit compaction summary record
+of a full topic read for an ordinary read trigger. Missing, partial or
+stale records leave the trigger active. Uncertainty and hard gates still
+call for rereading. Setting `harnesses.codex.mandatory_reread` to
+`mandatory` in `~/.config/agents/build-boot.json` restores the global
+rule on rebuild. See the 2026-12-19 evidence entry for the trade-off.
+
 **Compile selected source text, not a paraphrase** (vs. writing a second policy
 or embedding entire topics in boot): the full base topics remain canonical;
 small HTML-comment markers select essential content. The compiler follows
@@ -202,7 +210,7 @@ The recursive `.mandatory-reread.recursive.md` arms a voluntarily complying
 agent through one scoped read. The non-recursive `.mandatory-reread.md` lets a
 harness restore only sources actually read; the recursive packet's coverage
 metadata prevents duplicate injection. `AGENTS.on-compact.md` contains the
-same dispatch rules as boot for optional harness injection. The compiler does
+global dispatch rules before harness overrides. The compiler does
 not enable injection. The 2026-10-01 evidence entry records the observed loss
 and the unmeasured effect on post-compaction compliance and writing quality.
 
