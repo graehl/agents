@@ -2,8 +2,19 @@
 
 **An operating layer for coding, research, and writing agents: a compact
 routed boot, run and session tooling, agent-facing CLI conventions, and
-skills.** It installs into Codex, Claude Code, Pi, OpenCode, Grok Build, and
-GitHub Copilot CLI.
+skills.** It installs into Codex, Claude Code, Pi, OpenCode, Grok Build,
+GitHub Copilot CLI, and Antigravity CLI (`agy`).
+
+```bash
+git clone https://github.com/graehl/agents ~/agents && cd ~/agents
+scripts/install-agents install   # once per machine: create the harness links
+scripts/build-boot install       # now, and again after every git pull
+```
+
+`scripts/build-boot install` compiles the boots your harnesses load, points the
+links at them, and installs the pre-commit hook that rebuilds them when you
+commit. Git carries neither the boots nor the hook, so a pull does not reach
+your agents until you run it. Details are under [Install](#install).
 
 **Why.** Agents that work in real project directories share dirty worktrees,
 launch long jobs, make claims from experiments, and get interrupted. Chat
@@ -161,17 +172,19 @@ as your harness-global `CLAUDE.md`, `AGENTS.md`, or equivalent, and `skills/`
 at its skill location. The destination table below identifies the paths.
 Preserve existing files and unrelated skills when setting up those links.
 
-With a personal `AGENTS.user.md`, link the built boot instead, so every
-session gets it without a separate read:
+After each clone or pull, run:
 
 ```bash
 cd ~/agents
-scripts/build-boot build   # writes shared and per-harness boots
-scripts/build-boot link    # selects each harness's boot
+scripts/build-boot install
 ```
 
-A pre-commit hook running `scripts/build-boot build --index` keeps both the
-generated route section of `AGENTS.global.md` and the boot current.
+It compiles the shared and per-harness boots, including your personal
+`AGENTS.user.md`, points each existing harness link at its boot, and installs
+the pre-commit hook if the checkout has none. That hook keeps the generated
+route section of `AGENTS.global.md` and the boots current as you commit. An
+existing hook of your own is left alone. `--check` reports what is stale
+without changing anything, and `build` and `link` also run separately.
 
 The optional installer manages those same links and their restoration for you:
 
@@ -184,8 +197,8 @@ scripts/install-agents status
 
 Select one or several harnesses with repeated or comma-separated
 `--harness` values; the default is `all`. Accepted names are `codex`,
-`claude`, `pi`, `opencode`, `grok`, and `copilot` (with `grok-build`,
-`claude-code`, and `copilot-cli` aliases).
+`claude`, `pi`, `opencode`, `grok`, `copilot`, and `agy` (with `grok-build`,
+`claude-code`, `copilot-cli`, and `antigravity` aliases).
 
 The current user-level destinations are:
 
@@ -197,6 +210,7 @@ The current user-level destinations are:
 | OpenCode | `~/.config/opencode/AGENTS.md` | `~/.agents/skills` (auto-discovered) |
 | Grok Build | `~/.grok/AGENTS.md` | `~/.grok/skills` |
 | GitHub Copilot CLI/TUI | `~/.copilot/copilot-instructions.md` | `~/.agents/skills` |
+| Antigravity CLI (`agy`) | `~/.gemini/config/AGENTS.md` | `~/.agents/skills` |
 
 Instruction targets prefer `AGENTS.boot.<harness>.md`, then the shared
 `AGENTS.boot.md` when built, else

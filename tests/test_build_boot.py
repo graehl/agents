@@ -451,6 +451,35 @@ def test_agy_boot_and_empty_supplements() -> None:
         assert "Neon-specific rule." in (repo / "AGENTS.boot.md").read_text()
 
 
+def test_install_builds_links_and_adds_hook() -> None:
+    with tempfile.TemporaryDirectory() as root:
+        root = Path(root)
+        repo = _repo(root)
+        (repo / "AGENTS.claude.md").write_text("Claude supplement.\n")
+        home = root / "home"
+        (home / ".claude").mkdir(parents=True)
+        hook = repo / ".git/hooks/pre-commit"
+        assert _run(repo, "install", "--check", home=home).returncode == 3
+        assert not (repo / "AGENTS.boot.md").exists() and not hook.exists()
+        unlinked = _run(repo, "install", home=home)
+        assert unlinked.returncode == 0, unlinked.stderr
+        assert "install-agents install" in unlinked.stderr
+        assert os.access(hook, os.X_OK)
+        target = home / ".claude/CLAUDE.md"
+        target.symlink_to(repo / "AGENTS.global.md")
+        assert _run(repo, "install", "--check", home=home).returncode == 3
+        result = _run(repo, "install", home=home)
+        assert result.returncode == 0, result.stderr
+        assert "install-agents" not in result.stderr
+        assert target.resolve() == (repo / "AGENTS.boot.claude.md").resolve()
+        assert _run(repo, "install", "--check", home=home).returncode == 0
+        # A hook that does something else is reported, never replaced.
+        hook.write_text("#!/bin/sh\nexit 0\n")
+        foreign = _run(repo, "install", home=home)
+        assert foreign.returncode == 0 and "foreign hook" in foreign.stderr
+        assert hook.read_text() == "#!/bin/sh\nexit 0\n"
+
+
 def test_segmented_boots_and_agy_plugin_links() -> None:
     with tempfile.TemporaryDirectory() as root:
         root = Path(root)

@@ -11,7 +11,8 @@ each present harness supplement. Each boot ends with the model and launcher
 supplements its `PROFILES` entry names, and lacks the source
 blocks marked `omit:begin` for its harness. `link` points
 the harness instruction symlinks at the matching harness boot, else the
-shared boot. Contract: topics/helper-scripts.md § build-boot.
+shared boot. `install` runs both and adds the pre-commit hook that keeps the
+boots current. Contract: topics/helper-scripts.md § build-boot.
 """
 
 from __future__ import annotations
@@ -1051,6 +1052,12 @@ def link(args) -> int:
         resolve_format(args),
         text="\n".join(_link_line(r) for r in rows),
     )
+    if all(row["action"] == "skip" for row in rows):
+        print(
+            "build-boot: no harness loads this checkout yet; "
+            "run scripts/install-agents install to create the links",
+            file=sys.stderr,
+        )
     stale = any(row["action"] in ("stale", "misdirected") for row in rows)
     return int(STALE_EXIT) if stale else 0
 
@@ -1163,6 +1170,57 @@ def _misdirected(repo: Path, *, check: bool) -> list[dict]:
     return rows
 
 
+PRE_COMMIT_HOOK = """\
+#!/bin/sh
+# Regenerate the activity-route section of AGENTS.global.md (in the index
+# and working tree) and rebuild the git-excluded AGENTS.boot.md that harness
+# instruction links load. scripts/build-boot; topics/helper-scripts.md.
+repo=$(git rev-parse --show-toplevel) || exit 1
+exec "$repo/scripts/build-boot" build --index --acli-quiet --text
+"""
+
+
+def _install_hook(repo: Path, *, check: bool) -> dict:
+    """Add the pre-commit hook when absent; never replace another hook."""
+    configured = subprocess.run(
+        ["git", "-C", str(repo), "config", "--get", "core.hooksPath"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    hook = repo / _git(repo, "rev-parse", "--git-path", "hooks/pre-commit").strip()
+    row = {"path": str(hook), "action": "keep"}
+    if hook.is_file() and "scripts/build-boot" in hook.read_text(errors="replace"):
+        return row
+    if configured or hook.exists() or hook.is_symlink():
+        # A configured hooks directory may serve other repositories.
+        state = "core.hooksPath is set" if configured else "foreign hook"
+        print(
+            f"build-boot: left {hook} alone ({state}); "
+            "have it run scripts/build-boot build --index",
+            file=sys.stderr,
+        )
+        return row | {"action": "skip", "state": state}
+    if check:
+        return row | {"action": "stale", "state": "absent"}
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    _write_atomic(hook, PRE_COMMIT_HOOK)
+    hook.chmod(0o755)
+    return row | {"action": "install"}
+
+
+def install(args) -> int:
+    """Everything a checkout needs after a clone or pull: build, link, hook."""
+    built = build(args)
+    # Under --check an unbuilt checkout gives link no destination to compare.
+    unbuilt = args.check and not (Path(args.repo).resolve() / BOOT).is_file()
+    linked = 0 if unbuilt else link(args)
+    hook = _install_hook(Path(args.repo).resolve(), check=args.check)
+    emit([hook], resolve_format(args), text=_link_line(hook))
+    stale = int(STALE_EXIT) if hook["action"] == "stale" else 0
+    return built or linked or stale
+
+
 def _link_line(row: dict) -> str:
     detail = row.get("target") or row.get("state", "")
     if "previous" in row:
@@ -1188,6 +1246,19 @@ def build_parser():
         help="Instruction checkout (default: the one containing this script).",
     )
     commands = parser.add_subparsers(dest="command", required=True)
+
+    install_cmd = commands.add_parser(
+        "install",
+        help="Run build and link, and add the pre-commit hook if absent. Use after every "
+        "clone or pull: neither the boots nor the hook are in git.",
+    )
+    install_cmd.add_argument(
+        "--check",
+        action="store_true",
+        help="Change nothing; exit 3 when a boot, link, or the hook needs installing.",
+    )
+    add_standard_args(install_cmd)
+    install_cmd.set_defaults(func=install, index=False, output=None, to_global=False)
 
     build_cmd = commands.add_parser(
         "build",

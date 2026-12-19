@@ -566,10 +566,18 @@ which sessions read uncompiled. Use it for a rule
 that one harness's population makes dead weight while others still need it;
 a rule only one harness needs belongs in that harness's supplement.
 
-**CLI**: `build-boot [--repo <dir>] build [--check] [--index] [--output <path>]`
-and `build-boot link [--check] [--to-global]`; acli baseline with completion.
+**CLI**: `build-boot [--repo <dir>] install [--check]`,
+`build-boot build [--check] [--index] [--output <path>]`, and
+`build-boot link [--check] [--to-global]`; acli baseline with completion.
 
 **Post-conditions**:
+- `install` runs `build`, then `link`, then adds the repository's pre-commit
+  hook (`build --index`) if absent, and emits the three results in that order.
+  Run it after every clone or pull, since neither the boots nor the hook are
+  in git. A hook that does not call `build-boot`, or a configured
+  `core.hooksPath`, is reported on stderr and left alone. It creates no
+  harness links: when none loads this checkout, `link` says on stderr to run
+  `install-agents install`.
 - `build` regenerates the section of `AGENTS.global.md` between the
   `BEGIN/END generated: activity routes` markers from the Governs rows of
   `GLOSSARY.agents.md`, grouped by the script's `GROUPS` table under one
