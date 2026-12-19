@@ -15,16 +15,17 @@ Provide an efficient `acli` CLI (e.g., `~/agents/scripts/run-sources` or `agentc
 - **Passing (exit `0`):** outputs a structured list of `{repo, head_commit}` for every git repo contributing code/config to the run.
 - **Failing (exit `1`):** for each failing repo, outputs `{repo, head_commit, dirty_files: [{path, status}]}` (modified, staged, or untracked files actually used by the run—ignoring unrelated dirty files in a shared worktree).
 
-## Design: runtime capture on cheap smoke + `mtime`-cached fast check
+## Design: `make depend`-style timestamp-driven dep cache + runtime capture
 
-1. **Zero-overhead runtime capture (`agentctl` wrapper hook):**
-   - For Python payloads, inject a tiny `PYTHONPATH` `sitecustomize.py` (enabled only when `AGENTCTL_LOG_DEPS=<path>` is set) that registers:
-     - `atexit` dump of `getattr(m, "__file__", None)` across `sys.modules`, plus
-     - a lightweight `sys.addaudithook` on `"open"` filtering read-mode paths inside known workspace roots (ignoring `/proc`, `/tmp`, `__pycache__`, `.pyc`, `site-packages` unless editable/git-tracked, and large data/checkpoint extensions like `.wav`, `.onnx`, `.pt`, `.u16`, `.parquet`).
-   - For shell/C++/binary payloads, allow an optional `--trace-opens` mode (or ELF/runner provenance stamp) and explicit `--dep <path>` declarations.
-   - Deduplicate and write realpaths to `<run-dir>/deps.txt` (newline-delimited) once at exit (or on `AGENTCTL_SOURCE_DEPS_LOADED`).
+1. **Hidden, non-committed per-entry dep files (`.d` cache, `make depend`-style):**
+   - Store ad-hoc, git-excluded dependency manifests under `.agentctl/deps/<sha256-of-entry-path>.d.json` (keyed by canonical entry path, e.g. a `.py` or `.sh` script, plus each recorded dependency's `(path, mtime_ns, size)`).
+   - **Fast path (cache hit, ~10–20 ms):** When `run-sources check <entry>` runs, stat the entry and every path listed in its `.d.json`. If no `mtime_ns`/`size` changed since the last capture, skip re-tracing completely and proceed directly to per-repo git verification.
+   - **Refresh path (stale or missing `.d.json`):** Re-populate the `.d.json` lazily on the next smoke/run (or on-demand via `run-sources trace <cmd>`) using the cheapest accurate collector for the entry type:
+     - **Python:** tiny `PYTHONPATH` `sitecustomize.py` (enabled only when `AGENTCTL_LOG_DEPS=<path>` is set) dumping `sys.modules` `__file__` at exit plus a lightweight `sys.addaudithook("open")` filtered to workspace roots (skipping `/proc`, `/tmp`, `__pycache__`, `.pyc`, non-editable `site-packages`, and large data/weight extensions like `.wav`, `.onnx`, `.pt`, `.u16`, `.parquet`).
+     - **Shell / compiled / polyglot commands:** `strace -f -e trace=%file` (or `truss` on BSD/macOS / `BASH_XTRACEFD` for pure bash) in `run-sources trace` / `agentctl smoke`, filtering successful read-opens inside workspace roots; plus explicit `--dep <path>` declarations when needed.
+     - **Static fallback (pre-first-run):** lightweight import/source parser when no runtime `.d.json` exists yet, marked `source: "static"` until upgraded to `source: "runtime"` by the first smoke.
 
-2. **Fast per-repo git verification (`run-sources check <deps-file-or-run>`):**
+2. **Fast per-repo git verification (`run-sources check <entry-or-run>`):**
    - Map each recorded path to its owning git root via an in-memory directory-parent cache (`O(unique dirs)` `stat` calls for `.git`).
    - For each unique git repo, run:
      - `git -C <repo> rev-parse HEAD`
