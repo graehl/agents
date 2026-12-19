@@ -81,6 +81,7 @@ Require no active peers (unless `commits.md` exempts), verify target is yours, p
 - **UI:** proposals → rendered mockups (`ui-design.md`); optical alignment (`functional-layout.md`); web UI tweaks → sequential one-at-a-time 1200×600 + 375×812 captures (`ui-testing.md`).
 - **Auto review (`review-due:`):** launch one read-only background subagent (same model) on `~/agents/skills/harsh-review/SKILL.md` (`since`); fix cheap in-scope findings, open `gaps/` for rest. On `oversized backlog`, ask once for `review-due skip`.
 - **Adjacent gaps:** unfixed defects → owning `gaps/<slug>.md`, intended work → `gaps/sketches/<slug>.md` (`gaps/README.md`).
+- **Pilots & SOPs (2026-12-19):** a pilot of a technique or recipe intended for many domains, languages, or tasks must be carried out in earnest and end-to-end on the chosen instance (not a tiny sample plus an imagined write-up); guides and SOPs (unlike `gaps/sketches/`) must be written from that realistic end-to-end experience.
 
 # Project organization
 
