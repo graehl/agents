@@ -48,6 +48,12 @@ references relevant to the task.
   continuous/in-flight batching for sustained high-volume queues with wide
   length variance where whole-workload wall time clearly pays for the
   complexity.
+- **Speculative GPU utilization (graehl, 2026-12-19):** When a local or
+  allocated GPU is already available/idle and a short probe or CPT leg is
+  clearly still improving (or a promising follow-up run is ready), start the
+  next longer/follow-up run speculatively in the background rather than
+  leaving the GPU idle while stopping to ask; report what was launched so the
+  user can redirect or cancel it if desired.
 - **Provenance, adaptation, and RL guardrails:** Keep run/config provenance
   through [RUNS](../RUNS.md) and comparisons through
   [research evidence](../_RESEARCH/evidence.md). Read
