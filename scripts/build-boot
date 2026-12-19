@@ -169,7 +169,12 @@ def _part_footer(harness: str, continuation_paths: list[Path]) -> str:
 
 
 def _part_header(harness: str, index: int, total: int) -> str:
-    return f"<!-- Continued from {harness_boot(harness)} (part {index}/{total}) -->\n\n"
+    # agy silently never applies a plugin rule without a frontmatter trigger.
+    frontmatter = "---\ntrigger: always_on\n---\n" if harness == "agy" else ""
+    return (
+        f"{frontmatter}<!-- Continued from {harness_boot(harness)} "
+        f"(part {index}/{total}) -->\n\n"
+    )
 
 
 def _split_blocks(text: str) -> list[str]:

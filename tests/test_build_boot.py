@@ -493,6 +493,7 @@ def test_segmented_boots_and_agy_plugin_links() -> None:
         }
         rule2 = plugin_dir / "rules/02-boot.md"
         assert rule2.is_symlink() and rule2.resolve() == (repo / "AGENTS.boot.agy.part-2.md").resolve()
+        assert rule2.read_text().startswith("---\ntrigger: always_on\n---\n")
         # Shrinking the boot removes orphan parts and prunes plugin rule symlinks.
         (repo / "AGENTS.global.md").write_text(
             f"# Global\n\n<!-- BEGIN on-compact -->\nRefresh protocol.\n"

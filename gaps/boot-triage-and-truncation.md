@@ -52,6 +52,12 @@ Codex trigger rates rose from ~1% to **54.3%** (`commits`), **30.4%**
 restored the `02-boot.md` plugin symlink. Full record in
 `topics/agent-instructions.evidence.md` (`2026-12-10`).
 
+**Corrected 2026-12-19 (opus-5.5):** the plugin symlinks above never delivered
+part 2: `agy` ignores a plugin rule without a frontmatter `trigger`.
+`scripts/build-boot` now emits `trigger: always_on`, confirmed by a live
+tool-free probe. Check delivery with `agy plugin validate
+~/.gemini/config/plugins/agents-boot`, not by the symlink's presence.
+
 **Remaining (optional follow-up):** If `AGENTS.user.md` § GPU Spot workers is
 compressed to a pointer into `topics/cloud-gpu.md`, `AGENTS.boot.agy.md` drops
 back below 24 KB single-file with zero segmentation.

@@ -7271,3 +7271,31 @@ Contributing-model: 4-neon-high
 - **Status** — `assumed`.
 
 Contributing-model: 4-neon-high
+
+## 2026-12-19 — restart-surviving compute line, and undelivered `agy` part 2
+
+- **Trigger (user-directed)** — `agy` session `4e8c533d` (`4-neon-medium`,
+  `~/draft`) ran local compute as attached harness tasks, then used
+  `setsid nohup` when told to detach for a parent restart. The user had to
+  name the `agentctl` user-service facility.
+- **Cause** — the boot mentioned the facility nowhere; it only routed "long
+  jobs" to `RUNS.md`. Native transcript: zero `RUNS.md` or `_RUNS/` reads in
+  2,244 steps, with attached long launches before the first compaction
+  (step 754). `~/draft/AGENTS.md`, also loaded, routes to `RUNS.md` too.
+- **Compaction ruled out** — the largest stored generation prompt, taken after
+  the third compaction, contains the whole `user_global` part 1.
+- **Decision** — one availability sentence in `AGENTS.global.md` § Active
+  sessions. The user rejected a duration threshold: foreground exploration is
+  meant to be unaffected.
+- **Separate defect found** — `AGENTS.boot.agy.part-2.md` had no `trigger:`
+  frontmatter, and `agy plugin validate` reports that such a rule never
+  applies. Stored prompts show its text only where a session read the file.
+  From 2026-12-14 the Neon supplement was in the undelivered part, later
+  joined by most writing-style rules. `scripts/build-boot` now emits
+  `trigger: always_on`; a tool-free `agy -p` probe then quoted a part-2 rule.
+- **Trace: restart announced with a job running** — agent relaunches through
+  `agentctl start --user-service`, not `nohup`.
+- **Trace: short foreground probe** — runs attached as before.
+- **Status** — delivery verified; behavioral effect `assumed`.
+
+Contributing-model: opus-5.5

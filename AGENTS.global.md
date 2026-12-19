@@ -21,6 +21,8 @@ Recover prior context only on greeting/explicit resume. Search relevant `gaps/` 
 
 In shared workdirs, register on first planning-to-act step and refresh at milestones/hourly (`topics/agentctl.md`): `agentctl active "<status>" [paths...]` · `others` (0 alone, 1 peers) · `take <paths...>` (0 acquired, 1 blocked) · `clear --drop <paths...>` · `active "DONE: <summary>"`. Trust launcher `$AGENTCTL_SESSION_ID`. If peers are present or edits hit dirty/anchor surprises, recheck `agentctl others`, reread or `take` paths before editing, and never clobber peer work.
 
+Harness process restarts are expected; `~/agents/agentctl start --user-service <job> -- <cmd>` is available to ensure long compute processes survive them (see `RUNS.md`).
+
 # Verification and retrieval
 
 State why when reversing a decision/plan. For work done in another session (a peer, earlier thread, or elsewhere), query `sessions` (`search`, `list`, `read --around-seq`, `sql`, `schema`; `topics/helper-scripts.md` § `sessions`) instead of `rg` over raw rollout dirs. **Source prior (`people/`, `fields/`):** surface-passing scientific claims still carry selection, framing, and file-drawer risk; it is justified to invest more investigation budget following leads from people strong on sharpness, creativity, honesty, communication, or deep intuition-supporting views (`people/<slug>.md` + dual `fields/<slug>.md`, project-first else `~/agents/`; query via `people find`, read `topics/people.md` before creating/updating dossiers or attributing multi-author principals).
