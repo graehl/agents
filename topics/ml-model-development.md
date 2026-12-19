@@ -48,20 +48,17 @@ references relevant to the task.
   continuous/in-flight batching for sustained high-volume queues with wide
   length variance where whole-workload wall time clearly pays for the
   complexity.
-- **Speculative GPU utilization & visible intent (graehl, 2026-12-19):** This
-  is not a free-for-all where every peer grabs a GPU at all times; rather, when
-  a session notices a worthy follow-up opportunity relative to what is already
-  on-deck (e.g., a short probe or CPT leg that is still improving), check both
-  **local GPU** and **Spot** state (`agentctl others`, `agentctl spot list`,
-  `nvidia-smi`) first. Surface visible intent and waiting state via `agentctl`
-  (`agentctl active "local GPU busy/waiting: <run>"` and `agentctl spot` leases
-  for Spot workers) so peers can coordinate against what is already running or
-  queued, then start the worthy run speculatively in the background when the
-  GPU would otherwise sit idle rather than stopping to ask. **Intent and waiting
-  records time out** (sessions can go idle or die without clearing): refresh
-  `agentctl active` while a GPU run is live, and treat unrefreshed/aged intent
-  records as expired once live `nvidia-smi` or the 30-minute Spot idle check
-  (`topics/cloud-gpu.md`) confirms the GPU is actually idle. Report what was
+- **Speculative GPU utilization & advisory intent (graehl, 2026-12-19):** A
+  **fully idle GPU on any machine we have up (local or Spot) is an invitation
+  to use** when a session notices a worthy follow-up opportunity relative to
+  what is already on-deck (e.g., a short probe or CPT leg that is still
+  improving). Check `agentctl others`, `agentctl spot list`, and live
+  `nvidia-smi` first, and surface visible intent/waiting via `agentctl`
+  (`agentctl active "local GPU busy/waiting: <run>"` / `agentctl spot` leases),
+  understanding that `agentctl` intent records are **advisory and time out**
+  when a session goes idle (if two peers race and one or both OOM, that is
+  acceptable — just recover cleanly). Start the worthy run speculatively in the
+  background rather than idling while stopping to ask, and report what was
   launched so the user can redirect or cancel it.
 - **Provenance, adaptation, and RL guardrails:** Keep run/config provenance
   through [RUNS](../RUNS.md) and comparisons through
