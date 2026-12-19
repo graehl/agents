@@ -318,9 +318,7 @@ def test_index_mode_stages_only_the_generated_section() -> None:
         assert _run(repo, "build").returncode == 0
         _git(repo, "add", "AGENTS.global.md")
         glossary = repo / "GLOSSARY.agents.md"
-        glossary.write_text(
-            GLOSSARY.replace("brand-new", "brand-newer")
-        )
+        glossary.write_text(GLOSSARY.replace("brand-new", "brand-newer"))
         _git(repo, "add", "GLOSSARY.agents.md")
         with (repo / "AGENTS.global.md").open("a") as stream:
             stream.write("unstaged edit\n")
@@ -492,7 +490,10 @@ def test_segmented_boots_and_agy_plugin_links() -> None:
             "name": "agents-boot"
         }
         rule2 = plugin_dir / "rules/02-boot.md"
-        assert rule2.is_symlink() and rule2.resolve() == (repo / "AGENTS.boot.agy.part-2.md").resolve()
+        assert (
+            rule2.is_symlink()
+            and rule2.resolve() == (repo / "AGENTS.boot.agy.part-2.md").resolve()
+        )
         assert rule2.read_text().startswith("---\ntrigger: always_on\n---\n")
         # Shrinking the boot removes orphan parts and prunes plugin rule symlinks.
         (repo / "AGENTS.global.md").write_text(

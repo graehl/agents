@@ -149,7 +149,9 @@ SEGMENT_MAX_BYTES: dict[str, int] = {
 }
 AGY_PLUGIN_DIR = "~/.gemini/config/plugins/agents-boot"
 AGY_PLUGIN_MANIFEST = '{"name": "agents-boot"}\n'
-_BOOT_PART_RE = re.compile(r"^AGENTS\.boot\.(?P<harness>[a-z0-9_-]+)\.part-(?P<index>\d+)\.md$")
+_BOOT_PART_RE = re.compile(
+    r"^AGENTS\.boot\.(?P<harness>[a-z0-9_-]+)\.part-(?P<index>\d+)\.md$"
+)
 
 
 def _part_footer(harness: str, continuation_paths: list[Path]) -> str:
@@ -254,7 +256,9 @@ def segment_boot(
             boot_dir / harness_boot_part(harness, i) for i in range(2, est_parts + 1)
         ]
         footer = _part_footer(harness, cont_paths)
-        header_overhead = len(_part_header(harness, est_parts, est_parts).encode("utf-8"))
+        header_overhead = len(
+            _part_header(harness, est_parts, est_parts).encode("utf-8")
+        )
         first_budget = max_bytes - len(footer.encode("utf-8"))
         next_budget = max_bytes - header_overhead
         if first_budget <= 0 or next_budget <= 0:
@@ -1084,7 +1088,11 @@ def _plan_agy_plugin(repo: Path, *, active: bool, check: bool) -> list[dict]:
                 current = (link_path.parent / os.readlink(link_path)).resolve()
                 if current == target:
                     rows.append(
-                        {"path": str(link_path), "action": "keep", "target": str(target)}
+                        {
+                            "path": str(link_path),
+                            "action": "keep",
+                            "target": str(target),
+                        }
                     )
                     continue
                 rows.append(
