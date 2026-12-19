@@ -56,7 +56,9 @@ restored the `02-boot.md` plugin symlink. Full record in
 part 2: `agy` ignores a plugin rule without a frontmatter `trigger`.
 `scripts/build-boot` now emits `trigger: always_on`, confirmed by a live
 tool-free probe. Check delivery with `agy plugin validate
-~/.gemini/config/plugins/agents-boot`, not by the symlink's presence.
+~/.gemini/config/plugins/agents-boot`, not by the symlink's presence. Codex
+has also compiled to two parts since `d3a91809`, so the single-file statements
+above are historical.
 
 **Remaining (optional follow-up):** If `AGENTS.user.md` § GPU Spot workers is
 compressed to a pointer into `topics/cloud-gpu.md`, `AGENTS.boot.agy.md` drops
