@@ -48,12 +48,21 @@ references relevant to the task.
   continuous/in-flight batching for sustained high-volume queues with wide
   length variance where whole-workload wall time clearly pays for the
   complexity.
-- **Speculative GPU utilization (graehl, 2026-12-19):** When a local or
-  allocated GPU is already available/idle and a short probe or CPT leg is
-  clearly still improving (or a promising follow-up run is ready), start the
-  next longer/follow-up run speculatively in the background rather than
-  leaving the GPU idle while stopping to ask; report what was launched so the
-  user can redirect or cancel it if desired.
+- **Speculative GPU utilization & visible intent (graehl, 2026-12-19):** This
+  is not a free-for-all where every peer grabs a GPU at all times; rather, when
+  a session notices a worthy follow-up opportunity relative to what is already
+  on-deck (e.g., a short probe or CPT leg that is still improving), check both
+  **local GPU** and **Spot** state (`agentctl others`, `agentctl spot list`,
+  `nvidia-smi`) first. Surface visible intent and waiting state via `agentctl`
+  (`agentctl active "local GPU busy/waiting: <run>"` and `agentctl spot` leases
+  for Spot workers) so peers can coordinate against what is already running or
+  queued, then start the worthy run speculatively in the background when the
+  GPU would otherwise sit idle rather than stopping to ask. **Intent and waiting
+  records time out** (sessions can go idle or die without clearing): refresh
+  `agentctl active` while a GPU run is live, and treat unrefreshed/aged intent
+  records as expired once live `nvidia-smi` or the 30-minute Spot idle check
+  (`topics/cloud-gpu.md`) confirms the GPU is actually idle. Report what was
+  launched so the user can redirect or cancel it.
 - **Provenance, adaptation, and RL guardrails:** Keep run/config provenance
   through [RUNS](../RUNS.md) and comparisons through
   [research evidence](../_RESEARCH/evidence.md). Read

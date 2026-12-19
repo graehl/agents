@@ -74,7 +74,7 @@ Require no active peers (unless `commits.md` exempts), verify target is yours, p
 
 # Code quality
 
-- **ML:** read `topics/ml-model-development.md` before train/eval (incl. overriding standing project rules that block a Pareto-better accuracy/compute option, and starting promising follow-up runs speculatively when an allocated/local GPU would otherwise sit idle).
+- **ML:** read `topics/ml-model-development.md` before train/eval (incl. overriding standing project rules that block a Pareto-better accuracy/compute option, and starting worthy follow-up runs speculatively vs. what is on-deck while surfacing local+Spot GPU intent/waiting via `agentctl`).
 - **Feature validation:** `topics/testing.md` before durable code; real-path smoke before long trainers/optimizers; `topics/soft-checks.md` for non-exact outputs; on/off comparisons for perf/memory/quality changes.
 - **New kept code / review:** `topics/software-aesthetic.md` + `topics/design-thinking.md` (incl. retained prototypes); sweep callers on contract moves; check `GLOSSARY.md` before naming general facilities; phase-tag run logs.
 - **Contracts/perf/vendor:** preserve public APIs/CLIs/schemas (`backward-compat.md`); vendor via `vendor-skill` + pinned SHA + `VENDORED.md` (`vendoring.md`); `perf.md` before benchmarking (teardown spawned processes).
