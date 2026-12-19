@@ -550,10 +550,12 @@ def test_harness_reread_config() -> None:
         codex = repo / "AGENTS.boot.codex.md"
         codex_boot = codex.read_text()
         assert "**Suggested reread registry**" in codex_boot
-        assert "compaction summaries" in codex_boot
+        summary = "difficult to reconstruct from ordinary judgment"
+        credit = "explicit summary record of a completed read"
+        assert summary in codex_boot and credit in codex_boot
         assert "Refresh protocol." not in codex_boot
         agy_boot = (repo / "AGENTS.boot.agy.md").read_text()
-        assert "compaction summaries" not in agy_boot
+        assert summary in agy_boot and credit not in agy_boot
         claude_boot = (repo / "AGENTS.boot.claude.md").read_text()
         assert "suggested, not mandatory" in agy_boot
         assert "**Suggested reread registry**" in agy_boot
@@ -561,10 +563,15 @@ def test_harness_reread_config() -> None:
         assert "**Suggested reread registry**" not in claude_boot
         config = root / ".config/agents/build-boot.json"
         config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text('{"harnesses":{"codex":{"mandatory_reread":"mandatory"}}}')
+        config.write_text(
+            '{"harnesses":{"codex":{"mandatory_reread":"mandatory"},'
+            '"claude":{"mandatory_reread":"suggested"}}}'
+        )
         assert _run(repo, "build", home=root).returncode == 0
         assert "Refresh protocol." in codex.read_text()
-        assert "compaction summaries" not in codex.read_text()
+        assert summary not in codex.read_text()
+        overridden = (repo / "AGENTS.boot.claude.md").read_text()
+        assert summary in overridden and credit not in overridden
 
 
 if __name__ == "__main__":

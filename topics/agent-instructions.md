@@ -189,7 +189,9 @@ that boundary. Summary retention of the once-opened set is helpful but not
 guaranteed; the boot registry survives independently of it.
 
 `scripts/build-boot` defaults Codex and agy to `suggested` for both
-writing packets. Only Codex accepts an explicit compaction summary record
+writing packets. Every harness in suggested mode preserves topic paths,
+partial read status and hard-to-reconstruct obligations in compaction
+summaries. Only Codex accepts an explicit compaction summary record
 of a full topic read for an ordinary read trigger. Missing, partial or
 stale records leave the trigger active. Uncertainty and hard gates still
 call for rereading. Setting `harnesses.codex.mandatory_reread` to

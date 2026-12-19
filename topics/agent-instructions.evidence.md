@@ -7371,3 +7371,13 @@ Traces for the suggested mode in `scripts/build-boot`:
   triggers the ordinary read again.
 - Submission still triggers citation checks and a reread even with a
   complete record. The mandatory override restores strict dispatch.
+
+## 2026-12-19 — Summary guidance for every suggested boot
+
+Contributing-model: 6.3-astra
+
+The user requested the same retention guidance for agy and any harness
+configured for suggested rereads. Put it in the shared suggested block
+so a local override gets it too. An agy summary can carry an unusual
+venue constraint while ordinary triggers still fire. A partial read
+stays marked through compaction so Codex cannot count it as complete.

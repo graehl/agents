@@ -126,8 +126,7 @@ def apply_harness_reread_mode(text: str, harness: str | None) -> str:
     registry = text[r_start:r_end]
     if harness == "codex":
         guidance = (
-            "In compaction summaries preserve paths of topics fully read and "
-            "task-specific obligations hard to reconstruct. After compaction/resume, "
+            "After compaction/resume, "
             "an explicit summary record of a completed read satisfies that topic’s "
             "ordinary read trigger. For missing, partial or stale records, follow "
             "the trigger at the next governed action. Compiled recursive rereads "
@@ -137,6 +136,9 @@ def apply_harness_reread_mode(text: str, harness: str | None) -> str:
     else:
         guidance = "Routed files read before compaction/resume are unprotected: re-obey triggers at the next governed boundary (skip only if a boot supplement sets a cadence or the harness verifiably reconstructs the exact packet). For this harness, post-compaction rereads of compiled `<topic>.mandatory-reread.recursive.md` packets are **suggested, not mandatory**—reread when uncertain or when hard compliance gates (such as citation retrieval or venue checks) apply."
     suggested = (
+        "In compaction summaries, preserve previously read topic paths and any "
+        "task-specific obligations that would be difficult to reconstruct from "
+        "ordinary judgment. Mark partial reads explicitly. "
         f"{guidance}\n\n"
         "**Suggested reread registry** (project `topics/` first, else `~/agents/topics/`; working records exempt):\n\n"
         f"{REREAD_BEGIN}{registry}{REREAD_END}\n"
