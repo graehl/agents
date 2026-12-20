@@ -37,6 +37,18 @@ implication, apply the brief honest-footnote rule in
 [`paper-attractiveness.sketches.md`](paper-attractiveness.sketches.md): name the
 specific mismatch without burying the paper's actual point.
 
+## Two forms from one source (undecided)
+
+Leaving the outline phase imposes one form on a paper
+([`paper-outline`](paper-outline.md) § Leaving the outline phase). The build
+tooling's conditional content mostly collapses or inserts passages within that
+one form. graehl (2026-12-20) notes that a fully include-based source, with
+shared fragments assembled into two independent forms of the same paper (for
+example result-first and a narrative of discovery), is conceivable. Nothing is
+specified: which fragments could be shared, how each form's abstract and
+section order would be owned, and whether two forms of one result are worth
+maintaining are all open.
+
 ## Mechanics delegated to other topics
 
 Source of truth, renderer choice, web output, and printable submission
