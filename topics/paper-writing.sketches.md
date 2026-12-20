@@ -37,21 +37,20 @@ implication, apply the brief honest-footnote rule in
 [`paper-attractiveness.sketches.md`](paper-attractiveness.sketches.md): name the
 specific mismatch without burying the paper's actual point.
 
-## Two forms from one source (undecided)
+## Variants of one paper
 
-Leaving the outline phase imposes one form on a paper
-([`paper-outline`](paper-outline.md) § Leaving the outline phase). The build
-tooling's conditional content mostly collapses or inserts passages within that
-one form. graehl (2026-12-20) notes that a fully include-based source, with
-shared fragments assembled into two independent forms of the same paper (for
-example result-first and a narrative of discovery), is conceivable. Nothing is
-specified: which fragments could be shared, how each form's abstract and
-section order would be owned, and whether two forms of one result are worth
-maintaining are all open.
+The variants graehl wants from one source (2026-12-20) are a long and a short
+version of the same form: page-limited for a particular submission, with an
+appendix where the venue allows one, and fuller otherwise. Template and render
+variants of the same text hardly count as variants. Conditional build content
+serves these, since it collapses or inserts passages within one form.
 
-A known cost: review edits are given with one built form in view. An edit that
-moves a passage for that form changes shared fragments, so the other form
-shifts without anyone having read it.
+Two independent forms of one paper assembled from shared fragments (for
+example result-first and a narrative of discovery) are conceivable but not
+wanted. Review edits are given with one built version in view, so an edit
+that moves a passage would shift the other form without anyone having read
+it. One form is imposed on leaving the outline phase
+([`paper-outline`](paper-outline.md)).
 
 ## Mechanics delegated to other topics
 
