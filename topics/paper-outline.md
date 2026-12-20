@@ -15,7 +15,10 @@ paper stays an outline while the runs and analysis its claims depend on are
 mostly owed. Call that state an outline, not a draft, in its status line and
 in reports: `Status: outline`. It lives at the lightweight path
 [`paper-drafting`](paper-drafting.md) names,
-`research/<program>/papers/<paper-slug>.md`.
+`research/<program>/papers/<paper-slug>.md`. Keep it at exactly that path: the
+program dashboard lists `papers/<slug>.md` files under **Paper outlines**
+([`project-directory`](project-directory.md)), and a file placed elsewhere is
+not listed as one.
 
 An outline may be opened directly from a promising result, without a proposal
 card. Its header then carries the three facts the card would have supplied,

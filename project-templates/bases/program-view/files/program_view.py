@@ -829,8 +829,8 @@ class Dashboard:
             )
         return found
 
-    def skeletons(self, program: Program) -> list[str]:
-        """Lightweight paper skeletons `papers/<slug>.md` owned by this program."""
+    def outlines(self, program: Program) -> list[str]:
+        """Paper outlines `papers/<slug>.md` owned by this program."""
         return program.owned(
             lambda f: Path(f).parent.name == "papers" and f.endswith(".md")
         )
@@ -1018,7 +1018,7 @@ class Dashboard:
             "program": program,
             "depth": len(Path(program.rel).parts),
             "papers": papers,
-            "skeletons": self.skeletons(program) if enabled("papers") else [],
+            "outlines": self.outlines(program) if enabled("papers") else [],
             "proposals": program.dir / "paper-proposals.md"
             if (program.dir / "paper-proposals.md").is_file()
             else None,
@@ -1184,8 +1184,8 @@ class Dashboard:
             lists.append(
                 self.kind_list(page, "Handouts", r["handouts"], dates=r["dates"])
             )
-        if r["skeletons"]:
-            lists.append(self.kind_list(page, "Paper skeletons", r["skeletons"]))
+        if r["outlines"]:
+            lists.append(self.kind_list(page, "Paper outlines", r["outlines"]))
         if r["documents"]:
             lists.append(
                 self.kind_list(page, "Documents", r["documents"], dates=r["dates"])
@@ -1339,7 +1339,7 @@ def describe(root: Path) -> str:
         topics, gaps, sketches = r["counts"]
         lines.append(f"{program.rel or '.'}: {program.name}")
         lines.append(
-            f"  papers {len(r['papers'])}, skeletons {len(r['skeletons'])}, surveys {len(r['surveys'])},"
+            f"  papers {len(r['papers'])}, outlines {len(r['outlines'])}, surveys {len(r['surveys'])},"
             f" handouts {len(r['handouts'])}, handoffs {len(r['handoffs'])}, documents"
             f" {len(r['documents'])}, topics {topics}, gaps {gaps}, sketches {sketches}"
             + (f", focus: {r['focus']}" if r["focus"] else "")

@@ -31,7 +31,7 @@ Paths are relative to the owning program's directory.
 | Handoff pointer | `ROOT.handoff`, one relative path to a handoff |
 | Current focus | `ROOT.md`; its first `## ` heading is the focus |
 | Paper proposals | `paper-proposals.md`, `paper-proposals/<form>-<focus>.md` |
-| Papers | `papers/<slug>/index.qmd` (built project), `papers/<slug>.md` (skeleton) |
+| Papers | `papers/<slug>/index.qmd` (built project), `papers/<slug>.md` (outline) |
 | Field surveys | `surveys/<field>/survey.md`, `surveys/<field>/related-work/papers.yaml` |
 | Participant dossiers | `people/<slug>.md` (repository-browsed; not surfaced separately in `program_view.py`) |
 | Intellectual fields | `fields/<slug>.md` (repository-browsed; not surfaced separately in `program_view.py`) |

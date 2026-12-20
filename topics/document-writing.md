@@ -72,9 +72,9 @@ source. LaTeX-to-HTML systems invert the workflow and become attractive after a
 strict venue template makes LaTeX canonical; their HTML requires the same
 static-fallback and browser verification as any other generated companion.
 
-## Promote a skeleton into a document project
+## Promote an outline into a document project
 
-An early paper skeleton may remain:
+An early paper outline may remain:
 
 ```text
 research/<program>/papers/<paper-slug>.md

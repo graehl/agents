@@ -34,7 +34,7 @@ full-width row of expandable lists shows:
 - field surveys, including those without a program charter;
 - sketches (`gaps/sketches/`), with each sketch's title as its tooltip;
 - handouts;
-- paper skeletons;
+- paper outlines;
 - other documents in the program's directory;
 - open gaps and private handoffs.
 
