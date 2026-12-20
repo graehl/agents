@@ -49,6 +49,10 @@ specified: which fragments could be shared, how each form's abstract and
 section order would be owned, and whether two forms of one result are worth
 maintaining are all open.
 
+A known cost: review edits are given with one built form in view. An edit that
+moves a passage for that form changes shared fragments, so the other form
+shifts without anyone having read it.
+
 ## Mechanics delegated to other topics
 
 Source of truth, renderer choice, web output, and printable submission
