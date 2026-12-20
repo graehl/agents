@@ -127,4 +127,15 @@ by the dashboard instead of by a rule. He added that such a note can stay
 "for some time", since "the *narrative* of discovery is possibly something
 that will be preserved even in a final paper".
 
+## 2026-12-20 — an outline is form-neutral
+
+My first version had the outline header name "the governing form", and a
+later line leaned toward a narrative of discovery. graehl: narrative "is just
+one organization"; result-first ("lead with the reason to care") is another,
+used in the submitted PII tagging paper in `~/draft`; and the "outline simply
+should prepare support for all plausible paper forms... generally putting a
+submission in a form involves some winnowing and deepening". The header now
+lists plausible forms, and the single governing form is chosen on leaving the
+outline phase.
+
 Contributing-model: fable-5.2

@@ -31,7 +31,14 @@ An outline may be opened directly from a promising result, without a proposal
 card. Its header then carries the three facts the card would have supplied,
 under `paper-drafting` § Establish the evidence ceiling first: the strongest
 claim the present evidence carries, the strongest simple practitioner baseline
-and whether it has been run, and the governing form.
+and whether it has been run, and the paper forms the work could plausibly
+take.
+
+An outline does not commit to one form. It gathers the support each plausible
+form would need ([`successful-paper-forms`](successful-paper-forms.md)): a
+result-first paper and a narrative of discovery are two, and a program may
+have explored others. Putting a submission into one form comes later, and it
+winnows the outline's material and deepens what remains.
 
 The outline steers the research. It has two readers. One is a peer agent
 working in the project, with its glossaries and program charters loaded but
@@ -139,8 +146,10 @@ form and its note on reconstructed narrative).
 ## Leaving the outline phase
 
 Move to `paper-writing` when the user asks for a draft, or when the claims the
-paper needs are supported or refuted and what remains is exposition. The
-claims, matrix, and locators become that topic's evidence-bearing spine and
+paper needs are supported or refuted and what remains is exposition. That is
+where one governing form is chosen; expect it to drop some of the outline and
+to call for more analysis or runs on the rest. The claims, matrix, and
+locators that survive become that topic's evidence-bearing spine and
 provenance record. A proposal or outline review uses
 [`paper-reviewer`](paper-reviewer.md).
 
