@@ -1,0 +1,108 @@
+# Paper outline
+
+> The working form of a paper while most of its evidence is still owed:
+> numbered claims, operational definitions, the current method, an evidence
+> matrix, and ranked next experiments, written so that a peer agent could
+> reproduce what exists and choose what to run next.
+
+Topic: `paper-outline`
+Governs: opening a paper, or writing or updating a paper outline
+
+## When a paper is an outline
+
+"Open a paper", "start a paper on X", and "paper outline" all begin here. A
+paper stays an outline while the runs and analysis its claims depend on are
+mostly owed. Call that state an outline, not a draft, in its status line and
+in reports: `Status: outline`. It lives at the lightweight path
+[`paper-drafting`](paper-drafting.md) names,
+`research/<program>/papers/<paper-slug>.md`.
+
+An outline may be opened directly from a promising result, without a proposal
+card. Its header then carries the three facts the card would have supplied,
+under `paper-drafting` § Establish the evidence ceiling first: the strongest
+claim the present evidence carries, the strongest simple practitioner baseline
+and whether it has been run, and the governing form.
+
+The outline steers the research. It has two readers. One is a peer agent
+working in the project, with its glossaries and program charters loaded but
+none of the session, who must be able to reproduce every reported number,
+reimplement every named thing, and see which experiment is worth running next.
+The other is the user, checking in between other threads, who needs the state
+of the paper from the top of the file and a diff that shows what changed since
+the last look. Neither needs finished prose: write takeaways and tables, and
+leave motivation, transitions, and polish to
+[`paper-writing`](paper-writing.md).
+
+## Required parts
+
+Keep these parts in this order. A part with nothing yet says so in one line
+instead of being left out.
+
+1. **Abstract.** At most four plain sentences taken from the claims: the
+   problem and regime, the intervention, the principal result or its `TBD`,
+   and the boundary, including where the method loses.
+2. **Claims.** Number the ideas the paper will demonstrate, and write them
+   before the data exists. Each claim is one sentence a reader could disagree
+   with, followed by its status (`supported`, `partial`, `untested`,
+   `refuted`), the matrix rows that bear on it, and the comparison and outcome
+   that would refute it. The claim that the work is useful belongs in this
+   list with the others.
+3. **Definitions.** Define what this work introduces: every coined name,
+   condition label, symbol, and threshold, where it first appears, precisely
+   enough to reimplement (the unit it applies to, such as span, utterance, or
+   corpus; the threshold; the tool or function). A pointer to the code symbol
+   or document that owns the definition is enough. Terms the project glossary
+   or program charter already defines need no definition here; those are owed
+   to outside readers in `paper-writing`. A name carried over from working
+   notes, such as a numbered protocol whose earlier numbers appear nowhere, is
+   explained or replaced.
+4. **Method as current.** Describe the version that produced the best reported
+   result, and label each result with the version that produced it. When a
+   revision changed more than one thing, say so and list the run that would
+   separate the changes.
+5. **Evidence matrix.** One row per claim and experiment: conditions,
+   strongest simple baseline, N, metric, result or `TBD`, and a locator
+   (commit, command, artifact path). A `TBD` names the missing measurement and
+   the outcome that would refute the claim. The ablation that removes only the
+   paper's central idea is a row from the first revision, even while it is a
+   `TBD`. Constructed data, such as injected defects or a filtered subset,
+   has its construction procedure defined or linked.
+6. **Takeaways.** One plain sentence per result, giving its direction against
+   doing nothing and against the strongest baseline. A condition where the
+   method is worse than doing nothing is stated in the same place and at the
+   same weight as a win. Do not bold selected cells. Give N with each number;
+   at small N report counts and withhold multiplicative summaries.
+7. **Alternative explanations.** Each one is paired with the control that
+   would tell it apart from the claim. When a control supports less than the
+   claim says, narrow the claim.
+8. **Next experiments.** Rank them by the claim verdict each could change per
+   unit of cost, and name that claim. The decisive test of the headline claim
+   comes first unless its cost forbids it. As in `paper-writing`, listing an
+   experiment does not authorize running it.
+9. **Use and release.** What a practitioner does differently if the claims
+   hold, and which code, data, or weights will be released. A runnable release
+   reduces the detail the paper itself owes.
+
+## Updating an outline
+
+Revise the outline in place; git keeps the history. A request not to overwrite
+a paper protects the file and its recorded results. It does not make the
+outline append-only.
+
+Keep the diff readable for the user checking in: leave the part order and
+claim numbers stable, change only the lines a result touches, and do not
+rewrap or reorder untouched text. The abstract and the claims with their
+statuses, at the top, are the check-in view.
+
+When a result lands, the same edit updates the claim's status, the matrix row,
+the takeaway, the method if it changed, and the ranking of next experiments. A
+refuted claim stays in the list with its status, and the abstract loses any
+sentence that depended on it.
+
+## Leaving the outline phase
+
+Move to `paper-writing` when the user asks for a draft, or when the claims the
+paper needs are supported or refuted and what remains is exposition. The
+claims, matrix, and locators become that topic's evidence-bearing spine and
+provenance record. A proposal or outline review uses
+[`paper-reviewer`](paper-reviewer.md).

@@ -424,6 +424,7 @@ GROUPS = (
             "technical-writing",
             "research-writing",
             "paper-drafting",
+            "paper-outline",
             "paper-projects",
             "paper-venues",
             "paper-writing",

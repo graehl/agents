@@ -77,6 +77,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | paper form | The governing expository lens and reader promise that controls a paper's abstract, section order, and cadence; independent of discovery value. | [successful-paper-forms](topics/successful-paper-forms.md) |
 | `paper-attractiveness` | Governs: deciding what makes a paper attractive beyond its form | [paper-attractiveness](topics/paper-attractiveness.md) |
 | `paper-drafting` | Governs: turning program evidence into paper proposals or promoting one to a draft | [paper-drafting](topics/paper-drafting.md) |
+| `paper-outline` | Governs: opening a paper, or writing or updating a paper outline | [paper-outline](topics/paper-outline.md) |
 | `paper-projects` | Governs: starting a new paper project or setting up its build | [paper-projects](topics/paper-projects.md) |
 | `paper-reviewer` | Governs: reviewing a proposed or drafted paper against program evidence | [paper-reviewer](topics/paper-reviewer.md) |
 | `paper-venues` | Governs: choosing a target conference/journal, configuring a venue build, or checking submission compliance | [paper-venues](topics/paper-venues.md) |

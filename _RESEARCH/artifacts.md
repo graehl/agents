@@ -125,7 +125,8 @@ Before choosing or pitching a paper form or focus, follow
 `topics/paper-drafting.md`. A multi-paper program keeps the comparative index
 at `research/<program>/paper-proposals.md`, may split developed candidates
 under `research/<program>/paper-proposals/`, and promotes a selected candidate
-to a lightweight `research/<program>/papers/<paper-slug>.md` skeleton. When it
+to a lightweight `research/<program>/papers/<paper-slug>.md` outline
+(`topics/paper-outline.md`). When it
 needs a renderer, references, assets, or multiple outputs, relocate it under
 `research/<program>/papers/<paper-slug>/index.<source-extension>` according to
 `topics/document-writing.md` (`index.qmd` for the Quarto default); do not

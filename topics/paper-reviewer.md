@@ -27,13 +27,19 @@ the appeal, distinguish the non-transferable advantage from the evidence,
 knowledge, or community asset readers receive. Prefer a candid narrower paper
 to a rescue narrative.
 
-### Promoted skeleton
+### Outline
 
 Test whether every load-bearing claim is either evidence-linked or explicitly
 speculative with a named adjudicating measurement. Check that the selected form
 actually governs the section spine, that failed attempts affecting validity,
 scope, cost, or attribution remain visible, and that a second independent form
 has not been smuggled into one manuscript.
+
+Against [`paper-outline`](paper-outline.md), check that each coined term and
+condition can be reimplemented from its definition, that the method section
+describes the version behind the best reported result, that every condition
+worse than doing nothing is stated as plainly as the wins, and that the
+ablation isolating the central idea has a matrix row.
 
 ### Completion or release
 
@@ -54,7 +60,7 @@ Use this compact block when it adds
 information:
 
 ```markdown
-Paper stage: proposal | skeleton | completion
+Paper stage: proposal | outline | completion
 Publication case: credible now | credible if <evidence> | unsupported
 Evidence ceiling: <strongest claim the record carries>
 Matched-baseline verdict: <win, tie, loss, or missing under named regime>

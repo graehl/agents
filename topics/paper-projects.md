@@ -12,7 +12,9 @@ Read this when asked to write, start or set up a paper, survey paper or
 technical report that will be built and shared as a document. The writing
 itself follows [`paper-writing`](paper-writing.md) and
 [`technical-writing`](technical-writing.md); choosing and promoting the paper
-follows [`paper-drafting`](paper-drafting.md).
+follows [`paper-drafting`](paper-drafting.md). A paper whose runs and analysis
+are mostly owed starts as an outline under [`paper-outline`](paper-outline.md);
+scaffold the build when it first needs a renderer.
 
 ## Steps
 

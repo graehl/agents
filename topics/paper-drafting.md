@@ -64,7 +64,7 @@ research/<program>/paper-proposals.md
 This is the comparative index and the initial home for compact proposal cards.
 Discuss candidates with the user by amending those cards rather than replacing
 the portfolio with a one-shot recommendation. When one candidate develops a
-substantial skeleton, evidence matrix, or repeated review history, move its
+substantial outline, evidence matrix, or repeated review history, move its
 full card to:
 
 ```text
@@ -127,13 +127,15 @@ link it to the draft. The draft owns the publication narrative; the proposal
 continues to explain why that narrative was considered supportable. Existing
 papers directly below a program root need no migration.
 
-The new draft starts with an explicit epistemic status and links back to the
-proposal, `PROGRAM.md`, program glossary, and canonical internal topic when one
-exists. Follow the speculative-draft, paper/log boundary, result-table, and
+The new paper begins as an outline under [`paper-outline`](paper-outline.md),
+which also covers a paper opened directly from a promising result without a
+proposal card. It starts with an explicit epistemic status and links back to
+the proposal when there is one, `PROGRAM.md`, program glossary, and canonical
+internal topic when one exists. Follow the speculative-draft, paper/log boundary, result-table, and
 related-work contracts in `_RESEARCH/artifacts.md`. A `TBD` names the missing
 measurement and its falsifier; it never impersonates a result.
 
-The `.md` path is the lightweight skeleton form. When the draft first needs a
+The `.md` path is the lightweight outline form. When the draft first needs a
 renderer, bibliography, local assets, or multiple outputs, follow
 [`document-writing`](document-writing.md) and relocate it—without leaving a
 second editable copy—to:

@@ -17,8 +17,10 @@ cold-reader, terminology, display, and synthesis contract from
 [`technical-writing`](technical-writing.md) and adds prior-art, attribution,
 and citation coverage. The proposal portfolio, evidence ceiling, form
 selection, and promotion path remain in
-[`paper-drafting`](paper-drafting.md). Start a paper from its promoted proposal,
-not by treating every prior handout or “paper draft” as manuscript prose.
+[`paper-drafting`](paper-drafting.md). Start a paper from its promoted proposal
+or its outline ([`paper-outline`](paper-outline.md), the phase before this one,
+while most evidence is still owed), not by treating every prior handout or
+“paper draft” as manuscript prose.
 
 The selected form from
 [`successful-paper-forms`](successful-paper-forms.md) controls the abstract
@@ -32,13 +34,14 @@ Put an abstract at the beginning of every paper, immediately after its front
 matter and before the body. Draft it early as part of the evidence-bearing
 spine, then revise it after the body stabilizes. It states the problem and
 regime, intervention or finding, principal quantitative result, and most
-important scope boundary or community asset. A paper skeleton still begins
-with an abstract; unsupported quantities remain explicit `TBD`s rather than
-being omitted or made fluent.
+important scope boundary or community asset. A paper outline still begins
+with an abstract, held to a few plain sentences taken from its claims;
+unsupported quantities remain explicit `TBD`s rather than being omitted or
+made fluent.
 
 ## Backfill the selected paper case
 
-A serious paper is prospective after theme and form selection: use its skeleton
+A serious paper is prospective after theme and form selection: use its outline
 to identify research effort that would strengthen both evidence and legitimate
 reader interest. Typical backfill includes stronger simple baselines,
 uncertainty and replication, breadth or boundary cases, decisive qualitative
