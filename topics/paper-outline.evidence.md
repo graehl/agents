@@ -123,6 +123,8 @@ wording once any result bears on it. graehl: "hard rules lead to unwieldy
 results", and then "soften your 'rule' idea. we have the git history". The
 topic now asks only for a short note of the earlier prediction beside the
 replacing claim and leaves the wording trail to git; the duplicate is caught
-by the dashboard instead of by a rule.
+by the dashboard instead of by a rule. He added that such a note can stay
+"for some time", since "the *narrative* of discovery is possibly something
+that will be preserved even in a final paper".
 
 Contributing-model: fable-5.2

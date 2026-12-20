@@ -127,8 +127,10 @@ sentence that depended on it.
 
 Git history holds the earlier wording, so the outline need not carry a trail
 of dead claims. When a result overturns or narrows a central claim, a short
-note of what was predicted, beside the claim that replaced it, is enough to
-keep the change of hypothesis visible to a reader of the current file.
+"overturned" or "previously thought" note beside the claim that replaced it
+keeps the change of hypothesis visible to a reader of the current file. Such
+a note can stay for a while: how the finding was reached may be worth telling
+in the final paper too.
 
 ## Leaving the outline phase
 
