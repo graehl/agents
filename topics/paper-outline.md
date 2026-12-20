@@ -129,8 +129,10 @@ Git history holds the earlier wording, so the outline need not carry a trail
 of dead claims. When a result overturns or narrows a central claim, a short
 "overturned" or "previously thought" note beside the claim that replaced it
 keeps the change of hypothesis visible to a reader of the current file. Such
-a note can stay for a while: how the finding was reached may be worth telling
-in the final paper too.
+a note can stay for a while: the final paper may tell how the finding was
+reached, in an order rebuilt for the reader's curiosity instead of copied from
+the lab record ([`successful-paper-forms`](successful-paper-forms.md),
+intervention-ladder form and its note on reconstructed narrative).
 
 ## Leaving the outline phase
 
