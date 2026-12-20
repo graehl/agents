@@ -148,7 +148,10 @@ form and its note on reconstructed narrative).
 Move to `paper-writing` when the user asks for a draft, or when the claims the
 paper needs are supported or refuted and what remains is exposition. That is
 where one form is chosen; expect it to drop some of the outline and
-to call for more analysis or runs on the rest. The claims, matrix, and
+to call for more analysis or runs on the rest. Building several forms from
+shared sections is sketched but not practiced
+([`paper-writing.sketches.md`](paper-writing.sketches.md) § Variants of one
+paper). The claims, matrix, and
 locators that survive become that topic's evidence-bearing spine and
 provenance record. A proposal or outline review uses
 [`paper-reviewer`](paper-reviewer.md).

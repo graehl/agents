@@ -45,11 +45,11 @@ appendix where the venue allows one, and fuller otherwise. Template and render
 variants of the same text hardly count as variants. Conditional build content
 serves these, since it collapses or inserts passages within one form.
 
-Two independent forms of one paper assembled from shared fragments (for
-example result-first and a narrative of discovery) are conceivable but not
-wanted. Review edits are given with one built version in view, so an edit
-that moves a passage would shift the other form without anyone having read
-it. One form is imposed on leaving the outline phase
+Two independent forms of one paper assembled from shared sections (for
+example result-first and a narrative of discovery) are not practiced yet. The
+mechanism and its open questions are in
+[`gaps/sketches/paper-multi-form-section-reuse.md`](../gaps/sketches/paper-multi-form-section-reuse.md).
+Until then one form is imposed on leaving the outline phase
 ([`paper-outline`](paper-outline.md)).
 
 ## Mechanics delegated to other topics
