@@ -136,8 +136,8 @@ Git history holds the earlier wording, so the outline need not carry a trail
 of dead claims. When a result overturns or narrows a central claim, a short
 "overturned" or "previously thought" note beside the claim that replaced it
 keeps the change of hypothesis visible to a reader of the current file. Such
-a note can stay for a while. Whether the final paper uses it depends on the
-governing form: a result-first paper may cite it only as a limitation, while a
+a note can stay for a while. Whether the final paper uses it depends on its
+form: a result-first paper may cite it only as a limitation, while a
 narrative form tells how the finding was reached, in an order rebuilt for the
 reader's curiosity instead of copied from the lab record
 ([`successful-paper-forms`](successful-paper-forms.md), intervention-ladder
@@ -147,7 +147,7 @@ form and its note on reconstructed narrative).
 
 Move to `paper-writing` when the user asks for a draft, or when the claims the
 paper needs are supported or refuted and what remains is exposition. That is
-where one governing form is chosen; expect it to drop some of the outline and
+where one form is chosen; expect it to drop some of the outline and
 to call for more analysis or runs on the rest. The claims, matrix, and
 locators that survive become that topic's evidence-bearing spine and
 provenance record. A proposal or outline review uses

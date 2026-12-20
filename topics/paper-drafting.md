@@ -71,12 +71,12 @@ full card to:
 research/<program>/paper-proposals/<form>-<focus>.md
 ```
 
-The index then retains only its provisional name, governing form, evidence
+The index then retains only its provisional name, form(s), evidence
 verdict, status, and pointer. Keep one owner for the full proposal; do not copy
 the card into both places. Provisional slugs use the taxonomy name so the
 intended reader promise stays visible, for example
 `empirical-audit-public-baselines.md`. Rename while provisional if the
-governing form changes.
+form changes.
 
 Use a compact card with these fields:
 
@@ -84,7 +84,7 @@ Use a compact card with these fields:
 ## <form>-<focus>
 
 Status: seed | exploring | credible-if | promoted | parked | rejected
-Governing form: <one form from successful-paper-forms>
+Form(s): <one form from successful-paper-forms, or the plausible few while undecided>
 Focus / reader promise: <one sentence>
 Central result: <claim plus supported/provisional/unsupported status>
 Strength: <effect, uncertainty, stability, and practical materiality>
@@ -96,7 +96,7 @@ Privileged access / yield: <inaccessible advantage and transferable output>
 Load-bearing gaps: <missing controls, evidence, or related work>
 Required TBDs: <measurement and outcome that would change the verdict>
 Backfill case: <evidence or interest-building effort justified by this form>
-Paper-shape sketch: <section cadence implied by the governing form>
+Paper-shape sketch: <section cadence implied by the form>
 Review findings (if any): <evidence and disposition>
 ```
 

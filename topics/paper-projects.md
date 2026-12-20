@@ -22,7 +22,7 @@ scaffold the build when it first needs a renderer.
    `research/<program>/PROGRAM.md` whose aspirations the paper serves (read
    its charter chain). A paper that fits no program prompts a question, not a
    new top-level directory. Add a card to the program's `paper-proposals.md`
-   per `paper-drafting` (status, governing form, reader promise, central result
+   per `paper-drafting` (status, form(s), reader promise, central result
    or `TBD`). A program may hold several papers.
 2. **Scaffold it.** `~/agents/scripts/paper-new research/<program> <slug>
    --title "..."` creates `research/<program>/papers/<slug>/`: root `index.qmd`
