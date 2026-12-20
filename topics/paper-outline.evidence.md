@@ -110,4 +110,19 @@ having to really make sense to me, i.e. impact is mainly review/understanding
 driven". Outlines are now paper records in `program_view.py`, listed with the
 built papers and on the papers page with their open-`TBD` count.
 
+## 2026-12-20 — two tweaks from the authoring session, softened
+
+The 4-neon session that rewrote the transcript-repair outline under this topic
+asked for two additions: remove `papers/<slug>.md` when promoting to
+`papers/<slug>/index.qmd` (the `gla-fusion-lm` double listing), and keep a
+refuted claim's wording intact with the replacement appended as a new claim,
+to avoid HARKing (hypothesizing after the results are known) when a central
+mechanism is replaced, as happened that day when bracketing lost to the
+unbracketed arm. I proposed a stricter form of the second: freeze a claim's
+wording once any result bears on it. graehl: "hard rules lead to unwieldy
+results", and then "soften your 'rule' idea. we have the git history". The
+topic now asks only for a short note of the earlier prediction beside the
+replacing claim and leaves the wording trail to git; the duplicate is caught
+by the dashboard instead of by a rule.
+
 Contributing-model: fable-5.2

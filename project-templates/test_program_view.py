@@ -120,6 +120,12 @@ class ProgramViewTest(unittest.TestCase):
             [(p["title"], p["outline"], p["tbd"]) for p in mt["papers"]],
             [("Outline", True, 1), ("Big paper", False, 2)],
         )
+        (self.repo / "research/mt/papers/big.md").write_text("# Left behind\n")
+        left = self.records()["research/mt"]["papers"]
+        self.assertEqual(
+            [p["subtitle"] for p in left if p["outline"]],
+            ["outline; also built as a project below", "outline"],
+        )
         self.assertEqual([s["entries"] for s in mt["surveys"]], [2])
         self.assertEqual([h.name for h in mt["handoffs"]], ["current.md"])
         self.assertIsNotNone(mt["glossary"])

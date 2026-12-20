@@ -100,7 +100,7 @@ instead of being left out.
    at small N report counts and withhold multiplicative summaries.
 7. **Alternative explanations.** Each one is paired with the control that
    would tell it apart from the claim. When a control supports less than the
-   claim says, narrow the claim.
+   claim says, narrow the claim (§ Updating an outline).
 8. **Next experiments.** Rank them by the claim verdict each could change per
    unit of cost, and name that claim. The decisive test of the headline claim
    comes first unless its cost forbids it. As in `paper-writing`, listing an
@@ -125,6 +125,11 @@ the takeaway, the method if it changed, and the ranking of next experiments. A
 refuted claim stays in the list with its status, and the abstract loses any
 sentence that depended on it.
 
+Git history holds the earlier wording, so the outline need not carry a trail
+of dead claims. When a result overturns or narrows a central claim, a short
+note of what was predicted, beside the claim that replaced it, is enough to
+keep the change of hypothesis visible to a reader of the current file.
+
 ## Leaving the outline phase
 
 Move to `paper-writing` when the user asks for a draft, or when the claims the
@@ -132,3 +137,8 @@ paper needs are supported or refuted and what remains is exposition. The
 claims, matrix, and locators become that topic's evidence-bearing spine and
 provenance record. A proposal or outline review uses
 [`paper-reviewer`](paper-reviewer.md).
+
+When the paper becomes a built project, move the outline into it
+(`git mv papers/<slug>.md papers/<slug>/index.<source-extension>`), so the
+history follows and no second copy stays behind. The dashboard marks a paper
+that still has both forms.

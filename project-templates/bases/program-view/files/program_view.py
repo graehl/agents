@@ -824,7 +824,11 @@ class Dashboard:
                     "scope": [f, beside + "/"],
                     "outline": True,
                     "title": heading(source) or source.stem,
-                    "subtitle": "outline",
+                    # Promotion moves the outline into `<slug>/index.qmd`; one
+                    # left behind is a second editable copy.
+                    "subtitle": "outline; also built as a project below"
+                    if beside + "/index.qmd" in paper_files
+                    else "outline",
                     "changelog": "",
                     "outputs": [],
                     "commit": self.project.last_commit(f),
