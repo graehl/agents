@@ -788,9 +788,10 @@ class Dashboard:
     # -- per-program collections ---------------------------------------------
 
     def papers(self, program: Program) -> list[dict[str, object]]:
-        """Papers in this program's subtree: `papers/<slug>/index.qmd` projects,
-        then `papers/<slug>.md` outlines. Each record's `source` is the file to
-        read and `scope` the path prefixes whose changes count as the paper's."""
+        """Papers in this program's subtree: `papers/<slug>.md` outlines, then
+        `papers/<slug>/index.qmd` projects. Each record's `source` is the file
+        to read and `scope` the path prefixes whose changes count as the
+        paper's."""
         prefix = program.rel + "/" if program.rel else ""
         paper_files = [
             f
@@ -805,6 +806,9 @@ class Dashboard:
             if f.startswith(prefix)
             and f.endswith(".md")
             and Path(f).parent.name == "papers"
+            and not NOT_DOCUMENTS.search(Path(f).name)
+            # `git ls-files` still names a tracked file deleted from the worktree.
+            and (self.root / f).is_file()
         ]
         self.project.prefetch_commits(
             [str(Path(f).parent) for f in paper_files] + outline_files
@@ -812,20 +816,26 @@ class Dashboard:
         found = []
         for f in outline_files:
             source = self.root / f
+            beside = f.removesuffix(".md")
             found.append(
                 {
                     "path": source,
                     "source": source,
-                    "scope": [f, f.removesuffix(".md") + "/"],
+                    "scope": [f, beside + "/"],
                     "outline": True,
                     "title": heading(source) or source.stem,
                     "subtitle": "outline",
                     "changelog": "",
                     "outputs": [],
                     "commit": self.project.last_commit(f),
-                    "uncommitted": self.project.dirty(f),
-                    "tbd": source.read_text(encoding="utf-8").count("`TBD`"),
-                    "sessions": [s for s in self.sessions if touches(s, f)],
+                    "uncommitted": (f in self.project.changed)
+                    + self.project.dirty(beside),
+                    "tbd": source.read_text(encoding="utf-8", errors="replace").count(
+                        "`TBD`"
+                    ),
+                    "sessions": [
+                        s for s in self.sessions if touches(s, f) or touches(s, beside)
+                    ],
                 }
             )
         for f in paper_files:

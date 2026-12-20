@@ -472,7 +472,7 @@ def _handle_push(
             f"unknown remote {args.remote!r}: {_first_nonempty_line(url_proc.stderr)}",
             acli.ExitCode.NOT_FOUND,
         )
-    remote_url = " ".join(_redact_url(u) for u in url_proc.stdout.split())
+    remote_url = " ".join(_redact_url(u) for u in url_proc.stdout.splitlines() if u)
 
     checks: list[dict[str, Any]] = [
         {

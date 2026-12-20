@@ -46,6 +46,7 @@ class ProgramViewTest(unittest.TestCase):
             "research/mt/advisor/demo-handout-review.md": "# Review\n",
             "research/mt/paper-proposals.md": "# Proposals\n",
             "research/mt/papers/early.md": "# Outline\n\nResult: `TBD`\n",
+            "research/mt/papers/README.md": "# About these papers\n",
             "research/mt/papers/big/index.qmd": '---\ntitle: "Big paper"\n---\n',
             "research/mt/papers/big/CHANGELOG.md": "# Log\n\n## 2026-10-15: draft 1\n",
             "research/mt/papers/big/sections/_10-intro.qmd": "`TBD` and `TBD`\n",

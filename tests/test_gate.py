@@ -168,6 +168,13 @@ def test_record_names_the_push_url(tmp_path: Path) -> None:
     assert json.loads(proc.stdout)["remote_url"] == "/elsewhere/push.git"
 
 
+def test_record_keeps_a_push_url_containing_a_space(tmp_path: Path) -> None:
+    work, _ = _init_repo_with_remote(tmp_path)
+    _git(work, "remote", "set-url", "--push", "origin", "/else where/push.git")
+    proc = _run_gate("push", "--repo", str(work), "--dry-run")
+    assert json.loads(proc.stdout)["remote_url"] == "/else where/push.git"
+
+
 def test_run_splits_after_leading_global_flags() -> None:
     proc = _run_gate(
         "--acli-quiet", "run", "--action", "a", "--why", "w", "--dry-run", "--", "true"
