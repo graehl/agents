@@ -68,6 +68,13 @@ instead of being left out.
    `TBD`. Constructed data, such as injected defects or a filtered subset,
    has its construction procedure defined or linked.
 
+   A locator has to resolve in a fresh clone, so commit the scripts that
+   built the data and produced each reported number. Unless the project
+   places run code elsewhere, a directory beside the outline works:
+   `research/<program>/papers/<paper-slug>/scripts/`, which the paper
+   directory absorbs when the outline later moves to
+   `<paper-slug>/index.<source-extension>`.
+
    Lay result tables out like flat database tables: one row per measured
    arm, one fact per cell, and the evaluation condition (dataset, task,
    corruption set, method version) either in its own column on every row or

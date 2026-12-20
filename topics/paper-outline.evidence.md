@@ -88,4 +88,14 @@ at least a thick separator for the new condition or a different column for
 different task/eval", and "presentation akin to a (some normal form or just
 flat) db table would seem appropriate for keeping it clear for agents".
 
+## 2026-12-20 — run scripts beside the outline
+
+The scripts behind the same outline's synthetic-defect benchmarks were not
+committed anywhere in `~/draft`, so a reviewer could not check whether two
+rows of one table were scored on the same clips. graehl: outline authoring
+"can advise that scripts used for runs could be committed in a subdir related
+to the outline path". The `<paper-slug>/scripts/` location is my choice,
+picked because `paper-drafting` later relocates the outline into that
+directory; it is advice, and a project's own placement rule wins.
+
 Contributing-model: fable-5.2
