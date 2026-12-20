@@ -31,10 +31,10 @@ agentctl session that made it), uncommitted files, newest handoff, and recent
 agent sessions whose registered scope lies inside it. Below, a
 full-width row of expandable lists shows:
 - papers, linked to their built HTML when available, otherwise their source;
+  a `papers/<slug>.md` outline is listed with them, marked "(outline)";
 - field surveys, including those without a program charter;
 - sketches (`gaps/sketches/`), with each sketch's title as its tooltip;
 - handouts;
-- paper outlines;
 - other documents in the program's directory;
 - open gaps and private handoffs.
 
@@ -78,9 +78,11 @@ opens the program it points to and its ancestors. The
 repository root is the root program even without a `PROGRAM.md`. The
 shallowest `ROOT.md` focus heads the page as the project's current focus.
 
-The papers page lists each `papers/<slug>/index.qmd` project below the
-program: built outputs, latest `CHANGELOG.md` entry, last commit, open
-`` `TBD` `` count in its section fragments, and recent sessions; then the field
+The papers page lists each `papers/<slug>.md` outline and each
+`papers/<slug>/index.qmd` project below the program: built outputs (or
+"outline"), latest `CHANGELOG.md` entry, last commit, open `` `TBD` `` count
+in the outline or the project's section fragments, and recent sessions; then
+the field
 surveys below the program with their manifest sizes.
 
 ## Optional sections

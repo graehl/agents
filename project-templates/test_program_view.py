@@ -45,7 +45,7 @@ class ProgramViewTest(unittest.TestCase):
             "research/mt/demo-handout.md": "# Demo handout\n",
             "research/mt/advisor/demo-handout-review.md": "# Review\n",
             "research/mt/paper-proposals.md": "# Proposals\n",
-            "research/mt/papers/early.md": "# Outline\n",
+            "research/mt/papers/early.md": "# Outline\n\nResult: `TBD`\n",
             "research/mt/papers/big/index.qmd": '---\ntitle: "Big paper"\n---\n',
             "research/mt/papers/big/CHANGELOG.md": "# Log\n\n## 2026-10-15: draft 1\n",
             "research/mt/papers/big/sections/_10-intro.qmd": "`TBD` and `TBD`\n",
@@ -115,8 +115,10 @@ class ProgramViewTest(unittest.TestCase):
             mt["dates"]["research/mt/progress-2026-06-01.md"], "2026-06-01"
         )
         self.assertEqual(mt["documents"], ["research/mt/design.md"])
-        self.assertEqual(mt["outlines"], ["research/mt/papers/early.md"])
-        self.assertEqual([p["tbd"] for p in mt["papers"]], [2])
+        self.assertEqual(
+            [(p["title"], p["outline"], p["tbd"]) for p in mt["papers"]],
+            [("Outline", True, 1), ("Big paper", False, 2)],
+        )
         self.assertEqual([s["entries"] for s in mt["surveys"]], [2])
         self.assertEqual([h.name for h in mt["handoffs"]], ["current.md"])
         self.assertIsNotNone(mt["glossary"])

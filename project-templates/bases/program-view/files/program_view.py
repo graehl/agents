@@ -788,7 +788,9 @@ class Dashboard:
     # -- per-program collections ---------------------------------------------
 
     def papers(self, program: Program) -> list[dict[str, object]]:
-        """Papers in this program's subtree: `papers/<slug>/index.qmd` projects."""
+        """Papers in this program's subtree: `papers/<slug>/index.qmd` projects,
+        then `papers/<slug>.md` outlines. Each record's `source` is the file to
+        read and `scope` the path prefixes whose changes count as the paper's."""
         prefix = program.rel + "/" if program.rel else ""
         paper_files = [
             f
@@ -797,8 +799,35 @@ class Dashboard:
             and Path(f).name == "index.qmd"
             and Path(f).parent.parent.name == "papers"
         ]
-        self.project.prefetch_commits(str(Path(f).parent) for f in paper_files)
+        outline_files = [
+            f
+            for f in self.project.files
+            if f.startswith(prefix)
+            and f.endswith(".md")
+            and Path(f).parent.name == "papers"
+        ]
+        self.project.prefetch_commits(
+            [str(Path(f).parent) for f in paper_files] + outline_files
+        )
         found = []
+        for f in outline_files:
+            source = self.root / f
+            found.append(
+                {
+                    "path": source,
+                    "source": source,
+                    "scope": [f, f.removesuffix(".md") + "/"],
+                    "outline": True,
+                    "title": heading(source) or source.stem,
+                    "subtitle": "outline",
+                    "changelog": "",
+                    "outputs": [],
+                    "commit": self.project.last_commit(f),
+                    "uncommitted": self.project.dirty(f),
+                    "tbd": source.read_text(encoding="utf-8").count("`TBD`"),
+                    "sessions": [s for s in self.sessions if touches(s, f)],
+                }
+            )
         for f in paper_files:
             path = Path(f)
             paper = self.root / path.parent
@@ -814,6 +843,9 @@ class Dashboard:
             found.append(
                 {
                     "path": paper,
+                    "source": self.root / f,
+                    "scope": [rel + "/"],
+                    "outline": False,
                     "title": meta["title"] or path.parent.name,
                     "subtitle": meta["subtitle"],
                     "changelog": latest.group(1) if latest else "",
@@ -828,12 +860,6 @@ class Dashboard:
                 }
             )
         return found
-
-    def outlines(self, program: Program) -> list[str]:
-        """Paper outlines `papers/<slug>.md` owned by this program."""
-        return program.owned(
-            lambda f: Path(f).parent.name == "papers" and f.endswith(".md")
-        )
 
     def surveys(self, program: Program) -> list[dict[str, object]]:
         prefix = program.rel + "/" if program.rel else ""
@@ -938,14 +964,18 @@ class Dashboard:
         page = program.dir / "papers-index.html"
         rows = []
         for p in papers:
-            outputs = (
-                " · ".join(link(page, o, o.name) for o in p["outputs"]) or "not built"
+            outputs = " · ".join(link(page, o, o.name) for o in p["outputs"]) or (
+                "outline" if p["outline"] else "not built"
             )
             built = next((o for o in p["outputs"] if o.suffix == ".html"), None)
-            title = link(page, built, p["title"]) if built else esc(p["title"])
+            title = (
+                link(page, built or p["source"], p["title"])
+                if built or p["outline"]
+                else esc(p["title"])
+            )
             rows.append(
                 f'<tr><td><b>{title}</b><br><span class="dim">{esc(p["subtitle"])}</span>'
-                f"<br>{link(page, p['path'] / 'index.qmd', str(p['path'].relative_to(program.dir)))}</td>"
+                f"<br>{link(page, p['source'], str(p['path'].relative_to(program.dir)))}</td>"
                 f'<td data-label="Built">{outputs}</td><td data-label="Changelog">{esc(p["changelog"])}</td>'
                 f'<td data-label="Last change">{commit_cell(p["commit"], p["uncommitted"])}</td>'
                 f'<td class="num" data-label="Open TBDs">{p["tbd"]}</td>'
@@ -1018,7 +1048,6 @@ class Dashboard:
             "program": program,
             "depth": len(Path(program.rel).parts),
             "papers": papers,
-            "outlines": self.outlines(program) if enabled("papers") else [],
             "proposals": program.dir / "paper-proposals.md"
             if (program.dir / "paper-proposals.md").is_file()
             else None,
@@ -1117,13 +1146,13 @@ class Dashboard:
         lists = []
         if r["papers"]:
             for paper in r["papers"]:
-                source = (paper["path"] / "index.qmd").relative_to(self.root).as_posix()
+                source = paper["source"].relative_to(self.root).as_posix()
                 changed = max(
                     [self.activity(source)]
                     + [
                         self.activity(f)
                         for f in self.project.files
-                        if f.startswith(source.removesuffix("index.qmd"))
+                        if f.startswith(tuple(paper["scope"]))
                     ]
                     + [
                         datetime.fromisoformat(paper["commit"]["date"]).timestamp()
@@ -1140,9 +1169,9 @@ class Dashboard:
                 str(
                     next(
                         (o for o in p["outputs"] if o.suffix == ".html"),
-                        p["path"] / "index.qmd",
+                        p["source"],
                     ).relative_to(self.root)
-                ): p["title"]
+                ): p["title"] + (" (outline)" if p["outline"] else "")
                 for p in r["papers"]
             }
             lists.append(
@@ -1184,8 +1213,6 @@ class Dashboard:
             lists.append(
                 self.kind_list(page, "Handouts", r["handouts"], dates=r["dates"])
             )
-        if r["outlines"]:
-            lists.append(self.kind_list(page, "Paper outlines", r["outlines"]))
         if r["documents"]:
             lists.append(
                 self.kind_list(page, "Documents", r["documents"], dates=r["dates"])
@@ -1339,7 +1366,7 @@ def describe(root: Path) -> str:
         topics, gaps, sketches = r["counts"]
         lines.append(f"{program.rel or '.'}: {program.name}")
         lines.append(
-            f"  papers {len(r['papers'])}, outlines {len(r['outlines'])}, surveys {len(r['surveys'])},"
+            f"  papers {len(r['papers'])} ({sum(p['outline'] for p in r['papers'])} outlines), surveys {len(r['surveys'])},"
             f" handouts {len(r['handouts'])}, handoffs {len(r['handoffs'])}, documents"
             f" {len(r['documents'])}, topics {topics}, gaps {gaps}, sketches {sketches}"
             + (f", focus: {r['focus']}" if r["focus"] else "")

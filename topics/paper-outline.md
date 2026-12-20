@@ -16,9 +16,16 @@ mostly owed. Call that state an outline, not a draft, in its status line and
 in reports: `Status: outline`. It lives at the lightweight path
 [`paper-drafting`](paper-drafting.md) names,
 `research/<program>/papers/<paper-slug>.md`. Keep it at exactly that path: the
-program dashboard lists `papers/<slug>.md` files under **Paper outlines**
+program dashboard lists `papers/<slug>.md` files among the program's papers,
+marked as outlines, with their open `` `TBD` `` count
 ([`project-directory`](project-directory.md)), and a file placed elsewhere is
-not listed as one.
+not listed as a paper.
+
+A skeleton is an outline at its barest: claims and a plan with almost nothing
+measured. It is the same document at an earlier point, not a separate kind.
+A filled-in outline carries roughly the information of the finished paper.
+What polishing for a human reader adds is mostly the analysis and runs that
+having to make full sense to that reader forces.
 
 An outline may be opened directly from a promising result, without a proposal
 card. Its header then carries the three facts the card would have supplied,

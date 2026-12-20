@@ -98,4 +98,16 @@ to the outline path". The `<paper-slug>/scripts/` location is my choice,
 picked because `paper-drafting` later relocates the outline into that
 directory; it is advice, and a project's own placement rule wins.
 
+## 2026-12-20 — outlines listed with papers; "skeleton" defined
+
+graehl wants an outline to show in the project browser. The program dashboard
+already listed `papers/<slug>.md` in a separate "Paper skeletons" list; he
+chose to drop that section and define "skeleton" as "an extremely bare
+'outline'", reasoning that "the info value of an outline form paper that is
+fleshed out is roughly the same as a polished for human reader paper", except
+that polishing "triggers more analysis+runs due to the forcing function of
+having to really make sense to me, i.e. impact is mainly review/understanding
+driven". Outlines are now paper records in `program_view.py`, listed with the
+built papers and on the papers page with their open-`TBD` count.
+
 Contributing-model: fable-5.2
