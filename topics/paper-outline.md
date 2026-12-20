@@ -67,6 +67,15 @@ instead of being left out.
    paper's central idea is a row from the first revision, even while it is a
    `TBD`. Constructed data, such as injected defects or a filtered subset,
    has its construction procedure defined or linked.
+
+   Lay result tables out like flat database tables: one row per measured
+   arm, one fact per cell, and the evaluation condition (dataset, task,
+   corruption set, method version) either in its own column on every row or
+   fixed for the whole table and stated above it. Give each condition its own
+   table when its rows are not comparable with another's, and repeat that
+   condition's do-nothing baseline in it. Do not start a new condition
+   partway down a table with a label in the first column, or pack two arms
+   into one cell.
 6. **Takeaways.** One plain sentence per result, giving its direction against
    doing nothing and against the strongest baseline. A condition where the
    method is worse than doing nothing is stated in the same place and at the

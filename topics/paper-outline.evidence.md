@@ -76,4 +76,16 @@ Trace simulation before commit:
 
 Untested: no outline has yet been written under this topic.
 
+## 2026-12-20 — result tables as flat database tables
+
+The §3.3 table of the same outline held two benchmarks (FLEURS `cy`, then
+spontaneous `btb-40`) in one grid, the second introduced by a bold label in
+the first column, with one row packing two teachers as `28.52% / 57.74%`.
+graehl initially took the second block's Protocol 3 rows as measured on the
+first block's data, and suspected my review had done the same. His advice,
+now in the Evidence matrix part: "separate tables for separate conditions or
+at least a thick separator for the new condition or a different column for
+different task/eval", and "presentation akin to a (some normal form or just
+flat) db table would seem appropriate for keeping it clear for agents".
+
 Contributing-model: fable-5.2
