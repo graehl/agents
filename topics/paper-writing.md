@@ -77,6 +77,42 @@ Consult [`paper-attractiveness`](paper-attractiveness.md) only after this spine
 exists. Use its features to communicate a supported result or real community
 asset, not to manufacture importance.
 
+## Calibrate to the target venue and reader
+
+Once a target venue is chosen (and as general good writing even before lock-in),
+ground the manuscript's structure, visuals, and register in what that venue's
+reviewers actually expect:
+
+- **Verify venue rules up front ([`paper-venues`](paper-venues.md)):** check
+  the current call for exact page limits (including short/regular vs. long
+  tracks), which sections are exempt from the page limit (references,
+  acknowledgements, limitations, ethics/AI disclosure, appendices), and any
+  mandatory sections or desk-reject checks.
+- **Inspect 2–3 published venue exemplars:** locate well-regarded recent papers
+  in the target venue on related topics (covering both short and long length
+  targets when the venue offers both) and visually inspect their rendered PDFs.
+  Calibrate preamble/background length (how much field framing is expected
+  before the method), float and visualization conventions (pipeline diagrams,
+  compact tables, qualitative specimens), and narrative balance so the paper
+  reads like a native venue submission rather than an internal report or wall
+  of tables.
+- **Use audience-native terms and concrete specimens:** translate internal lab
+  metrics and arm codes into the venue's standard public terminology (e.g.,
+  normalized WER/CER and descriptive method names), keeping internal provenance
+  in footnotes or `.repro.md` riders. Keep abstracts focused on problem,
+  intervention, headline result, and operating boundary—leave low-level
+  statistical mechanics (such as bootstrap resample counts) in the body or
+  captions. For prompt-driven or LLM-in-the-loop methods, include a concrete
+  prompt and worked input/output specimen; for corpus/data papers, include a
+  corpus/source/license summary (main body or appendix as the venue permits)
+  and, when relevant, practical economics vs. reliable human effort.
+- **Open questions / future work by paper length (2026-12-21):** in long-form
+  papers, include a dedicated section naming the concrete questions raised by
+  the results but left unexamined (e.g., *Open Questions* or *Future Work*); in
+  short-form papers (such as 4-page regular conference submissions), keep that
+  discussion inline inside the discussion, limitations, or conclusion rather
+  than spending a standalone section on it.
+
 ## Account for compute, energy, and dollar cost
 
 Consider a compact compute, energy, and cost section for every empirical paper;
