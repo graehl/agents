@@ -7381,3 +7381,35 @@ configured for suggested rereads. Put it in the shared suggested block
 so a local override gets it too. An agy summary can carry an unusual
 venue constraint while ordinary triggers still fire. A partial read
 stays marked through compaction so Codex cannot count it as complete.
+
+## 2026-12-21 — Meeting tables: one technique per table, numbers in cells
+
+Contributing-model: fable-5.2
+
+Minutes before presenting `~/draft/research/progress-2026-12-21.md`, the
+user rejected its per-language tracker as hard to scan in the rendered
+page: seven columns by eight language rows, each cell a wrapped paragraph
+of model names, two metrics, and caveats. The existing rule asked for
+"scannable results tables" and did not prevent it. The user's stated
+preference (2026-12-21): language-code columns, one `<technique> gER` row,
+then explain or demonstrate the intervention, a section break, and the
+next technique recapping the previous row; tables mostly simple numbers;
+no "published" column; with LM and no-LM both commonly reported, show the
+shipped setting with RTF and a later table of RTF saved and error added
+without the LM. The rewrite at `~/draft` commit `7a6da4a6e` is the
+specimen; `progress-report.md` § Fan-out results states the form and
+`handout-writing.md` points to it for narrated material.
+
+Traces:
+
+- A week with one intervention on one language: no fan-out, so the
+  section does not fire and the ordinary `Now:` table stands.
+- Composite metric measured for two of five languages: the ladder uses
+  the denser metric and says so. In the specimen the ladder rows are ER3
+  for this reason, with gER3 only where it existed.
+- A status-heavy tracker (running, queued, kept shipped): the numbers go
+  in the ladder and the dispositions in one queue line, so nothing is
+  lost by dropping the status column.
+
+Unverified: the user had not yet seen the specimen rendered when this was
+recorded, and the form has been used once.

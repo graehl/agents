@@ -86,6 +86,13 @@ writer may change layout, annotation density, or interaction to preserve the
 requested information and visual weight across HTML and print; do not require
 the requester to research the package vocabulary first.
 
+When the material will be scrolled and narrated in a meeting and its
+results fan out over several languages or other parallel instances, use the
+one-small-table-per-technique ladder in
+[`progress-report`](progress-report.md#fan-out-results-one-small-table-per-technique-graehl-2026-12-21):
+instance columns, a `<technique> <metric>` row of plain numbers, the
+explanation under the table, and no prose or status in cells.
+
 Keep the displays inline where the claim is made. A final raw-results section
 may preserve breadth, but the effective illustration does not belong only at
 the end. Avoid a wall of weakly differentiated tables; each main-path display

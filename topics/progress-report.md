@@ -139,6 +139,45 @@ cells carry the room; prose supplies the speaking notes and caveats. Concretely:
   text must still recover the conclusions, discussion prompts, and triage
   verdicts.
 
+## Fan-out results: one small table per technique (graehl, 2026-12-21)
+
+When a thread applies a sequence of interventions to several parallel
+instances (languages, domains, model sizes), do not build one wide table
+with a row per instance and prose in the cells. A cell holding a model
+name, two metrics, an arrow, and a caveat wraps to ten lines in the
+rendered page and cannot be scanned while someone is talking. Present a
+ladder instead:
+
+- **Columns are the instances** under their short codes (two-letter
+  language codes). **Rows are `<technique codename> <metric>`.** A cell is
+  one plain number: a delta or an absolute value, with the table saying
+  once which it is, which direction is better, and what an empty mark
+  means.
+- **One technique per table.** Under it, two to four bullets explain or
+  demonstrate the intervention: the eval sets behind the columns, the one
+  before/after pair worth saying aloud, and why an instance is missing.
+  Model names, corpus sizes, and caveats go in these bullets, never in a
+  cell.
+- **Separate techniques with a horizontal rule or subheading.** The next
+  table repeats the earlier technique rows above its new bold row, so the
+  room sees the accumulated effect without scrolling back.
+- **No status, "published", or history columns.** Disposition belongs in
+  the `Planned:` line or a one-line queue under the ladder.
+- **Close with the shipped configuration** per instance: the headline
+  error metrics plus the cost metric (RTF, latency, size). When an optional
+  component is routinely reported both ways (with and without the language
+  model), the shipped table shows the shipped setting, and one following
+  table shows what dropping the component saves in cost and adds in error.
+
+Use the metric the room uses. An internal product composite retired from
+papers is still the right row label here. When that metric exists for only
+some rows, show the denser metric in the ladder and say so instead of
+leaving most cells empty.
+
+Specimen: § 1 "Per-language ASR data-cleaning & CPT ladder" of
+`~/draft/research/progress-2026-12-21.md` (commit `7a6da4a6e`), which
+replaced a seven-column, eight-row tracker of this kind.
+
 ## Self-contained terms (export targets)
 
 Reports get pasted into Confluence, emailed, and printed; repo-relative
