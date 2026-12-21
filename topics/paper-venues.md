@@ -9,6 +9,10 @@ Governs: choosing a target conference/journal, configuring a venue build, or che
 
 Verify the current cycle's official Call for Papers and style package before
 upload; dates and rules below were verified **2026-12-03** for the 2027 cycle.
+Per-venue exemplar audits and detailed submission guides live under
+`topics/venues/<venue>.md` (created/refreshed via
+[`paper-venue-guide`](paper-venue-guide.md); e.g.,
+[`venues/interspeech.md`](venues/interspeech.md)).
 Mechanical PDF checks and `qmd-venue-pdf` adapter mechanics live in
 [`document-writing-printable`](document-writing-printable.md).
 

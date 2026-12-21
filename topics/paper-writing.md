@@ -83,6 +83,13 @@ Once a target venue is chosen (and as general good writing even before lock-in),
 ground the manuscript's structure, visuals, and register in what that venue's
 reviewers actually expect:
 
+- **Load or create the per-venue submission guide
+  ([`paper-venue-guide`](paper-venue-guide.md)):** check
+  `~/agents/topics/venues/<venue>.md` (e.g.,
+  [`venues/interspeech.md`](venues/interspeech.md)). If none exists for the
+  target venue—or its verification date predates the current cycle—create or
+  refresh it following [`paper-venue-guide`](paper-venue-guide.md) before
+  drafting section prose or locking floats.
 - **Verify venue rules up front ([`paper-venues`](paper-venues.md)):** check
   the current call for exact page limits (including short/regular vs. long
   tracks), which sections are exempt from the page limit (references,
