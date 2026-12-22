@@ -158,9 +158,13 @@ separate concrete keepers from full-stack baggage:
 
 - **Slipshow v0.13.0** (`43 ms` compile, `4.0 MB` self-contained HTML: ~163 KB
   JS runtime + embedded MathJax/fonts): **Keep** its action-on-target camera
-  vocabulary (`pause`, `up`, `focus`, `reveal`) and natural mobile-friendly
-  vertical flow. Reject as base runtime (linear scripted scrolling only, no
-  `Down` stacks, no typed beat schema or HMR mutual editor).
+  vocabulary (`pause`, `down`, `up`, `focus`, `reveal`) and natural
+  mobile-friendly vertical flow—in a scrolled talk, `down(target)` is the
+  natural default move to keep prior context visible above, while `up(target)`
+  marks a main-level transition that intentionally drops previous context.
+  Useful as an initial **projection target**; reject as sole long-term runtime
+  (linear scripted scrolling only, no `Down` detour stacks, no typed beat
+  schema or HMR mutual editor).
 - **Quarto 1.9.38 + Reveal.js (`scroll-view`) + Closeread** (`~1.9 s` compile,
   `3.3 MB` Reveal / `1.2 MB` Closeread; already our paper-authoring stack):
   **Keep** shared data/scripts/figures/citations with Quarto papers, and
@@ -493,13 +497,16 @@ virtual conference uploads, or async sharing):
 Main focus is a workflow that yields **better-written, talk-ready conference
 papers**; auto-YouTube is the high-priority ancillary target.
 
-1. **Stage 1 — Core schema, authoring workflow, and static views (main
-   focus):** formal beat/manifest schema, `paper-outline` → talk workflow,
-   lean custom Stage (3-key `Back`/`Forward`/`Down`) + hybrid Unrolled viewer
-   (static HTML+JS), HMR mutual editor (standalone + YA app pane) with
-   element-bound inline canvas annotations, and headless geometry audit. Pilot
-   on one real paper outline, then graduate durable authoring contracts into
-   `topics/paper-talk.md`.
+1. **Stage 1 — Core schema, authoring workflow, and initial projection + static
+   views (main focus):** own the formal beat/manifest schema and
+   `paper-outline` → talk workflow. Initially **project down** from our formal
+   source to existing viewers (Slipshow for scrolled talks, Quarto Closeread
+   for 2-column unrolled output) to validate authoring fast with minimal
+   runtime code, then introduce the lean custom Stage (3-key
+   `Back`/`Forward`/`Down`) + hybrid Unrolled viewer, HMR mutual editor
+   (standalone + YA app pane) with element-bound inline canvas annotations,
+   and headless geometry audit. Pilot on one real paper outline, then graduate
+   durable authoring contracts into `topics/paper-talk.md`.
 2. **Stage 2 — Bullet-first performance & auto-YouTube (high-priority
    ancillary):** bullet-first `speakerNotes` → realized/spoken narration
    (supervised out-loud human read-through with in-stream meta-asides +
