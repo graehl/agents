@@ -53,13 +53,17 @@ paragraph-by-paragraph compression of a finished written manuscript.
      beat, available `Down` depth, pacing/slack, out-of-band cues, Q&A queue.
   3. **Published online views (alternate builds from the same file format):**
      - **Unrolled viewer** (blog/online default): skimmable, scrollable, and
-       expandable (not page-advance), unfolding the main spine with a
-       **2-column sticky-visual + scrolling-notes** layout (scrollytelling
-       pattern, pinning the visual to the top on narrow screens). All lightly
+       expandable (not page-advance), unfolding the main spine with a calm
+       **2-column visual + notes** layout—avoiding distracting scroll-rate
+       mismatches or continuous scroll-linked animations. Where a visual can
+       reflow cleanly, reflow it to minimize off-vertical alignment; when a
+       visual is delicately arranged or has relative spatial geometry that
+       must stay intact and width is tight (e.g. portrait phone), fall back to
+       stacking the preserved visual above and notes below. All lightly
        polished (not full-prose) `speakerNotes` stay visible and searchable
        (no hidden tooltips or gutter leader lines), linked to visual regions
-       via numbered/color-coded badges where scrolling or hovering drives the
-       sticky visual through the same `speakerNotes[i].highlights`
+       via numbered/color/feature-coded pills where selecting/stepping drives
+       the visual through the same `speakerNotes[i].highlights`
        spotlight/expansion states used on Stage; `Down` detours and full
        figures/tables appear as explicit inline disclosure blocks (no
        unguessable click-to-expand targets). The same clicker/keyboard
