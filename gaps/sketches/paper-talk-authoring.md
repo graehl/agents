@@ -243,6 +243,11 @@ model enforces a **short/stage version** by construction:
   - *Variable-font axis transitions*: animate `GRAD` (optical grade) for
     reflow-free emphasis (no width change or line-wrap jumps) and subtle
     `CASL`/`slnt`/`opsz` shifts for focal voice changes.
+  - *Nested visual internals*: nested image, stroke/hand-drawn, SVG, and 3D
+    components can also expose internal spatial anchors and lighting (e.g.
+    SVG node IDs, normalized region masks over images/strokes, or 3D scene
+    node highlights/spotlights)—mechanically trickier than flat DOM nodes,
+    but addressable through the same `highlights[]` target contract.
 - **Pace-sweeping highlights (with or without ASR)**: focal highlights,
   lighting, and typographic emphasis sweep smoothly across the visual
   highlight locations attached to each `speakerNotes` line—either aligned
