@@ -90,10 +90,12 @@ Governs: surveying a research field, mapping its frontier, fetching related work
     to section/table/page locators), and (5) **composability & skeptics'
     notes** (interactions/conflicts such as FP8/FSDP/memory plus unverified
     claims, confounds, and weak baselines).
-  - **Layer 2 — Primary artifact pointers & extract (`papers.yaml`, source
-    URLs, pinned code SHAs, and `related-work/extract/<key>/`):** durable
-    links to primary sources and page/section locators, plus the full-text
-    extract read on demand rather than routinely traversed.
+  - **Layer 2 — Primary artifact pointers & optional extract (`papers.yaml`,
+    source URLs, pinned code SHAs, and—when a grounded field survey persists
+    one—`surveys/<field-slug>/related-work/extract/<key>/`):** durable links
+    to primary sources and page/section locators, plus a link to the persisted
+    full-text extract whenever a grounded survey keeps one (read on demand
+    rather than routinely traversed).
 - **Standalone paper reads ("extract / read this paper") leave a durable
   Layer 0+1+2 packet.** Reading or extracting a paper outside a field survey
   writes a committed `<key>.md` packet using the same Layer 0/1/2 structure.
