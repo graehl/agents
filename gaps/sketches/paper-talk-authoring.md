@@ -58,8 +58,11 @@ paragraph-by-paragraph compression of a finished written manuscript.
 - **Audience register (specialist room vs. "HN reader" cut).** Fundamentally
   the same audience—even fatigued experts in a conference room want a crisp
   hook and visual mental model before formalism. The real deltas for a
-  specialist room are narrow: (1) standard field terms and compact math
-  notation are more likely to carry immediate value without unpacking, and
+  specialist room are narrow: (1) standard-for-field terms and compact math
+  notation are more likely to carry immediate value without unpacking (fresh
+  notation or coined definitions may still be necessary on stage, and should
+  always take a tutorial bent—shown alongside a concrete example or
+  visualization rather than as a bare symbolic definition), and
   (2) brief **cite tags** as related material is introduced add orientation,
   *strictly* for well-known citations the room will recognize (unrecognized
   cites add clutter on stage and belong in `Down` notes or the paper). A
