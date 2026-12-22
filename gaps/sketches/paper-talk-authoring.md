@@ -218,10 +218,19 @@ schema, cleanly separating the **deck graph**, **per-beat modules**, and
 
 ### Stage-density contract for figure-like items
 
+A 10–25 minute talk is **attention-budget-constrained** rather than
+page-budget-constrained, so it typically carries **more visual specimens**
+than a 4–8 page paper on the same work (worked examples for fresh notation,
+intuition diagrams, single-claim chart slices, failure cases)—each **much
+sparser** than a paper figure (the write-after paper later selects and packs
+the strongest specimens into denser multi-panel figures).
+
 Dumping a hyper-dense paper figure (multi-panel subplots, many series, tiny
-legends, large tables) onto the Stage forces the audience into visual
-decipherment and alignment—pulling attention away from the speaker. The data
-model enforces a **short/stage version** by construction:
+legends, large tables) onto the Stage—or showing a sharp, surprising visual
+*before* verbally contextualizing it—forces the audience into visual
+decipherment and alignment, reducing retention of what is said. The data
+model enforces a **short/stage version** and **context-before-sharpness** by
+construction:
 
 - **Stage view vs. full view**: every `figure`, `table`, or `diagram` element
   on the main spine specifies either a **stage projection** over the shared
@@ -229,6 +238,11 @@ model enforces a **short/stage version** by construction:
   `step`) or a dedicated simplified `stage` graphic distinct from the `full`
   paper asset. Raw paper figures/tables on the main spine without a stage
   projection (or explicit `simple: true`) are flagged by the schema/linter.
+- **Extreme blur-first for complex items**: when a complex visual enters
+  while the speaker is still establishing context, render it **heavily
+  blurred** (silhouette only—no readable labels or curves to decipher
+  prematurely) and smoothly de-blur it (whole or region-by-region via mask)
+  only as the speaker explains each part.
 - **Persistent visual environment + dynamic signaling over rapid churn or
   laser pointers**: for multi-part technical explanations, prefer establishing
   one stable visual environment and spending structured minutes stepping
