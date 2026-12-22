@@ -89,12 +89,18 @@ overhead between visual geometry and source code:
   and agent file edits hot-swap in place while preserving the active beat and
   `Down` depth, avoiding the reload-and-reinterpret friction of a static
   browser-loaded script.
-- **Lean, task-focused presentation runtime.** Decouple the HMR authoring
-  shell from the presentation runtime. Presenting does not depend on a heavy
-  slide framework (Reveal.js, Slidev, etc.); it uses a small, purpose-built
-  runtime we define around the 3-key state machine, state-diff transitions,
-  Stage/HUD/Reader views, and the local state stream, exporting to a
-  zero-Wi-Fi bundle.
+- **Lean presentation runtime + two delivery modes.** Presenting does not
+  depend on a heavy third-party slide framework (Reveal.js, Slidev, etc.); it
+  uses a small, purpose-built runtime we define around the 3-key state
+  machine, state-diff transitions, Stage/HUD/Reader views, and the local state
+  stream. That runtime runs in two modes:
+  - *Standalone bundle mode*: compiled to a self-contained zero-Wi-Fi bundle
+    with no dev server or authoring dependencies (for archival, sharing, or
+    hostile conference Wi-Fi).
+  - *Live-agent presentation mode*: Stage/HUD served directly as a mode of the
+    full HMR authoring shell (with the full library set and agent bridge
+    live), enabling on-the-fly beat edits, plots, and synthesis during Q&A or
+    discussion.
 
 ## Inline on-canvas feedback protocol
 
@@ -143,17 +149,18 @@ protocol:
   - *Implicit speech-to-outline alignment* (always on, local small model):
     tracks spoken position against the beat graph without stealing clicker
     control; drives pacing and omission checks.
-  - *Live presentation-edit (+ navigate/search) agent (online-enhanced)*:
-    since the presenting device is normally a networked laptop, optionally
-    route voice or typed commands to a live agent that can **navigate and
-    search** across beats, paper source, and repo artifacts (*"jump to the
-    ablation table"*, *"show the kernel from `trainer.py`"*) and **edit or
-    synthesize beats on the fly** during Q&A or discussion (*"plot A vs. B
-    from the eval CSV"*, *"highlight that outlier row"*, *"sketch a quick
-    comparison diagram"*). Because the runtime shares the HMR mutual-editor
-    architecture, live edits hot-swap cleanly; a HUD preview-before-project
-    toggle prevents projecting half-baked frames. Core playback, 3-key
-    navigation, and local ASR still degrade gracefully with zero Wi-Fi.
+  - *Live presentation-edit (+ navigate/search) agent (live-agent mode)*:
+    when presenting from a networked laptop in **live-agent presentation
+    mode** (running as a presentation mode of the full HMR authoring shell so
+    all authoring libraries and the agent bridge are present), route voice or
+    typed commands to an agent that can **navigate and search** across beats,
+    paper source, and repo artifacts (*"jump to the ablation table"*, *"show
+    the kernel from `trainer.py`"*) and **edit or synthesize beats on the
+    fly** during Q&A or discussion (*"plot A vs. B from the eval CSV"*,
+    *"highlight that outlier row"*, *"sketch a quick comparison diagram"*).
+    Edits hot-swap cleanly via HMR, with a HUD preview-before-project toggle
+    to avoid projecting half-baked frames. Core playback, 3-key navigation,
+    and local ASR still work offline (or via the standalone bundle).
 - **Out-of-band cues and room telemetry:**
   - *Dynamic time-budgeting*: each beat carries an estimated duration and a
     cuttability tag (`core`, `trim`, `detour`). Elapsed time + speech-aligned
