@@ -123,7 +123,11 @@ schema, cleanly separating the **deck graph**, **per-beat modules**, and
      `hud: { bridgeToNext, cues }`.
    - *Stage composition*: semantic `layout` slot + typed `elements[]`, each
      with a stable semantic `id` and optional declarative `steps` (state-diff
-     overrides for progressive focus).
+     overrides for progressive focus). Beats are **aspect-free /
+     reflow-capable by default**—since most beats do not depend on fixed 16:9
+     pixel coordinates—and explicitly flag `preserveSpatial` only when a
+     diagram has load-bearing 2D spatial relationships that must stay intact
+     across viewports (Stage, Explorer, and Unrolled).
    - *Depth*: `down[]` stack of child beats (derivations, full tables,
      ablations, code, failure cases).
 3. **Sidecars (outside the talk source)**: `.feedback/annotations.jsonl` for
