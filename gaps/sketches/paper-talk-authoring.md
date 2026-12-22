@@ -281,10 +281,15 @@ read-through into a rewarding, instrumented pass:
   - *Free-ramble / semantic-follow mode (opt-in)*: an experimental mode for a
     speaker with strong command of the material backed by a rich arsenal of
     beats—the speaker rambles in whatever order fits the room while the
-    runtime continuously matches speech to the beat graph, either queuing
-    high-confidence jump candidates on the HUD for one-tap confirmation or
-    auto-jumping with hysteresis. Unpredictable, but expressive when
-    appropriate.
+    runtime continuously matches speech to the beat graph. Two viable display
+    modes:
+    - *Private-HUD default*: queue the top \(n\) candidate jump beats on the
+      Presenter HUD for one-tap confirmation while keeping the Stage clean.
+    - *Shared-stage perimeter mode*: shrink the current frame slightly on the
+      presentation screen and surface \(n\) next candidates semi-legibly
+      around its perimeter, letting the presenter interact with the same
+      display as the audience (selecting one explicitly, or auto-jumping to
+      the top match with hysteresis if none is chosen).
   - *Live presentation-edit (+ navigate/search) agent (live-agent mode)*:
     when presenting from a networked laptop in **live-agent presentation
     mode** (running as a presentation mode of the full HMR authoring shell so
