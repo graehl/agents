@@ -62,7 +62,9 @@ paragraph-by-paragraph compression of a finished written manuscript.
        sticky visual through the same `speakerNotes[i].highlights`
        spotlight/expansion states used on Stage; `Down` detours and full
        figures/tables appear as explicit inline disclosure blocks (no
-       unguessable click-to-expand targets).
+       unguessable click-to-expand targets). The same clicker/keyboard
+       navigation (`Back`/`Forward`/`Down`) remains usable alongside
+       scrolling (brief top-of-page keybind onboarding hint TBD).
      - **Explorer view**: an interactive variant of the presenter interface
        preserving live widgets, beat/depth map, `Back`/`Forward`/`Down`
        traversal, search/jump, and an optional synced narration/transcript
