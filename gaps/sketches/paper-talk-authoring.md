@@ -94,9 +94,11 @@ overhead between visual geometry and source code:
   uses a small, purpose-built runtime we define around the 3-key state
   machine, state-diff transitions, Stage/HUD/Reader views, and the local state
   stream. That runtime runs in two modes:
-  - *Standalone bundle mode*: compiled to a self-contained zero-Wi-Fi bundle
-    with no dev server or authoring dependencies (for archival, sharing, or
-    hostile conference Wi-Fi).
+  - *Standalone bundle mode (starting point)*: compiled to static HTML+JS—a
+    self-contained zero-Wi-Fi bundle with no dev server or authoring
+    dependencies (for archival, sharing, or hostile conference Wi-Fi). Non-web
+    viewers (e.g. native, video, or glasses renderers) may be added later on
+    top of the same beat graph / state stream, starting with static HTML+JS.
   - *Live-agent presentation mode*: Stage/HUD served directly as a mode of the
     full HMR authoring shell (with the full library set and agent bridge
     live), enabling on-the-fly beat edits, plots, and synthesis during Q&A or
