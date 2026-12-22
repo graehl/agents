@@ -238,11 +238,13 @@ construction:
   `step`) or a dedicated simplified `stage` graphic distinct from the `full`
   paper asset. Raw paper figures/tables on the main spine without a stage
   projection (or explicit `simple: true`) are flagged by the schema/linter.
-- **Extreme blur-first for complex items**: when a complex visual enters
-  while the speaker is still establishing context, render it **heavily
-  blurred** (silhouette only—no readable labels or curves to decipher
-  prematurely) and smoothly de-blur it (whole or region-by-region via mask)
-  only as the speaker explains each part.
+- **Extreme blur-first & selective unblurring (inverse of highlighting)**:
+  when a complex visual enters while the speaker is still establishing
+  context, render it **heavily blurred** (silhouette only—no readable labels
+  or curves to decipher prematurely), then **unblur each element as it is
+  mentioned** (via `speakerNotes[i].highlights[]` masks/targets). Unmentioned
+  parts stay unreadable so they cannot steal attention; previously explained
+  parts can remain sharp or settle into softly dimmed context.
 - **Persistent visual environment + dynamic signaling over rapid churn or
   laser pointers**: for multi-part technical explanations, prefer establishing
   one stable visual environment and spending structured minutes stepping
