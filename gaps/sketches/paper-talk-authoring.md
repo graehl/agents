@@ -97,9 +97,9 @@ paragraph-by-paragraph compression of a finished written manuscript.
        emphasis on mouseover** (hovering either a note or a visual region
        softly lights its counterpart; on touchscreens, tap-to-highlight
        dismisses on a second tap with zero reflow—except split-pane
-       adjustment when needed on very small screens—and never accidentally
-       triggers navigation or `Down` expansions) and where selecting/stepping
-       drives
+       adjustment when the figure and all its notes do not fit on a very small
+       screen—and never accidentally triggers navigation or `Down` expansions)
+       and where selecting/stepping drives
        the visual through the same `speakerNotes[i].highlights`
        spotlight/expansion states used on Stage; `Down` detours and full
        figures/tables appear as explicit inline disclosure blocks (no
