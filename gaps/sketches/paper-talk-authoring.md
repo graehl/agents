@@ -516,11 +516,12 @@ virtual conference uploads, or async sharing):
   `Down` inclusion rules to render multiple cuts (e.g. 5-minute lightning
   summary vs. 15-minute conference talk) from the same talk file.
 - **Tweet-thread publication bundle**: project main-spine beats into a
-  ready-to-post thread of `<280`-character posts (distilled from each beat's
-  headline and `speakerNotes` bullets, closing with the hosted unrolled-talk
-  and paper links), each paired with either a static stage image or a short
-  looping/mouseover video animation rendered from the beat's focal state
-  transition via the same headless Chromium + FFmpeg pipeline.
+  ready-to-post thread of short posts (strictly `<280` characters, typically
+  much shorter—distilled from each beat's headline and `speakerNotes`
+  bullets, closing with the hosted unrolled-talk and paper links), each paired
+  with either a static stage image or a short looping/mouseover video
+  animation rendered from the beat's focal state transition via the same
+  headless Chromium + FFmpeg pipeline.
 
 ## Staged delivery plan
 
