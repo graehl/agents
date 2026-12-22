@@ -80,9 +80,19 @@ overhead between visual geometry and source code:
   spoken explanation; local ASR transcribes it, and the agent segments the
   argument into a main spine + `Down` detours with initial visuals so
   authoring starts by editing a live canvas rather than a blank deck.
-- **Format candidate:** thin TSX/MDX + Vite (instant HMR, trivial `data-src`
-  injection, native D3/Canvas/KaTeX/CodeMirror, offline single-file export via
-  `vite-plugin-singlefile`) vs. zero-framework HTML + Web Components.
+- **HMR mutual editor (standalone or YA app pane).** Use existing HMR
+  tooling (e.g. Vite HMR) to host a live *mutual* authoring interface—either
+  standalone in a browser or embedded in the Yep Anywhere (YA) app pane
+  beside the agent conversation. Both human direct-manipulation/inline pins
+  and agent file edits hot-swap in place while preserving the active beat and
+  `Down` depth, avoiding the reload-and-reinterpret friction of a static
+  browser-loaded script.
+- **Lean, task-focused presentation runtime.** Decouple the HMR authoring
+  shell from the presentation runtime. Presenting does not depend on a heavy
+  slide framework (Reveal.js, Slidev, etc.); it uses a small, purpose-built
+  runtime we define around the 3-key state machine, state-diff transitions,
+  Stage/HUD/Reader views, and the local state stream, exporting to a
+  zero-Wi-Fi bundle.
 
 ## Inline on-canvas feedback protocol
 
@@ -114,9 +124,11 @@ protocol:
 
 ## Live presentation runtime
 
-- **Zero-Wi-Fi local bundle.** Everything (fonts, assets, live widgets, local
-  ASR) runs off `localhost` in the browser, with Stage and Presenter HUD
-  windows synced via `BroadcastChannel` or a local WebSocket.
+- **Zero-Wi-Fi local bundle, minimal runtime.** The built talk runs off
+  `localhost` in a browser on our own lightweight presentation runtime (no
+  third-party slide framework), with bundled fonts, assets, live widgets, and
+  local ASR, and Stage/Presenter HUD windows synced via `BroadcastChannel` or
+  a local WebSocket.
 - **3-key clicker state machine (`Back` / `Forward` / `Down`):**
   - `Forward`: advances to the next beat on the *main spine* (if currently
     inside a `Down` detour, pops cleanly back to the next main beat so the
@@ -184,9 +196,9 @@ NEXT → Why rank-16 plateaus
 
 ## Unresolved
 
-- Whether the authoring source should be TSX/MDX + Vite or a lighter
-  zero-build HTML + Web Components format (especially for sharing a self-
-  contained talk artifact).
+- Exact beat-definition syntax (e.g. thin TSX/MDX vs. a small typed TS/HTML
+  DSL) that keeps authoring ergonomic under HMR while keeping the compiled
+  presentation runtime minimal.
 - How interactive widgets (live plots, parameter sweeps) degrade in the async
   reader view and in static PDF export when a venue demands slide PDFs.
 - Whether `Down` detours should allow nested depth (>1 level) or stay flat
