@@ -45,12 +45,15 @@ paragraph-by-paragraph compression of a finished written manuscript.
      live widgets, zero chrome, continuous state transitions.
   2. **Presenter HUD** (laptop/tablet window or AR glasses): current/next
      beat, available `Down` depth, pacing/slack, out-of-band cues, Q&A queue.
-  3. **Reader / explorer view**: both a scrollable handout view and an
-     interactive **explorer version of the presenter interface** for someone
-     encountering the talk asynchronously—preserving the live widgets,
-     beat/depth map, `Back`/`Forward`/`Down` exploration, search/jump, and an
-     optional synced narration/transcript drawer, instead of flattening the
-     talk into an unreadable 90-slide build-step PDF.
+  3. **Published online views (alternate builds from the same file format):**
+     - **Unrolled viewer** (blog/online default): skimmable, scrollable, and
+       expandable (not page-advance), unfolding the main spine vertically with
+       `Down` detours and full figures/tables collapsed into inline expandable
+       sections alongside the `speakerNotes` text.
+     - **Explorer view**: an interactive variant of the presenter interface
+       preserving live widgets, beat/depth map, `Back`/`Forward`/`Down`
+       traversal, search/jump, and an optional synced narration/transcript
+       drawer—avoiding the unreadable 90-slide build-step PDF.
 
 ## Formal data model and stage-density contract
 
