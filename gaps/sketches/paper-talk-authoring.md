@@ -151,6 +151,31 @@ components should be reused rather than reinvented:
     `Mentra-Community/MentraOS` + `TeleprompterOnSmartGlasses`,
     `elvisoliveira/g1-open-teleprompter`.
 
+### Hands-on evaluation (2026-12-22) and keepers
+
+Installed and tested the top real-speaker engines locally in scratch to
+separate concrete keepers from full-stack baggage:
+
+- **Slipshow v0.13.0** (`43 ms` compile, `4.0 MB` self-contained HTML: ~163 KB
+  JS runtime + embedded MathJax/fonts): **Keep** its action-on-target camera
+  vocabulary (`pause`, `up`, `focus`, `reveal`) and natural mobile-friendly
+  vertical flow. Reject as base runtime (linear scripted scrolling only, no
+  `Down` stacks, no typed beat schema or HMR mutual editor).
+- **Quarto 1.9.38 + Reveal.js (`scroll-view`) + Closeread** (`~1.9 s` compile,
+  `3.3 MB` Reveal / `1.2 MB` Closeread; already our paper-authoring stack):
+  **Keep** shared data/scripts/figures/citations with Quarto papers, and
+  borrow **Closeread's** declarative focus-effects grammar (`scale-by`,
+  `pan-to`, `hl-lines`, `focus-on`) for `speakerNotes[i].highlights[]`. Reject
+  as live talk runtime (~2 s full Pandoc rebuild breaks instant mutual HMR
+  editing; Reveal and Closeread are separate formats).
+- **Slidev** (`2,450` npm packages resolved just for `@slidev/cli` + default
+  theme): **Keep** only the standalone ideas/components—Vite HMR dev shell and
+  `shiki-magic-move` (usable standalone for code morphing without Slidev/Vue).
+- **Confirmed lightweight component keepers:** `shiki-magic-move` (code
+  morphing), `KaTeX` (fast small math over MathJax), `even-g1-web` (BLE G1
+  HUD), `faster-whisper` + `guidalleprane/prompter` fuzzy alignment pattern,
+  and `Manim`/`tldraw` strictly as optional embedded beat widgets.
+
 ### Proposed file type (3-layer typed schema)
 
 A talk is a directory (or compiled JSON manifest) validated by a formal
@@ -167,11 +192,11 @@ schema, cleanly separating the **deck graph**, **per-beat modules**, and
      `paper-outline`), `defines` / `requires` (symbols/terms, powering live
      omission checks on the HUD).
    - *Pacing, speaker notes & HUD*: `timing: { estSec, priority: core | trim | detour }`,
-     `speakerNotes`: ordered list of note lines (initial agent-authored lines
-     may be verbatim readable text, with optional skimmable presenter bullets
-     alongside), where **each speaker note line specifies at minimum its own
-     visual highlight locations** (`highlights[]` targeting `elementId`s,
-     equation terms, plot series, or canvas regions); plus
+     `speakerNotes`: ordered list of **outline/bullet-form** note items (the
+     primary specification of narration, optionally paired with realized
+     spoken text when performed), where **each speaker note item specifies at
+     minimum its own visual highlight locations** (`highlights[]` targeting
+     `elementId`s, equation terms, plot series, or canvas regions); plus
      `hud: { bridgeToNext, cues }`.
    - *Stage composition*: semantic `layout` slot + typed `elements[]`, each
      with a stable semantic `id` and optional declarative `steps` (state-diff
@@ -429,20 +454,24 @@ targets, deterministic HTML/Canvas state transitions, and timing/priority
 metadata, a talk can be **performed automatically into video** (for YouTube,
 virtual conference uploads, or async sharing):
 
-- **Audio track**: synthesize per-line speech via TTS (or reuse the human
-  speaker's recorded out-loud read-through), using word-level timestamps to
-  drive exact `highlights[]` sweeps, state-diff transitions, and natural
-  visual-digestion pauses.
+- **Audio track (bullet-first realization)**: specify narration first as
+  concise `speakerNotes` bullets, then realize and speak it as a human
+  presenter would—either via a human recorded out-loud performance or
+  agent-realized speech + TTS—using word-level timestamps to drive exact
+  `highlights[]` sweeps, state-diff transitions, and natural visual-digestion
+  pauses.
 - **Deterministic render & YouTube upload bundle**: capture the Stage
   deterministically via headless Chromium (virtual-time frame stepping) +
   FFmpeg, emitting a turnkey package for authors putting a paper on YouTube:
   muxed video with embedded chapter bookmarks, a generated 1280×720
   **thumbnail** (rendered from the talk's focal visual + short headline),
-  SRT/VTT captions straight from `speakerNotes`, a ready-to-paste
-  **description** (prominently featuring the published **unrolled viewer
-  URL**—GitHub Pages or self-hosted—plus paper/code links and the timestamped
-  outline/chapters `00:00 ...`), and an optional **pinned-comment** draft
-  (e.g. unrolled-talk link, key takeaways, `Down` deep-dives, or Q&A prompts).
+  **bullet-default subtitles** (concise `speakerNotes` bullets as the clean
+  default caption view, alongside optional verbatim SRT/VTT captions), a
+  ready-to-paste **description** (prominently featuring the published
+  **unrolled viewer URL**—GitHub Pages or self-hosted—plus paper/code links
+  and the timestamped outline/chapters `00:00 ...`), and an optional
+  **pinned-comment** draft (e.g. unrolled-talk link, key takeaways, `Down`
+  deep-dives, or Q&A prompts).
 - **YouTube-wrapped interactive companion (working around YouTube's link
   limits)**: YouTube restricts clickable video-surface overlays (Info Cards
   require Partner Program for external links and cannot jump to an external
@@ -453,6 +482,34 @@ virtual conference uploads, or async sharing):
 - **Duration cuts from one source**: filter by beat `timing.priority` and
   `Down` inclusion rules to render multiple cuts (e.g. 5-minute lightning
   summary vs. 15-minute conference talk) from the same talk file.
+
+## Staged delivery plan
+
+Main focus is a workflow that yields **better-written, talk-ready conference
+papers**; auto-YouTube is the high-priority ancillary target.
+
+1. **Stage 1 — Core schema, authoring workflow, and static views (main
+   focus):** formal beat/manifest schema, `paper-outline` → talk workflow,
+   lean custom Stage (3-key `Back`/`Forward`/`Down`) + hybrid Unrolled viewer
+   (static HTML+JS), HMR mutual editor (standalone + YA app pane) with
+   element-bound inline canvas annotations, and headless geometry audit. Pilot
+   on one real paper outline, then graduate durable authoring contracts into
+   `topics/paper-talk.md`.
+2. **Stage 2 — Bullet-first performance & auto-YouTube (high-priority
+   ancillary):** bullet-first `speakerNotes` → realized/spoken narration
+   (supervised out-loud human read-through with in-stream meta-asides +
+   calibrated pause cache, or agent-realized TTS), deterministic headless
+   Stage render + FFmpeg into the turnkey YouTube upload bundle (video +
+   embedded chapters + 1280×720 thumbnail + bullet-default subtitles &
+   verbatim SRT/VTT + description with hosted unrolled URL + pinned comment),
+   plus the YouTube IFrame interactive wrapper.
+3. **Stage 3 — Live stage augmentation (optional modular subscribers):**
+   browser Presenter HUD + BLE AR-glasses (`even-g1-web`), dynamic
+   time-budgeting, local ASR omission/pace cues, room-audio Q&A transcription,
+   live-agent edit mode, and opt-in free-ramble perimeter UI.
+4. **Deferred:** automated ingestion of arbitrary published PDFs / arXiv
+   papers into our presentation format (including generating speaker notes
+   from external PDFs).
 
 ## Graduation boundary
 
