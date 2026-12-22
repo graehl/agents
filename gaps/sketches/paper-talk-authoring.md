@@ -438,10 +438,18 @@ virtual conference uploads, or async sharing):
   FFmpeg, emitting a turnkey package for authors putting a paper on YouTube:
   muxed video with embedded chapter bookmarks, a generated 1280×720
   **thumbnail** (rendered from the talk's focal visual + short headline),
-  SRT/VTT captions straight from `speakerNotes`, a ready-to-paste **description** (paper/code/unrolled-talk
-  links + timestamped outline/chapters `00:00 ...`), and an optional
-  **pinned-comment** draft (e.g. key takeaways, links to `Down` deep-dives,
-  or Q&A prompts).
+  SRT/VTT captions straight from `speakerNotes`, a ready-to-paste
+  **description** (prominently featuring the published **unrolled viewer
+  URL**—GitHub Pages or self-hosted—plus paper/code links and the timestamped
+  outline/chapters `00:00 ...`), and an optional **pinned-comment** draft
+  (e.g. unrolled-talk link, key takeaways, `Down` deep-dives, or Q&A prompts).
+- **YouTube-wrapped interactive companion (working around YouTube's link
+  limits)**: YouTube restricts clickable video-surface overlays (Info Cards
+  require Partner Program for external links and cannot jump to an external
+  outline). Embedding the YouTube upload inside our own hosted
+  unrolled/explorer page via the YouTube IFrame Player API (`getCurrentTime` /
+  `seekTo`) combines YouTube's video CDN with a synced clickable outline,
+  in-surface citation/link bookmarking, and `Down` detours.
 - **Duration cuts from one source**: filter by beat `timing.priority` and
   `Down` inclusion rules to render multiple cuts (e.g. 5-minute lightning
   summary vs. 15-minute conference talk) from the same talk file.
