@@ -96,9 +96,14 @@ overhead between visual geometry and source code:
   stream. That runtime runs in two modes:
   - *Standalone bundle mode (starting point)*: compiled to static HTML+JS—a
     self-contained zero-Wi-Fi bundle with no dev server or authoring
-    dependencies (for archival, sharing, or hostile conference Wi-Fi). Non-web
-    viewers (e.g. native, video, or glasses renderers) may be added later on
-    top of the same beat graph / state stream, starting with static HTML+JS.
+    dependencies (for archival, sharing, static interactive publication, or
+    hostile conference Wi-Fi). Non-web viewers (e.g. native, video, or glasses
+    renderers) may be added later on top of the same beat graph / state
+    stream, starting with static HTML+JS. Richer published features—reader
+    comments anchored to `beatId`/`elementId` (reusing the annotation schema),
+    popular-spot / detour-engagement logging, and recorded beat-aligned audio
+    (both interactive playback and video export suitable for YouTube)—layer on
+    top when a lightweight backend or media pipeline is available.
   - *Live-agent presentation mode*: Stage/HUD served directly as a mode of the
     full HMR authoring shell (with the full library set and agent bridge
     live), enabling on-the-fly beat edits, plots, and synthesis during Q&A or
