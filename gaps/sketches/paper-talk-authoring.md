@@ -59,7 +59,9 @@ paragraph-by-paragraph compression of a finished written manuscript.
        reflow cleanly, reflow it to minimize off-vertical alignment; when a
        visual is delicately arranged or has relative spatial geometry that
        must stay intact and width is tight (e.g. portrait phone), fall back to
-       stacking the preserved visual above and notes below. All lightly
+       stacking the preserved visual above and notes below. In this **hybrid**
+       unrolled view, key `preserveSpatial` or step-through beats can also opt
+       in to an embedded slide/stage frame in place. All lightly
        polished (not full-prose) `speakerNotes` stay visible and searchable
        (no hidden tooltips or gutter leader lines), linked to visual regions
        via numbered/color/feature-coded pills where selecting/stepping drives
