@@ -46,24 +46,40 @@ ancestry.
 
 ## Cosmetic, non-blocking grouping: Hashtags
 
-When you want a shared human-readable name across a relation chain (or across
-repositories) without coupling submission, use Gerrit **hashtags**, not Gerrit
-topics.
+Use Gerrit **hashtags** (not Gerrit topics) to give a relation chain or
+cross-repo series a shared human-readable name without coupling submission.
 
+- **When to tag:** add a hashtag whenever pushing a multi-commit relation chain
+  (2+ stacked commits) or coordinated changes across multiple repositories for
+  one ticket/aim. Skip it for a standalone single-commit review unless it pairs
+  with changes in another repo.
+- **Naming:** keep the tag short, lowercase, and hyphenated, anchored to the
+  ticket and aim (e.g., `aip-2866-qnn-config`, or `aip-2866` when one ticket
+  spans several repos/commits). Reuse the exact same tag across every repo in
+  the series so `hashtag:<name>` shows the whole set together.
 - **Behavior:** a change can carry multiple hashtags; hashtags are purely
-  informational (filtering/search via `hashtag:<tag>`) and **never** affect
-  submission or block early merges of harmless prefix commits.
-- **Push syntax:** pass `hashtag=<tag>` (or shorthand `t=<tag>`) in the ref
-  spec or as a Git push option (`-o`):
+  informational and **never** affect submission or block early merges of
+  harmless prefix commits. Hashtags are additive and persist across patchset
+  updates, so later amends pushed without `%hashtag=` keep their existing tags.
+- **Push syntax:** pass `hashtag=<name>` in the ref spec or as a Git push
+  option (`-o`). One push applies the hashtag to every new or updated commit in
+  that push, and combines cleanly with reviewers or `wip`:
 
   ```bash
-  git push origin HEAD:refs/for/<branch>%hashtag=<name>
-  # or:
+  git push origin 'HEAD:refs/for/<branch>%hashtag=<name>'
+  # combined with reviewers:
+  git push origin 'HEAD:refs/for/<branch>%r=alice@example.com,hashtag=<name>'
+  # or via push options:
   git push origin HEAD:refs/for/<branch> -o hashtag=<name>
   ```
 
-  Prefer the long form `hashtag=<name>` over `t=<name>` in commands and docs:
-  `gerrit set-topic -t` uses `-t` for *topic*, so `t=` is an easy footgun.
+  Prefer the long form `hashtag=<name>` over shorthand `t=<name>` in commands
+  and docs: `gerrit set-topic -t` uses `-t` for *topic*, so `t=` is an easy
+  footgun.
+- **Querying the series:** `hashtag:<name>` in the Gerrit web UI (or
+  `ssh -p <port> <host> gerrit query hashtag:<name>`) gives a PR-like view of
+  every change in the group across repos, including early commits that have
+  already merged.
 - **SSH limit (Gerrit 3.5):** there is no `gerrit set-hashtags` SSH subcommand;
   set hashtags on push (`%hashtag=` / `-o hashtag=`), in the Gerrit web UI, or
   via REST.
