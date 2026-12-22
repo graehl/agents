@@ -80,26 +80,47 @@ paragraph-by-paragraph compression of a finished written manuscript.
 
 *(Intended core of the future topic + schema.)*
 
-Prior programmable-talk formats each solve part of the problem but none
-combine a formal agent-editable data model, depth-layered navigation, and
-stage-density enforcement:
+Prior programmable-talk formats each solve part of the problem, and several
+components should be reused rather than reinvented:
 
+- **Slipshow** (`panglesd/slipshow`, academic speaker): closest precedent for
+  aspect-free / unrolled talks—replaces fixed 16:9 frames with a continuous
+  vertical "blackboard" of variable-height *slips* compiled from extended
+  Markdown to standalone offline HTML (`{pause}` reveals, LaTeX, code-line
+  highlights, speaker view, replayed hand-drawings). Missing: 3-key `Down`
+  detour stacks, formal typed beat/figure-projection schema, and HMR mutual
+  editor / inline agent feedback. Worth inspecting closely before designing a
+  runtime.
 - **Open Presentation Format (OPF)** (`openpresentation.org`): explicit
   JSON/YAML schema with decoupled asset/theme/variable registries and
   semantic regions, but targets flat PPTX/OOXML slides (no `Down` depth
   graph, no interactive HTML/Canvas widgets, no state-diff morphing).
-- **Slidev / Quarto (Reveal.js) / Touying**: strong Markdown/Typst
-  ergonomics, HMR (Slidev), and executable code cells (Quarto), but the data
-  model is implicit in markup conventions (`---`, `:::`, click indices) and
-  lacks first-class `Down` stacks, pacing metadata, or stage-vs-paper figure
-  projections.
-- **Motion Canvas / Manim Slides / Remotion**: powerful programmatic
-  animation and step-through, but code-as-timeline is heavyweight for routine
-  talks and awkward to project into a reader/explorer view or lint for
-  density.
+- **Slidev / Animotion / Quarto (+ Closeread) / Touying**: strong HMR and
+  state-morphing ergonomics (Slidev/Animotion), scientific code cells
+  (Quarto), and 2-column sticky-visual essays (Closeread), but data models
+  stay implicit in markup conventions (`---`, `:::`, click indices) and lack
+  first-class `Down` stacks, pacing metadata, stage-vs-paper figure
+  contracts, or element-bound agent feedback.
+- **Manim Slides / Motion Canvas / tldraw**: proven for programmatic math
+  animations and spatial architecture walkthroughs—treat as embeddable beat
+  components rather than the whole talk format.
 - **Living Papers (UW IDL)**: unified scholarly document schema with
   interactive components + static fallback + citations, but article-centric
   rather than live-talk/HUD-centric.
+- **2025–2026 AI HTML slide skills** (`frontend-slides`, `html-slides`,
+  `modern-ppt`): strong one-shot 16:9 CSS styling, but disposable monoliths
+  without a modular beat schema, `Down` depth, hybrid unrolled view, or
+  structured inline canvas review back to an agent.
+- **Reusable building blocks (do not NIH)**:
+  - *Local ASR + fuzzy script tracking (handles skips/improv)*:
+    `guidalleprane/prompter` (`faster-whisper` + sliding-window fuzzy match +
+    LAN web HUD), `silverstein/linecheck` (Tauri/Rust on-device tracking +
+    stealth HUD), `wlphi/prompter` (offline Vosk / Web Speech + cue points).
+  - *Even Realities G1 BLE glasses HUD*: `even-g1-web` (zero-dependency Web
+    Bluetooth TypeScript SDK—browser Presenter HUD can push directly to G1
+    without a native app), `even-realities/EvenDemoApp` (dual-arm BLE spec),
+    `Mentra-Community/MentraOS` + `TeleprompterOnSmartGlasses`,
+    `elvisoliveira/g1-open-teleprompter`.
 
 ### Proposed file type (3-layer typed schema)
 
