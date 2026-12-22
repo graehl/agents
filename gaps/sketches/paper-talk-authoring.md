@@ -229,6 +229,30 @@ protocol:
   writes straight back to the beat's declarative props without an LLM
   round-trip.
 
+## Supervised out-loud read-through and timing calibration
+
+Human co-authors rarely rehearse an agent-drafted script out loud early
+enough; if the co-author stumbles or has to squint to understand a beat, the
+audience will certainly be lost. The authoring app turns the first out-loud
+read-through into a rewarding, instrumented pass:
+
+- **Live motivation & budget feedback**: a visible progress/coverage bar fills
+  as beats are read out loud, alongside real measured duration vs. target talk
+  budget, giving tangible satisfaction for completing the read-through.
+- **Word-level ASR alignment + calibrated duration cache**: hook the authoring
+  app to an ASR with fine word/pause timing. The speaker reads freely
+  (improv and paraphrasing permitted). Unchanged text spans cache their
+  measured spoken duration—including **natural pauses for visual digestion**
+  of figures/equations on first sight, which a flat WPM estimate misses.
+  Later edits fall back to the speaker's calibrated rate for modified spans
+  only.
+- **In-stream asides as implied edits**: while reading, the speaker can speak
+  meta-asides directly into the same audio stream (*"aside: drop that
+  caveat"*, *"wait, why does rank-16 plateau—clarify this"*). The agent
+  separates talk speech from meta-asides and converts asides (and
+  clarification questions) into pinned inline annotations/implied edits on the
+  active beat and clause—no stopping to type.
+
 ## Live presentation runtime
 
 - **Zero-Wi-Fi local bundle, minimal runtime.** The built talk runs off
@@ -245,9 +269,19 @@ protocol:
     transition—whether `Forward`, `Down`, or a voice jump—rather than
     geometric left).
 - **Speech recognition (two distinct modes):**
-  - *Implicit speech-to-outline alignment* (always on, local small model):
-    tracks spoken position against the beat graph without stealing clicker
-    control; drives pacing and omission checks.
+  - *Implicit speech-to-outline alignment (clicker-driven default)*:
+    advancing beats stays clicker-driven by default because paraphrasing,
+    improv, and speaking errors make fully autonomous progression prone to
+    unpredictable misfires. Always-on local alignment tracks spoken position
+    against the beat graph without stealing clicker control, driving pacing,
+    omission checks, and optional pace-sweeping highlights.
+  - *Free-ramble / semantic-follow mode (opt-in)*: an experimental mode for a
+    speaker with strong command of the material backed by a rich arsenal of
+    beats—the speaker rambles in whatever order fits the room while the
+    runtime continuously matches speech to the beat graph, either queuing
+    high-confidence jump candidates on the HUD for one-tap confirmation or
+    auto-jumping with hysteresis. Unpredictable, but expressive when
+    appropriate.
   - *Live presentation-edit (+ navigate/search) agent (live-agent mode)*:
     when presenting from a networked laptop in **live-agent presentation
     mode** (running as a presentation mode of the full HMR authoring shell so
