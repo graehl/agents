@@ -107,6 +107,13 @@ Governs: surveying a research field, mapping its frontier, fetching related work
     (plus relevant `surveys/*/related-work/readings/`) before re-reading a
     paper, and link canonical `~/agents/papers/<key>.md` from surveys rather
     than duplicating the same read across surveys.
+  - *No persisted extract required:* a routine standalone read ("read this
+    paper", "tell me in detail about it") does **not** need to save or commit
+    a PDF extract; Layer 2 pointers to the primary source suffice. Using the
+    full figure-preserving `marker-pdf` pipeline (which is expensive) is at
+    the agent's discretion for standalone reads—prefer HTML (`arxiv.org/html/`)
+    or lighter extraction when sufficient, and invoke `marker-pdf` only when
+    dense equations, tables, or figures warrant it.
   - *Frontmatter & future indexing:* keep Layer 0 metadata in consistent YAML
     frontmatter (`key`, `title`, `authors`, `year`, `venue`, `arxiv`/`url`,
     `code_repo`, `code_sha`, `regime`, `adopt_triggers`, `fails_on`) so `rg`

@@ -96,3 +96,6 @@ Contributing-model: 4-neon
   project-local `papers/` and `~/agents/papers/`. Standardized Layer 0 YAML
   frontmatter so `rg` suffices early while keeping a local, uncommitted
   DuckDB index (`fts` + optional `vss`) a trivial stateless add-on later.
+  Routine standalone reads do not need to persist a PDF extract, and invoking
+  the full figure-preserving `marker-pdf` pipeline is at the agent's
+  discretion.
