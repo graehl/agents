@@ -422,8 +422,9 @@ virtual conference uploads, or async sharing):
 - **Deterministic render & YouTube upload bundle**: capture the Stage
   deterministically via headless Chromium (virtual-time frame stepping) +
   FFmpeg, emitting a turnkey package for authors putting a paper on YouTube:
-  muxed video with embedded chapter bookmarks, SRT/VTT captions straight from
-  `speakerNotes`, a ready-to-paste **description** (paper/code/unrolled-talk
+  muxed video with embedded chapter bookmarks, a generated 1280×720
+  **thumbnail** (rendered from the talk's focal visual + short headline),
+  SRT/VTT captions straight from `speakerNotes`, a ready-to-paste **description** (paper/code/unrolled-talk
   links + timestamped outline/chapters `00:00 ...`), and an optional
   **pinned-comment** draft (e.g. key takeaways, links to `Down` deep-dives,
   or Q&A prompts).
