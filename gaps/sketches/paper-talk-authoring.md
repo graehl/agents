@@ -92,10 +92,13 @@ schema, cleanly separating the **deck graph**, **per-beat modules**, and
    - *Provenance & dependencies*: `id`, `claimRefs` (numbered claims in
      `paper-outline`), `defines` / `requires` (symbols/terms, powering live
      omission checks on the HUD).
-   - *Pacing, narration & HUD*: `timing: { estSec, priority: core | trim | detour }`,
-     `narration?: { script, bullets }` (optional agent-authored initial
-     scripted narration for alignment/async audio plus companion skimmable
-     presenter bullets), `hud: { bridgeToNext, cues }`.
+   - *Pacing, speaker notes & HUD*: `timing: { estSec, priority: core | trim | detour }`,
+     `speakerNotes`: ordered list of note lines (initial agent-authored lines
+     may be verbatim readable text, with optional skimmable presenter bullets
+     alongside), where **each speaker note line specifies at minimum its own
+     visual highlight locations** (`highlights[]` targeting `elementId`s,
+     equation terms, plot series, or canvas regions); plus
+     `hud: { bridgeToNext, cues }`.
    - *Stage composition*: semantic `layout` slot + typed `elements[]`, each
      with a stable semantic `id` and optional declarative `steps` (state-diff
      overrides for progressive focus).
@@ -138,9 +141,9 @@ model enforces a **short/stage version** by construction:
     reflow-free emphasis (no width change or line-wrap jumps) and subtle
     `CASL`/`slnt`/`opsz` shifts for focal voice changes.
 - **Pace-sweeping highlights (with or without ASR)**: focal highlights,
-  lighting, and typographic emphasis can sweep smoothly across clauses,
-  equation terms, or diagram elements at the pace of the talk—either aligned
-  live by local ASR against `narration.script` or driven without ASR via
+  lighting, and typographic emphasis sweep smoothly across the visual
+  highlight locations attached to each `speakerNotes` line—either aligned
+  live by local ASR against the speaker notes or driven without ASR via
   clicker sub-steps or gentle timed pacing (always yieldable to clicker
   control).
 
@@ -314,9 +317,11 @@ read-through into a rewarding, instrumented pass:
 ## AR glasses Presenter HUD (optional hardware subscriber)
 
 Monochrome waveguide glasses with no camera (Even Realities G1/G2-style) solve
-the lectern/eye-contact problem without privacy or NDA friction. Their tight
-display constraints (~3–5 short lines pushed over BLE at ~1–2 Hz) prevent
-verbatim teleprompter reading and enforce a minimal instrument cluster:
+the lectern/eye-contact problem without privacy or NDA friction. By default,
+their tight display constraints (~3–5 short lines pushed over BLE at ~1–2 Hz)
+encourage a minimal instrument cluster rather than a wall of prose (though full
+verbatim "read this out" teleprompter-on-glasses modes may prove superior for
+some applications and remain an unproven option worth testing):
 
 ```text
 14:20 / 20:00   [-1m10s  skip ↓]
