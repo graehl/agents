@@ -1,0 +1,197 @@
+---
+slug: paper-talk-authoring
+noticed: 2026-12-22
+where: topics/paper-outline.md; topics/paper-writing.md; topics/document-writing-browser-interactive.md
+---
+
+**Outcome:** an agent-native authoring and live-presentation system for
+technical/research talks built on a local-first HTML/Canvas scene graph, with
+inline on-canvas feedback, a 3-key clicker state machine, local streaming ASR
+and room-audio telemetry, and an optional monochrome AR-glasses presenter HUD.
+The actionable subset—how a talk relates to a `paper-outline` vs. a written
+paper, and the agent authoring and inline-review instructions—is intended to
+graduate into a dedicated topic (e.g. `topics/paper-talk.md`) once piloted.
+
+## Relationship to paper outline vs. written paper
+
+*(Intended core of the future topic.)*
+
+A talk is a sibling projection of the research's **evidence spine**, not a
+paragraph-by-paragraph compression of a finished written manuscript.
+
+- **Derive from `paper-outline`, not from prose.** The outline already holds
+  the atomic, verifiable units a talk needs: numbered claims, definitions,
+  current method, evidence matrix, baselines, ablations, negative results,
+  alternative explanations, and provenance locators. Building a talk from the
+  outline avoids stripping out journal-prose padding and lets a talk exist
+  *before* or *in parallel with* `paper-writing` (e.g. lab talks or workshops
+  while some rows are still `TBD`). Delivering an early talk also stress-tests
+  the framing and exposes missing controls before committing to a written
+  paper form.
+- **Share data, scripts, and provenance with the written paper.** In a built
+  paper project, the talk lives beside the manuscript (e.g.
+  `research/<program>/papers/<paper-slug>/talk/`), importing the same
+  figure-generating scripts, result tables, and provenance locators rather
+  than copying stale PNGs. Claims shown on stage carry the same evidence
+  ceiling and boundary honesty as the outline and paper.
+- **Own an oral, depth-layered form.** A written paper linearizes derivations,
+  ablations, and edge cases into sections and appendices. A talk keeps a
+  lean **main spine** (visual-first beats, progressive reveals, interactive or
+  zoomable figures) and pushes technical depth—derivations, full ablation
+  tables, code, failure analyses, backup slides—into explicit **`Down`
+  detours** attached to the relevant beat.
+- **Three synchronized views from one source:**
+  1. **Stage view** (projector/stream): full-bleed DOM + Canvas/SVG/WebGL +
+     live widgets, zero chrome, continuous state transitions.
+  2. **Presenter HUD** (laptop/tablet window or AR glasses): current/next
+     beat, available `Down` depth, pacing/slack, out-of-band cues, Q&A queue.
+  3. **Async reader view**: the same source rendered as a scrollable
+     interactive document with `Down` branches folded into expandable details,
+     so authoring the talk simultaneously produces a readable companion
+     handout instead of an unreadable 90-slide build-step PDF.
+
+## Authoring paradigm and agent-native format
+
+*(Intended core of the future topic + authoring toolchain.)*
+
+To make agent authoring and iteration fast and reliable, eliminate translation
+overhead between visual geometry and source code:
+
+- **One module per beat, stable semantic IDs.** Each main-spine beat is its
+  own small file or delimited block (with its `Down` stack nested inside), and
+  every visual element carries an explicit `id` (`el="rank-plot"`,
+  `el="takeaway"`) plus dev-mode `data-src` file/line attributes. Editing beat
+  7 never touches or reloads the rest of the deck.
+- **Semantic layout primitives over pixel nudging.** Beats declare intent and
+  data (`split-60-40`, `focal-figure`, `code-step`, `equation-block`,
+  `bento-grid`), while a shared theme owns typography, spacing, and contrast.
+  The agent drops down to raw Canvas/SVG/D3/WebGL only inside isolated
+  bespoke-diagram components.
+- **State-diff transitions.** Consecutive beats and `Down` steps declare
+  target states for shared element `id`s; the runtime morphs between them
+  (FLIP / View Transitions: position, scale, opacity, highlighted subset,
+  interactive plot parameters) instead of requiring hand-coded animation
+  timelines.
+- **Headless layout/geometry self-check.** A fast CLI step renders only
+  modified beats in headless Chromium and outputs PNGs plus a DOM geometry
+  audit (text overflow, overlapping bounding boxes, off-screen elements) so
+  the agent catches collisions before human review.
+- **Speak-first drafting (optional entry point).** Record a 5-minute rough
+  spoken explanation; local ASR transcribes it, and the agent segments the
+  argument into a main spine + `Down` detours with initial visuals so
+  authoring starts by editing a live canvas rather than a blank deck.
+- **Format candidate:** thin TSX/MDX + Vite (instant HMR, trivial `data-src`
+  injection, native D3/Canvas/KaTeX/CodeMirror, offline single-file export via
+  `vite-plugin-singlefile`) vs. zero-framework HTML + Web Components.
+
+## Inline on-canvas feedback protocol
+
+Upgrades the lightweight inline HTML comment-box pattern (previously tried on
+printed-page material in `~/draft` `pii`) into a structured, batchable review
+protocol:
+
+- **Element-bound pins.** In Author/Review mode, clicking an element (or
+  dragging a region / drawing a rough arrow) writes a structured record to a
+  local sidecar file (e.g. `.feedback/annotations.jsonl`) via the dev server:
+  - `beatId`, `downDepth`, `viewport`
+  - `elementId` + `data-src` locator + bounding box
+  - optional dragged region / sketch overlay + auto-cropped local PNG
+  - `comment` — typed or **push-to-talk local voice note** (pointing at a
+    plot and speaking *"make this curve red, drop bullet 3, move the proof
+    into a Down step"*)
+  - optional 1-click intent chip: `tweak`, `rewrite`, `move-to-down`,
+    `redraw`, `cut`
+- **Batch-and-resolve loop.** Walk through the talk with the 3-key clicker,
+  dropping 6–10 pinned comments without stopping to wait. Tell the agent to
+  process open annotations; because every pin maps directly to `beatId` +
+  `elementId` + `data-src`, the agent edits beats in parallel, runs the
+  geometry audit, and marks pins `resolved`. On reload, resolved pins offer a
+  quick before/after toggle to accept or re-open.
+- **Direct manipulation for trivial tweaks.** Dragging a split ratio, nudging
+  a callout anchor, fixing a typo in-place, or reordering beats in a strip
+  writes straight back to the beat's declarative props without an LLM
+  round-trip.
+
+## Live presentation runtime
+
+- **Zero-Wi-Fi local bundle.** Everything (fonts, assets, live widgets, local
+  ASR) runs off `localhost` in the browser, with Stage and Presenter HUD
+  windows synced via `BroadcastChannel` or a local WebSocket.
+- **3-key clicker state machine (`Back` / `Forward` / `Down`):**
+  - `Forward`: advances to the next beat on the *main spine* (if currently
+    inside a `Down` detour, pops cleanly back to the next main beat so the
+    speaker is never trapped in a branch).
+  - `Down`: steps deeper into the current beat's detail stack.
+  - `Back`: pops the navigation history stack (strict undo of the last
+    transition—whether `Forward`, `Down`, or a voice jump—rather than
+    geometric left).
+- **Speech recognition (two distinct modes):**
+  - *Implicit speech-to-outline alignment* (always on, local small model):
+    tracks spoken position against the beat graph without stealing clicker
+    control; drives pacing and omission checks.
+  - *Semantic Q&A / detour retrieval*: during Q&A or detours, a spoken phrase
+    or click-and-speak query runs local lookup over main + appendix beats and
+    queues the top 1–2 matching visuals on the HUD for a single-click jump.
+- **Out-of-band cues and room telemetry:**
+  - *Dynamic time-budgeting*: each beat carries an estimated duration and a
+    cuttability tag (`core`, `trim`, `detour`). Elapsed time + speech-aligned
+    position produce real-time slack (`-1m 10s`) and concrete recovery moves
+    (*"skip `Down` on next 2 beats"*, *"+2m spare: safe to run live demo"*).
+  - *Silent continuity cues*: 1-line next-beat transition bridge (avoiding the
+    click-then-glance pause), transcript-based dependency/omission checks
+    (e.g. *"define \(\tau\)"* before a beat that uses it), and speaking-rate
+    or mic-clipping warnings.
+  - *Room audio over audience CV*: a room-facing mic (separated from the
+    speaker lapel via AEC) detects laughter, applause, and restless murmur,
+    and **transcribes mumbled audience Q&A in real time** so the HUD can
+    pre-stage the matching appendix beat before the questioner finishes.
+    Camera stays presenter-facing (framing/compositing for hybrid talks)
+    rather than aimed at a dim audience; an optional QR backchannel handles
+    opt-in *"too fast / lost me / question"* signals cleanly.
+
+## AR glasses Presenter HUD (optional hardware subscriber)
+
+Monochrome waveguide glasses with no camera (Even Realities G1/G2-style) solve
+the lectern/eye-contact problem without privacy or NDA friction. Their tight
+display constraints (~3–5 short lines pushed over BLE at ~1–2 Hz) prevent
+verbatim teleprompter reading and enforce a minimal instrument cluster:
+
+```text
+14:20 / 20:00   [-1m10s  skip ↓]
+NEXT → Why rank-16 plateaus
+[!] define τ    |  ↓ CUDA detour (2m)
+```
+
+- **Default-quiet**: stays near-blank (time slack + 1-line next-beat bridge)
+  during normal flow; flashes transient alerts (`FAST`, `define τ`, or live
+  Q&A transcript + suggested appendix beat) only when triggered.
+- **IMU glance-to-expand**: slight head-tilt or clicker long-press reveals
+  the current beat's 3-bullet cues, then auto-fades back to quiet.
+- **Decoupled state stream**: the lectern laptop runs the Stage renderer,
+  local ASR, room audio, and beat state machine, publishing a tiny JSON state
+  stream (`current`, `next`, `depth`, `slack`, `alert`). The browser Presenter
+  HUD and the BLE glasses bridge are interchangeable subscribers.
+
+## Graduation boundary
+
+- **Promote to `topics/paper-talk.md` after a real pilot:** relationship to
+  `paper-outline` and written paper, provenance parity, spine + `Down`
+  structure, agent authoring rules, inline on-canvas feedback protocol, and
+  headless geometry verification.
+- **Keep optional / modular:** local streaming ASR alignment, room-audio Q&A
+  transcription, and the BLE AR-glasses HUD bridge—all consume the same
+  presentation state stream without complicating basic talk authoring.
+
+## Unresolved
+
+- Whether the authoring source should be TSX/MDX + Vite or a lighter
+  zero-build HTML + Web Components format (especially for sharing a self-
+  contained talk artifact).
+- How interactive widgets (live plots, parameter sweeps) degrade in the async
+  reader view and in static PDF export when a venue demands slide PDFs.
+- Whether `Down` detours should allow nested depth (>1 level) or stay flat
+  stacks per main-spine beat to keep the 3-key mental model trivial.
+- How much of the inline on-canvas annotation tool should be shared with
+  interactive HTML document review (`document-writing-browser-interactive`).
+
+Contributing-model: 4-neon
