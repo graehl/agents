@@ -45,10 +45,12 @@ paragraph-by-paragraph compression of a finished written manuscript.
      live widgets, zero chrome, continuous state transitions.
   2. **Presenter HUD** (laptop/tablet window or AR glasses): current/next
      beat, available `Down` depth, pacing/slack, out-of-band cues, Q&A queue.
-  3. **Async reader view**: the same source rendered as a scrollable
-     interactive document with `Down` branches folded into expandable details,
-     so authoring the talk simultaneously produces a readable companion
-     handout instead of an unreadable 90-slide build-step PDF.
+  3. **Reader / explorer view**: both a scrollable handout view and an
+     interactive **explorer version of the presenter interface** for someone
+     encountering the talk asynchronously—preserving the live widgets,
+     beat/depth map, `Back`/`Forward`/`Down` exploration, search/jump, and an
+     optional synced narration/transcript drawer, instead of flattening the
+     talk into an unreadable 90-slide build-step PDF.
 
 ## Authoring paradigm and agent-native format
 
@@ -141,9 +143,17 @@ protocol:
   - *Implicit speech-to-outline alignment* (always on, local small model):
     tracks spoken position against the beat graph without stealing clicker
     control; drives pacing and omission checks.
-  - *Semantic Q&A / detour retrieval*: during Q&A or detours, a spoken phrase
-    or click-and-speak query runs local lookup over main + appendix beats and
-    queues the top 1–2 matching visuals on the HUD for a single-click jump.
+  - *Live presentation-edit (+ navigate/search) agent (online-enhanced)*:
+    since the presenting device is normally a networked laptop, optionally
+    route voice or typed commands to a live agent that can **navigate and
+    search** across beats, paper source, and repo artifacts (*"jump to the
+    ablation table"*, *"show the kernel from `trainer.py`"*) and **edit or
+    synthesize beats on the fly** during Q&A or discussion (*"plot A vs. B
+    from the eval CSV"*, *"highlight that outlier row"*, *"sketch a quick
+    comparison diagram"*). Because the runtime shares the HMR mutual-editor
+    architecture, live edits hot-swap cleanly; a HUD preview-before-project
+    toggle prevents projecting half-baked frames. Core playback, 3-key
+    navigation, and local ASR still degrade gracefully with zero Wi-Fi.
 - **Out-of-band cues and room telemetry:**
   - *Dynamic time-budgeting*: each beat carries an estimated duration and a
     cuttability tag (`core`, `trim`, `detour`). Elapsed time + speech-aligned
