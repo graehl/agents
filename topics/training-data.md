@@ -65,10 +65,9 @@ metadata rather than automatically ingesting the whole corpus. A web article
 and its radio recording may be separate aligned-data candidates: retain both
 identities and verify transcript correspondence instead of assuming that
 co-location implies a verbatim transcript. Keep original references and
-provenance when preparing an evaluation view. Follow the source's access
-terms. Unless the project says otherwise, a non-commercial license limits what
-may be released, not what may be tried in research: record it, and keep models
-trained on that data out of commercial releases.
+provenance when preparing an evaluation view. Record each source's license.
+A non-commercial license is no obstacle to research use; any release limits are
+the project's own to set.
 
 Scoring and selection roles remain governed by
 [research evidence](../_RESEARCH/evidence.md); important outputs and row-wise
