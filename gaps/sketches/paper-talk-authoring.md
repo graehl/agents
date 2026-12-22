@@ -127,6 +127,22 @@ model enforces a **short/stage version** by construction:
   anchor) or jittery physical laser pointers. Full hyper-dense paper
   figures/tables still live in a `Down` detour (one click away in Q&A, and
   always inspectable in the async reader/explorer view).
+- **Typographic emphasis + lighting**: pair spatial lighting (dimming
+  non-focal context to ~40–55% opacity) with deliberate face/axis shifts so
+  emphasis changes semantic register without colored-box clutter:
+  - *Superfamily semantic roles* (matched x-height/proportions, e.g. IBM Plex
+    or Adobe Source, plus CSS `font-size-adjust` when pairing families): bind
+    each face to a fixed role (neutral sans = structure/labels, serif italic =
+    focal claim/insight, mono = exact symbols/metrics/code).
+  - *Variable-font axis transitions*: animate `GRAD` (optical grade) for
+    reflow-free emphasis (no width change or line-wrap jumps) and subtle
+    `CASL`/`slnt`/`opsz` shifts for focal voice changes.
+- **Pace-sweeping highlights (with or without ASR)**: focal highlights,
+  lighting, and typographic emphasis can sweep smoothly across clauses,
+  equation terms, or diagram elements at the pace of the talk—either aligned
+  live by local ASR against `narration.script` or driven without ASR via
+  clicker sub-steps or gentle timed pacing (always yieldable to clicker
+  control).
 
 ## Authoring paradigm and agent-native format
 
