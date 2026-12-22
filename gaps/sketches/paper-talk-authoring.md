@@ -419,9 +419,11 @@ virtual conference uploads, or async sharing):
   speaker's recorded out-loud read-through), using word-level timestamps to
   drive exact `highlights[]` sweeps, state-diff transitions, and natural
   visual-digestion pauses.
-- **Deterministic render & mux**: capture the Stage deterministically via
-  headless Chromium (virtual-time frame stepping) + FFmpeg, muxing audio,
-  auto-generated captions from `speakerNotes`, and per-beat chapter markers.
+- **Deterministic render & YouTube upload bundle**: capture the Stage
+  deterministically via headless Chromium (virtual-time frame stepping) +
+  FFmpeg, emitting a ready-to-upload bundle: muxed video with embedded chapter
+  bookmarks, a YouTube-format timestamped chapter list (`00:00 ...`) generated
+  from beat transitions, and SRT/VTT captions straight from `speakerNotes`.
 - **Duration cuts from one source**: filter by beat `timing.priority` and
   `Down` inclusion rules to render multiple cuts (e.g. 5-minute lightning
   summary vs. 15-minute conference talk) from the same talk file.
