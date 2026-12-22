@@ -55,6 +55,15 @@ paragraph-by-paragraph compression of a finished written manuscript.
      figure one `Down` press away.
   4. *Verify fidelity*: check every stage number, baseline, and caveat
      against the source paper so compression never inflates claims.
+- **Audience register as an explicit cut (specialist vs. "HN reader" popular
+  consumption).** A conference-room talk targets <1,000 years-deep experts
+  (~10 in the room) who share field jargon and want baselines/ablations fast.
+  A broad technical blog or higher-view tech YouTube cut ("HN reader"
+  register) is nearly as distinct a venue as a paper: it optimizes for
+  intuitive hooks, concrete visual mental models before formalism, and reader
+  service for smart technical generalists outside the sub-field—while staying
+  honest to the same evidence spine and pushing specialist detail into `Down`
+  detours or the paper.
 - **Own an oral, depth-layered form.** A written paper linearizes derivations,
   ablations, and edge cases into sections and appendices. A talk keeps a
   lean **main spine** (visual-first beats, progressive reveals, interactive or
