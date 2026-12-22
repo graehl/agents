@@ -52,6 +52,76 @@ paragraph-by-paragraph compression of a finished written manuscript.
      optional synced narration/transcript drawer, instead of flattening the
      talk into an unreadable 90-slide build-step PDF.
 
+## Formal data model and stage-density contract
+
+*(Intended core of the future topic + schema.)*
+
+Prior programmable-talk formats each solve part of the problem but none
+combine a formal agent-editable data model, depth-layered navigation, and
+stage-density enforcement:
+
+- **Open Presentation Format (OPF)** (`openpresentation.org`): explicit
+  JSON/YAML schema with decoupled asset/theme/variable registries and
+  semantic regions, but targets flat PPTX/OOXML slides (no `Down` depth
+  graph, no interactive HTML/Canvas widgets, no state-diff morphing).
+- **Slidev / Quarto (Reveal.js) / Touying**: strong Markdown/Typst
+  ergonomics, HMR (Slidev), and executable code cells (Quarto), but the data
+  model is implicit in markup conventions (`---`, `:::`, click indices) and
+  lacks first-class `Down` stacks, pacing metadata, or stage-vs-paper figure
+  projections.
+- **Motion Canvas / Manim Slides / Remotion**: powerful programmatic
+  animation and step-through, but code-as-timeline is heavyweight for routine
+  talks and awkward to project into a reader/explorer view or lint for
+  density.
+- **Living Papers (UW IDL)**: unified scholarly document schema with
+  interactive components + static fallback + citations, but article-centric
+  rather than live-talk/HUD-centric.
+
+### Proposed file type (3-layer typed schema)
+
+A talk is a directory (or compiled JSON manifest) validated by a formal
+schema, cleanly separating the **deck graph**, **per-beat modules**, and
+**sidecar review/recording artifacts**:
+
+1. **Deck manifest (`talk.yaml` / `talk.json`)**: `schemaVersion`, `id`,
+   `title`, `paperRef` (pointer to `paper-outline` / manuscript), shared
+   `data` and `assets` registries (referencing the paper's `scripts/` outputs
+   directly), `budget` (target duration), ordered `spine` of beat refs, and
+   searchable `appendix` beats.
+2. **Beat module (`beats/<beat-id>.*`)**:
+   - *Provenance & dependencies*: `id`, `claimRefs` (numbered claims in
+     `paper-outline`), `defines` / `requires` (symbols/terms, powering live
+     omission checks on the HUD).
+   - *Pacing & HUD*: `timing: { estSec, priority: core | trim | detour }`,
+     `hud: { bridgeToNext, cues }`.
+   - *Stage composition*: semantic `layout` slot + typed `elements[]`, each
+     with a stable semantic `id` and optional declarative `steps` (state-diff
+     overrides for progressive focus).
+   - *Depth*: `down[]` stack of child beats (derivations, full tables,
+     ablations, code, failure cases).
+3. **Sidecars (outside the talk source)**: `.feedback/annotations.jsonl` for
+   inline review/reader comments and `recording/alignment.json` for
+   beat-aligned audio and video export.
+
+### Stage-density contract for figure-like items
+
+Dumping a hyper-dense paper figure (multi-panel subplots, many series, tiny
+legends, large tables) onto the Stage forces the audience into visual
+decipherment and alignment—pulling attention away from the speaker. The data
+model enforces a **short/stage version** by construction:
+
+- **Stage view vs. full view**: every `figure`, `table`, or `diagram` element
+  on the main spine specifies either a **stage projection** over the shared
+  data/generator (`focus`, `highlightSeries`, `simplifyLabels`, `annotate`,
+  `step`) or a dedicated simplified `stage` graphic distinct from the `full`
+  paper asset. Raw paper figures/tables on the main spine without a stage
+  projection (or explicit `simple: true`) are flagged by the schema/linter.
+- **Guided attention over decipherment**: rich visuals either present one
+  claim at a time via declarative focal steps (dimming non-focal series/rows)
+  or keep only the punchline on the main spine while placing the full
+  hyper-dense figure/table in a `Down` detour (one click away in Q&A, and
+  always inspectable in the async reader/explorer view).
+
 ## Authoring paradigm and agent-native format
 
 *(Intended core of the future topic + authoring toolchain.)*
