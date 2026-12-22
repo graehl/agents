@@ -92,8 +92,10 @@ schema, cleanly separating the **deck graph**, **per-beat modules**, and
    - *Provenance & dependencies*: `id`, `claimRefs` (numbered claims in
      `paper-outline`), `defines` / `requires` (symbols/terms, powering live
      omission checks on the HUD).
-   - *Pacing & HUD*: `timing: { estSec, priority: core | trim | detour }`,
-     `hud: { bridgeToNext, cues }`.
+   - *Pacing, narration & HUD*: `timing: { estSec, priority: core | trim | detour }`,
+     `narration?: { script, bullets }` (optional agent-authored initial
+     scripted narration for alignment/async audio plus companion skimmable
+     presenter bullets), `hud: { bridgeToNext, cues }`.
    - *Stage composition*: semantic `layout` slot + typed `elements[]`, each
      with a stable semantic `id` and optional declarative `steps` (state-diff
      overrides for progressive focus).
@@ -116,10 +118,14 @@ model enforces a **short/stage version** by construction:
   `step`) or a dedicated simplified `stage` graphic distinct from the `full`
   paper asset. Raw paper figures/tables on the main spine without a stage
   projection (or explicit `simple: true`) are flagged by the schema/linter.
-- **Guided attention over decipherment**: rich visuals either present one
-  claim at a time via declarative focal steps (dimming non-focal series/rows)
-  or keep only the punchline on the main spine while placing the full
-  hyper-dense figure/table in a `Down` detour (one click away in Q&A, and
+- **Persistent visual environment + dynamic signaling over rapid churn or
+  laser pointers**: for multi-part technical explanations, prefer establishing
+  one stable visual environment and spending structured minutes stepping
+  through it—using smooth state transitions (dimming non-focal context,
+  spotlighting, or bounded focal expansion of the pointed-to region) rather
+  than rapid meme/signpost slide churn (seductive details + loss of spatial
+  anchor) or jittery physical laser pointers. Full hyper-dense paper
+  figures/tables still live in a `Down` detour (one click away in Q&A, and
   always inspectable in the async reader/explorer view).
 
 ## Authoring paradigm and agent-native format
