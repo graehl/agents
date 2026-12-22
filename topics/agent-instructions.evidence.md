@@ -7413,3 +7413,40 @@ Traces:
 
 Unverified: the user had not yet seen the specimen rendered when this was
 recorded, and the form has been used once.
+
+## 2026-12-22 — standing-rule scope: task assent and agent-chosen breadth
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — the user called permanent or over-broad
+  placement of a decision they agreed to only within a session's work
+  "semi-consensual". They also said they "generally say program intending it
+  to go as broad as good judgment would dictate (avoiding the judgment effort
+  myself)", and approved two rules: task assent stays with the task, and the
+  agent picks an unstated scope and labels it as its own choice.
+- **Why existing checks were not enough** — the `-0.5` ER3 bar (`~/draft`
+  `d1d92bfa3`) carried an accurate name and date and sat partly in the speech
+  `PROGRAM.md`, so neither attribution nor the `RULES.md` allowlist would
+  stop it. The user had asked for -0.5 as one `/goal`; only the scope was
+  wrong. "Explicit user confirmation" did not say what counts as explicit.
+- **Session evidence** — one unblinded reading (an Anthropic model) of user
+  messages within three hours before rule-changing `~/draft` commits since
+  2026-11-15 found a clear request or approval for about 25 of 27 `fable-5.2`
+  commits and 36 of 48 `4-neon` commits that had messages. Lasting requests
+  usually used words such as "record in program" or "add program policy". The
+  search missed both known harmful rules, so it bounds neither their rate nor
+  any difference between models.
+- **Change** — replaced the one-off-target sentence in `AGENTS.global.md`
+  § Project topics with a **Standing-rule scope** paragraph.
+- **Trace: `/goal` with a numeric target** — no permanence signal, so the
+  number stays in the handoff.
+- **Trace: "never train on non-commercial data", no scope given** — a draft
+  that kept every ban narrow would have weakened it. The narrow default now
+  covers only limits on experiments and method choice, and later narrowing
+  excludes safety, data-rights and test-split protections.
+- **Trace: quoting the user inside the rule** — the user had asked for such
+  provenance to be trimmed from `PROGRAM.md` (2026-11-25), so the quotation
+  goes in the commit message, reachable by `git blame`.
+- **Trace: "program" used in passing** — the words are examples of a
+  permanence signal, not a keyword match.
+- **Status** — `assumed`.
