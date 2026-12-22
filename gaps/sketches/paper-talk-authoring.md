@@ -421,9 +421,12 @@ virtual conference uploads, or async sharing):
   visual-digestion pauses.
 - **Deterministic render & YouTube upload bundle**: capture the Stage
   deterministically via headless Chromium (virtual-time frame stepping) +
-  FFmpeg, emitting a ready-to-upload bundle: muxed video with embedded chapter
-  bookmarks, a YouTube-format timestamped chapter list (`00:00 ...`) generated
-  from beat transitions, and SRT/VTT captions straight from `speakerNotes`.
+  FFmpeg, emitting a turnkey package for authors putting a paper on YouTube:
+  muxed video with embedded chapter bookmarks, SRT/VTT captions straight from
+  `speakerNotes`, a ready-to-paste **description** (paper/code/unrolled-talk
+  links + timestamped outline/chapters `00:00 ...`), and an optional
+  **pinned-comment** draft (e.g. key takeaways, links to `Down` deep-dives,
+  or Q&A prompts).
 - **Duration cuts from one source**: filter by beat `timing.priority` and
   `Down` inclusion rules to render multiple cuts (e.g. 5-minute lightning
   summary vs. 15-minute conference talk) from the same talk file.
