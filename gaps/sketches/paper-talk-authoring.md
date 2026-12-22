@@ -159,9 +159,10 @@ separate concrete keepers from full-stack baggage:
 - **Slipshow v0.13.0** (`43 ms` compile, `4.0 MB` self-contained HTML: ~163 KB
   JS runtime + embedded MathJax/fonts): **Keep** its action-on-target camera
   vocabulary (`pause`, `down`, `up`, `focus`, `reveal`) and natural
-  mobile-friendly vertical flow—in a scrolled talk, `down(target)` is the
-  natural default move to keep prior context visible above, while `up(target)`
-  marks a main-level transition that intentionally drops previous context.
+  mobile-friendly vertical flow—in a scrolled talk, `down(target)` + lighting
+  (dimming prior context while keeping it visible above) is the natural
+  default move, while `up(target)` marks a main-level transition that
+  intentionally drops previous context.
   Useful as an initial **projection target**; reject as sole long-term runtime
   (linear scripted scrolling only, no `Down` detour stacks, no typed beat
   schema or HMR mutual editor).
