@@ -40,6 +40,21 @@ paragraph-by-paragraph compression of a finished written manuscript.
   the manuscript (`research/<program>/papers/<paper-slug>/talk/`), sharing
   the underlying evidence spine (scripts, data, provenance locators) and
   reusing narrative structure and visual assets where they fit.
+- **Creating a presentation from an existing paper (reverse entry point).**
+  When a written paper already exists (ours or someone else's), do *not*
+  compress it section-by-section or paste dense paper figures onto the Stage.
+  The future topic needs explicit process/instructions for this path:
+  1. *Extract the evidence spine*: pull out the core claims, baselines,
+     ablations, negative results/boundaries, symbol dependency order, and
+     underlying figure data/scripts.
+  2. *Rebuild an oral arc for the target duration*: decide what earns a slot
+     on the lean main spine vs. what moves to `Down` detours or searchable
+     appendix beats.
+  3. *Re-project dense visuals*: derive simplified stage views or progressive
+     highlight steps for every paper figure/table, keeping the full paper
+     figure one `Down` press away.
+  4. *Verify fidelity*: check every stage number, baseline, and caveat
+     against the source paper so compression never inflates claims.
 - **Own an oral, depth-layered form.** A written paper linearizes derivations,
   ablations, and edge cases into sections and appendices. A talk keeps a
   lean **main spine** (visual-first beats, progressive reveals, interactive or
@@ -392,6 +407,24 @@ NEXT → Why rank-16 plateaus
   local ASR, room audio, and beat state machine, publishing a tiny JSON state
   stream (`current`, `next`, `depth`, `slack`, `alert`). The browser Presenter
   HUD and the BLE glasses bridge are interchangeable subscribers.
+
+## Automatic performance into video
+
+Because every beat carries `speakerNotes` lines with per-line `highlights[]`
+targets, deterministic HTML/Canvas state transitions, and timing/priority
+metadata, a talk can be **performed automatically into video** (for YouTube,
+virtual conference uploads, or async sharing):
+
+- **Audio track**: synthesize per-line speech via TTS (or reuse the human
+  speaker's recorded out-loud read-through), using word-level timestamps to
+  drive exact `highlights[]` sweeps, state-diff transitions, and natural
+  visual-digestion pauses.
+- **Deterministic render & mux**: capture the Stage deterministically via
+  headless Chromium (virtual-time frame stepping) + FFmpeg, muxing audio,
+  auto-generated captions from `speakerNotes`, and per-beat chapter markers.
+- **Duration cuts from one source**: filter by beat `timing.priority` and
+  `Down` inclusion rules to render multiple cuts (e.g. 5-minute lightning
+  summary vs. 15-minute conference talk) from the same talk file.
 
 ## Graduation boundary
 
