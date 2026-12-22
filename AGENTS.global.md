@@ -111,7 +111,7 @@ Read matching `topics/<name>.md` (repo first, else `~/agents/topics/`) before st
 
 - **User interfaces.** `ui-design`, `ui-quality`, `functional-layout`, `theming`, `ui-testing`, `ui-verification`, `ui-report`.
 
-- **Sessions, commits, and coordination.** `commits`, `handoffs`, `agentctl`, `agent-guard`, `AGENT_ENV_VARS`, `codex-session`, `at-scheduling`, `plan-grilling`, `doubt-skill`, `web-digest`.
+- **Sessions, commits, and coordination.** `commits`, `gerrit`, `handoffs`, `agentctl`, `agent-guard`, `AGENT_ENV_VARS`, `codex-session`, `at-scheduling`, `plan-grilling`, `doubt-skill`, `web-digest`.
 
 - **Instructions and project documents.** `agent-instructions`, `instruction-ablation`, `frontier-capability-review`, `evidence-ledger`, `glossary`, `topic-doc-format`, `project-directory`.
 <!-- END generated: activity routes -->

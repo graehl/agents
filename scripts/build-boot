@@ -518,6 +518,7 @@ GROUPS = (
         "**Sessions, commits, and coordination.**",
         (
             "commits",
+            "gerrit",
             "handoffs",
             "agentctl",
             "agent-guard",

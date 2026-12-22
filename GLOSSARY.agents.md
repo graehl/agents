@@ -60,6 +60,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `frontier-capability-review` | Governs: reevaluating a capability-sensitive instruction as models improve | [frontier-capability-review](topics/frontier-capability-review.md) |
 | full gate record, light check | Big-effect-gate tiers: the numbered record block for irreversible or shared-state actions; a one-line staged-scope confirmation for local commits and amends. | |
 | `functional-layout` | Governs: deciding how a screen should look: layout, alignment, spacing, focal point | [functional-layout](topics/functional-layout.md) |
+| `gerrit` | Governs: crafting, stacking, pushing, tagging, or rebasing commits for Gerrit code review | [gerrit](topics/gerrit.md) |
 | `glossary` | Governs: adding, sorting, promoting, or regenerating glossary rows, or creating a scoped glossary | [glossary](topics/glossary.md) |
 | `handling-bug-reports` | Governs: a new or unrelated defect report arrives | [handling-bug-reports](topics/handling-bug-reports.md) |
 | `handoffs` | Governs: creating or updating a handoff | [handoffs](topics/handoffs.md) |

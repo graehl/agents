@@ -208,7 +208,10 @@ PRs involving you that have no file yet (`--no-discover` skips the search).
 Handoffs preserve live continuity and private direction; a handoff that
 records a push names the review file instead of restating revision or vote
 state. Contract knowledge a reviewer needs goes to `topics/`; a defect the
-review leaves open goes to `gaps/`. The review file cites both.
+review leaves open goes to `gaps/`. The review file cites both. For Gerrit
+commit shaping, relation chains, hashtags vs. Gerrit topics
+(`submitWholeTopic`), and post-merge rebasing, see
+[`topics/gerrit.md`](topics/gerrit.md).
 
 ## Known limits
 
