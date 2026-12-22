@@ -93,7 +93,11 @@ paragraph-by-paragraph compression of a finished written manuscript.
        in to an embedded slide/stage frame in place. All lightly
        polished (not full-prose) `speakerNotes` stay visible and searchable
        (no hidden tooltips or gutter leader lines), linked to visual regions
-       via numbered/color/feature-coded pills where selecting/stepping drives
+       via numbered/color/feature-coded pills with **mutual subtle lighting
+       emphasis on mouseover** (hovering either a note or a visual region
+       softly lights its counterpart; on touchscreens, tap-to-highlight stays
+       easily reversible without accidentally triggering navigation or `Down`
+       expansions) and where selecting/stepping drives
        the visual through the same `speakerNotes[i].highlights`
        spotlight/expansion states used on Stage; `Down` detours and full
        figures/tables appear as explicit inline disclosure blocks (no
