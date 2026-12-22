@@ -28,12 +28,17 @@ paragraph-by-paragraph compression of a finished written manuscript.
   while some rows are still `TBD`). Delivering an early talk also stress-tests
   the framing and exposes missing controls before committing to a written
   paper form.
-- **Share data, scripts, and provenance with the written paper.** In a built
-  paper project, the talk lives beside the manuscript (e.g.
-  `research/<program>/papers/<paper-slug>/talk/`), importing the same
-  figure-generating scripts, result tables, and provenance locators rather
-  than copying stale PNGs. Claims shown on stage carry the same evidence
-  ceiling and boundary honesty as the outline and paper.
+- **Separate product from a venue paper or edited blog post.** The unrolled
+  viewer lightly polishes `speakerNotes` for skimming without turning them
+  into full prose. A venue-ready paper (or a full edited blog post) is a
+  separate downstream ("write-after") document in its own format
+  (`paper-writing` / `blog-post-writing`), because venue constraints demand
+  significant reworking of structure, prose, math/citation density, and figure
+  assets. Rather than forcing one over-complicated format to compile both a
+  live interactive talk and a venue manuscript, keep the talk beside the
+  manuscript (`research/<program>/papers/<paper-slug>/talk/`), sharing the
+  underlying evidence spine (scripts, data, provenance locators) and reusing
+  individual visual elements where they fit.
 - **Own an oral, depth-layered form.** A written paper linearizes derivations,
   ablations, and edge cases into sections and appendices. A talk keeps a
   lean **main spine** (visual-first beats, progressive reveals, interactive or
@@ -49,7 +54,7 @@ paragraph-by-paragraph compression of a finished written manuscript.
      - **Unrolled viewer** (blog/online default): skimmable, scrollable, and
        expandable (not page-advance), unfolding the main spine vertically with
        `Down` detours and full figures/tables collapsed into inline expandable
-       sections alongside the `speakerNotes` text.
+       sections alongside lightly polished (not full-prose) `speakerNotes`.
      - **Explorer view**: an interactive variant of the presenter interface
        preserving live widgets, beat/depth map, `Back`/`Forward`/`Down`
        traversal, search/jump, and an optional synced narration/transcript
