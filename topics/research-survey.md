@@ -4,7 +4,7 @@
 > frontier; governs `literature-search.md`, `field-map.md`,
 > `frontier-map.md`, and the `surveys/` artifact tree.
 
-Governs: surveying a research field, mapping its frontier, or fetching related work
+Governs: surveying a research field, mapping its frontier, fetching related work, or extracting/reading a paper
 
 ## Contracts
 
@@ -94,6 +94,23 @@ Governs: surveying a research field, mapping its frontier, or fetching related w
     URLs, pinned code SHAs, and `related-work/extract/<key>/`):** durable
     links to primary sources and page/section locators, plus the full-text
     extract read on demand rather than routinely traversed.
+- **Standalone paper reads ("extract / read this paper") leave a durable
+  Layer 0+1+2 packet.** Reading or extracting a paper outside a field survey
+  writes a committed `<key>.md` packet using the same Layer 0/1/2 structure.
+  - *Placement:* default to the canonical cross-project store
+    `~/agents/papers/<key>.md` (matching `surveys/` in `~/agents/`); use
+    project-local `papers/<key>.md` only when explicitly requested or clearly
+    project-private.
+  - *Lookup:* search **both** project-local `papers/` and `~/agents/papers/`
+    (plus relevant `surveys/*/related-work/readings/`) before re-reading a
+    paper, and link canonical `~/agents/papers/<key>.md` from surveys rather
+    than duplicating the same read across surveys.
+  - *Frontmatter & future indexing:* keep Layer 0 metadata in consistent YAML
+    frontmatter (`key`, `title`, `authors`, `year`, `venue`, `arxiv`/`url`,
+    `code_repo`, `code_sha`, `regime`, `adopt_triggers`, `fails_on`) so `rg`
+    works immediately and a local, uncommitted DuckDB index (`fts` + optional
+    `vss` over Layer 0) can be rebuilt statelessly once the corpus grows past
+    ~100–150 packets.
 - **Our understanding of each paper read is committed, not only its text.**
   Whatever summary-level result a reader produces for a paper (a subagent's
   digest, the user's remarks, a later rereading) is saved in a section of

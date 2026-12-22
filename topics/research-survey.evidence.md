@@ -89,3 +89,10 @@ Contributing-model: 4-neon
   once Layer 1 operational packets prove reliably complete, since extracts are
   reproducible from Layer 2 provenance (`papers.yaml` + source URLs). Existing
   `related-work` staging and audit contracts remain unchanged in the meantime.
+- **Standalone paper reads & indexing (2026-12-22):** extended `Governs:` and
+  Contracts so any "extract / read this paper" request (with or without a
+  field survey) leaves a durable Layer 0+1+2 packet. Defaults to
+  `~/agents/papers/<key>.md` (matching `surveys/`), searching both
+  project-local `papers/` and `~/agents/papers/`. Standardized Layer 0 YAML
+  frontmatter so `rg` suffices early while keeping a local, uncommitted
+  DuckDB index (`fts` + optional `vss`) a trivial stateless add-on later.
