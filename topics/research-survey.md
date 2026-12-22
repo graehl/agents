@@ -65,12 +65,35 @@ Governs: surveying a research field, mapping its frontier, or fetching related w
   the map; `frontier-map.md` overlays on it — the same
   `surveys/<field-slug>/` representation). An ungrounded frontier pass may read
   that map but remains conversation-only and does not modify it.
-- **Concept artifacts: three tiers.** (1) A durable full-text **extract**
-  (`related-work/extract/<key>/`) — a linked reference, read on demand, not
-  routinely traversed. (2) A committed **understanding** page
-  (`concepts/<short>.md`) — our distillation, the working artifact, written
-  from a **fetch+read** of the full text and hyperlinking it (invariants
-  below). (3) The compact **map node** in `survey.md`, linking to both.
+- **Concept artifacts: three tiers (agent-onboarding packets).** Because the
+  primary searcher and reviewer of a survey after initial browsing is a future
+  agent onboarding post-cutoff research, structure survey artifacts as a
+  tiered, delta-first operational packet rather than prose summaries:
+  - **Layer 0 — Triage card (~150–250 tokens; in `survey.md` map nodes and the
+    opening header of `readings/<key>.md` / `concepts/<short>.md`):**
+    provenance (arXiv/DOI, date, code/weights repo + pinned SHA), **delta over
+    pretraining prior** (2–3 sentences naming the exact departure from a known
+    baseline; skip textbook motivation), **evidence ceiling & failure
+    boundary** (strongest supported claim, strongest baseline + fairness,
+    scale/domain regime, and where it loses), and an **adopt-when trigger**.
+    Small enough to scan 30–50 papers in one context.
+  - **Layer 1 — Operational spec (~1–2k tokens; in `related-work/readings/<key>.md`
+    and `concepts/<short>.md`, loaded on demand):** written from a **fetch+read**
+    of the full text so a future agent can reason accurately and reimplement
+    without hallucinating defaults: (1) **symbol & shape table** (non-standard
+    symbols, tensor shapes, units, defaults), (2) **minimal diff-pseudocode /
+    equations** (15–40 lines showing only the delta from baseline), (3)
+    **load-bearing hyperparameters & gotchas** (init, numerical stability,
+    schedules, silent failure modes), (4) **flat evidence & ablation matrix**
+    (separating the central-idea-only ablation from bundled data/compute/tuning
+    changes, with key curve/Pareto numbers digitized out of figures and cited
+    to section/table/page locators), and (5) **composability & skeptics'
+    notes** (interactions/conflicts such as FP8/FSDP/memory plus unverified
+    claims, confounds, and weak baselines).
+  - **Layer 2 — Primary artifact pointers & extract (`papers.yaml`, source
+    URLs, pinned code SHAs, and `related-work/extract/<key>/`):** durable
+    links to primary sources and page/section locators, plus the full-text
+    extract read on demand rather than routinely traversed.
 - **Our understanding of each paper read is committed, not only its text.**
   Whatever summary-level result a reader produces for a paper (a subagent's
   digest, the user's remarks, a later rereading) is saved in a section of
@@ -238,7 +261,11 @@ Governs: surveying a research field, mapping its frontier, or fetching related w
 - **Separate committed authority from source cache** (vs. treating the whole
   fetched page tree as one artifact): Markdown and its referenced assets are
   reviewed and distributed; raw HTML/PDF can remain locally for comparison but
-  is ignored and trivially re-fetched from recorded provenance.
+  is ignored and trivially re-fetched from recorded provenance. *Revisit
+  candidate (2026-12-22):* because full-text extracts are reproducible from
+  Layer 2 provenance (`papers.yaml` + source URLs), committing full extracts
+  under `extract/` may be dropped once Layer 1 operational packets prove
+  reliably complete and self-contained for downstream agents.
 
 ## Invariants
 

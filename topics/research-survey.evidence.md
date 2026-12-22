@@ -69,3 +69,23 @@ Contributing-model: fable-5.2
   script's own header; an agent whose `marker_single` is absent is sent
   to `pdf.md` rather than to `pdftotext`; a host without `uv` still
   fails, which is correct, since nothing else there can extract either.
+
+## 2026-12-22 — agent-onboarding packets (Layer 0 / 1 / 2)
+
+Contributing-model: 4-neon
+
+- **User decision:** after initial human browsing, the primary searcher and
+  reviewer of field surveys is an agent onboarding post-cutoff research it was
+  not trained on. Restructured the three-tier concept-artifact contract in
+  `topics/research-survey.md` around tiered, delta-first operational packets:
+  Layer 0 triage cards (~150–250 tokens, delta over pretraining prior,
+  evidence ceiling, failure boundary, adopt-when trigger), Layer 1 operational
+  specs (~1–2k tokens, symbol/shape table, minimal diff-pseudocode,
+  load-bearing hyperparameters/gotchas, flat ablation-attributed evidence
+  matrix with digitized figure values, composability/skeptics' notes), and
+  Layer 2 primary artifact pointers.
+- **Committed-extract revisit note:** recorded in `Design decisions` that
+  committing full-text extracts under `related-work/extract/` may be dropped
+  once Layer 1 operational packets prove reliably complete, since extracts are
+  reproducible from Layer 2 provenance (`papers.yaml` + source URLs). Existing
+  `related-work` staging and audit contracts remain unchanged in the meantime.
