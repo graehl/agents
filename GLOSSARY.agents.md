@@ -99,7 +99,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | related-work | A survey's `related-work/` directory and the shared `scripts/related-work` engine that owns it; a survey-local fetch script is a defect. | [research-survey](topics/research-survey.md) |
 | research program | A durable line of inquiry declared by `research/<program>/PROGRAM.md`, whose sibling `GLOSSARY.md` governs that subtree. | [research artifacts](_RESEARCH/artifacts.md) |
 | `research-blog-writing` | Governs: writing a research blog post that showcases one result | [research-blog-writing](topics/research-blog-writing.md) |
-| `research-survey` | Governs: surveying a research field, mapping its frontier, or fetching related work | [research-survey](topics/research-survey.md) |
+| `research-survey` | Governs: surveying a research field, mapping its frontier, fetching related work, or extracting/reading a paper | [research-survey](topics/research-survey.md) |
 | `research-writing` | Governs: writing anything that makes research claims: prior art, attribution, citations | [research-writing](topics/research-writing.md) |
 | `result-visualization-templates` | Governs: choosing a results layout before picking a plotting package | [result-visualization-templates](topics/result-visualization-templates.md) |
 | rider | A topic doc's unloaded companion (`.evidence.md`, `.runs/`, `.bearings.md`, `.testing.md`, `.sketches.md`), read on demand. | [topic-doc-format](topics/topic-doc-format.md) |
