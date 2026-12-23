@@ -609,7 +609,8 @@ cached,25,105
 ```yaml
 schemaVersion: 1
 id: cache
-title: What did caching buy us?
+title: |-
+  What did caching buy us?
 paperRef: ../outline.md
 budget: {targetSec: 30}
 data:
@@ -624,29 +625,40 @@ order of `rows` controls placement independently of speaking order.
 ```yaml
 claimRefs: [C2]
 timing: {estSec: 25, priority: core}
-title: Which requests got faster?
+title: |-
+  Which requests got faster?
 elements:
   times:
     type: comparison
     data: latency
     columns: [baseline, cached]
     rows:
-      - {field: median_ms, label: Median (ms)}
-      - {field: p99_ms, label: 99th percentile (ms)}
+      - field: median_ms
+        label: |-
+          Median (ms)
+      - field: p99_ms
+        label: |-
+          99th percentile (ms)
 speakerNotes:
   - id: typical
-    text: The typical request got faster.
+    text: |-
+      The typical request got faster.
     highlights: [times.median_ms]
   - id: tail
-    text: The slow end got worse. Which would our users notice?
+    text: |-
+      The slow end got worse. Which would our users notice?
     highlights: [times.p99_ms]
 down:
   - id: raw
-    title: All measured latencies by method
+    title: |-
+      All measured latencies by method
     elements:
       source: {type: table, data: latency, full: true}
     speakerNotes:
-      - {id: inspect, text: Compare the two methods., highlights: [source]}
+      - id: inspect
+        text: |-
+          Compare the two methods.
+        highlights: [source]
 ```
 
 Here the complete dataset is tiny. Adding methods or metrics to the CSV
@@ -657,6 +669,25 @@ bullets, selected rows and columns, full asset or data path, and outline
 locator. That gives the writer a way to find the caveat and reproduce the
 comparison when combining several beats into one paper figure. Keep the
 manuscript and the claim wording in their existing files.
+
+### The YAML an agent needs to write
+
+- Indent two spaces per level. Use `|-` even for one-line titles, labels,
+  notes, alt text, equations and code. Paste the content literally one
+  level deeper. This preserves internal newlines and strips the final
+  newline. A colon followed by a space, a leading `#` and LaTeX backslashes
+  all survive. Keep extra indentation inside code. If the first content
+  line itself needs leading spaces, use `|2-` to mark the two spaces
+  belonging to YAML explicitly.
+- Leave identifiers, enums and simple relative paths bare. Single-quote
+  ambiguous metadata strings such as `'001'` or `'true'`. Use decimal
+  numbers and lowercase booleans for typed values. Allow compact brackets
+  and braces for single-line lists and maps of scalar metadata only.
+- Check syntax on YAML tokens and nodes before decoding to typed values.
+  Reject folded strings, double-quoted escapes, anchors, aliases, merge
+  keys, explicit tags, duplicate keys and multiple documents. Report the
+  source line and show a corrected field. A schema alone can't distinguish
+  a literal backslash from a YAML escape once the parser has consumed it.
 
 ### What the compiler has to know
 
@@ -683,6 +714,124 @@ manuscript and the claim wording in their existing files.
   note. Count only spine estimates against the ordinary talk budget.
   Check `requires` against earlier spine definitions even if a detour
   defines the missing term. A listener may never visit it.
+
+### Figures and interactive HTML Canvas
+
+Make the figure useful before adding interaction. For a second version
+of the same beat, replace `times` with the following element. Keep both
+notes and their targets unchanged. The two SVGs could come from the same
+script that makes the paper PDF figure.
+
+```yaml
+times:
+  type: figure
+  paperFigure: fig-latency
+  data: latency
+  stage: ../figures/latency-stage.svg
+  full: ../figures/latency.svg
+  regions: ../figures/latency-stage.regions.json
+  alt: |-
+    With caching, median latency falls from 40 to 25 ms
+    and 99th percentile latency rises from 90 to 105 ms.
+  caption: |-
+    Caching improves the median at the expense of the tail.
+  interactive:
+    component: latency-bars
+    defaults: {units: ms, scale: shared}
+```
+
+Delete just `interactive` and the figure still works. For a single-focus
+image, omit `regions` too and target `times`. For this two-panel plot the
+generator emits the panel bounds alongside the SVG, for example:
+
+```json
+{
+  "viewBox": [0, 0, 800, 400],
+  "regions": {
+    "median_ms": [0, 0, 800, 200],
+    "p99_ms": [0, 200, 800, 200]
+  }
+}
+```
+
+Each rectangle gives left, top, width and height in the stage SVG's
+coordinates. Fit the inert image and overlay together, including any
+letterboxing. Use the rectangles for focus masks and note selection.
+Never apply them to the differently composed full figure. The reader
+gets an explicit full-figure disclosure and the caption. Stage can keep
+the conclusion out of sight until the second cue.
+
+For a live plot, the **component owns drawing and hit testing, the beat
+owns the explanation**. Reuse the paper's local component registry where
+possible. The talk loader supplies the selected dataset inline, the
+component's validated options, and the current note state. The component
+returns the same semantic names on pointer or keyboard selection. It
+computes fresh bounds from its own scales after resize or zoom. Canvas
+pixels and screen coordinates never become note IDs.
+
+For example, let the reader toggle from milliseconds to percentage change
+relative to baseline. If the author wants to make that comparison during
+the talk, a note can request it directly:
+
+```yaml
+- id: relative
+  text: |-
+    How large is the tail penalty relative to baseline?
+  highlights: [times.p99_ms]
+  view:
+    times: {units: percent_change}
+```
+
+Resolve each note's `view` over the component defaults. Visiting
+`relative` directly must show the same result as stepping there. Reader
+exploration stays local until reset or the next explicit cue. A redraw
+signals completion once the requested state is ready for capture. Later
+video can interpolate between these views without replaying mouse events.
+Keep JS, drawing loops and imports in separately tested local modules.
+The YAML can only select registered components and their declared options.
+
+Give a nondefault view that carries a claim its own static equivalent.
+Here the comparison component can emit a small table of percentage changes
+from the same CSV for text, print and failed JS. If it can't, require an
+explicit still or table for that cue. Show the initial fallback until
+mount succeeds. Keep values and controls accessible in HTML alongside
+the canvas. Test direct entry, resize, exploration followed by reset,
+and disabled JS. Compare labels, units, selection and values with the
+fallback. A bounding-box check on the canvas alone misses a clipped axis
+or a series drawn against the wrong scale.
+
+### What to carry over from the Quarto paper builds
+
+The useful boundary is the paper's named inputs and outputs. Rebuilding
+the manuscript on each note edit would put page layout in the preview
+loop. See [the paper template](../../qmd_build/templates/paper/_quarto.yml),
+[figure choices](../../topics/document-writing-figures.md) and
+[rich blocks and HTML builds](../../topics/document-writing-browser-interactive.md).
+
+- Share figure and table labels, bibliography keys, term definitions,
+  data extracts and generators. Resolve `paperFigure` against a paper
+  anchor when available. Use the SVG sibling for HTML and leave PDF
+  selection to Quarto. A paper's Mermaid or Graphviz diagram can enter
+  as a rendered asset. For a multi-panel figure, give the relevant panel
+  its own stage export and retain the composite for detail.
+- Keep inline math, emphasis, code and citation keys in literal text
+  fields. Use a small Markdown renderer with math support and explicit
+  reference resolution. Put citation details, table notes and term
+  previews in the reader, accessible by focus or tap. Keep only the
+  deliberate short cite or definition on Stage. Leave paper numbering,
+  float placement, column sizing and venue-specific output to Quarto.
+- Follow the paper HTML convention of a captioned static block enhanced
+  via `data-component` and `data-source`. For a page-local OJS plot,
+  reuse its data and static export first. Extract a shared module only
+  if the interaction earns a place in the talk. Avoid importing the
+  generated Quarto page or requiring its execution environment.
+- For a saved YA review artifact, adopt the `qmd-html` receipt and
+  `ya-artifact:v1` regeneration convention. Hash the referenced beat
+  files, data, figures, region maps, components and theme. Map rendered
+  notes and figures back to YAML ranges and asset paths in a hash-bound
+  sidecar, following `ya-source-target:v1`. Check compatibility with YA
+  on a pilot before relying on source jumps. Keep this packaging work
+  off the live edit path.
 
 ### Review in the session
 
