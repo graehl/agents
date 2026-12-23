@@ -443,6 +443,9 @@ hand-started sessions.
 
 - Discovery: `status`, `servers`, `projects [--match <path>]`,
   `models --provider <codex|claude|antigravity> [--routing direct|aar]`,
+  `usage [--provider <id>]` (remaining 5-hour/weekly/model limits of direct
+  logins; Claude and Codex read live, Antigravity only YA's last reading; an
+  older server returns 404),
   `sessions [--project <id>|--cwd <path>] [--api-client <name>] [--limit N]`.
 - Lifecycle & turns (prompt from `--prompt <text>` or stdin):
   - `new --provider <p> [--cwd <path>|--project <id>] [--model <id>]
