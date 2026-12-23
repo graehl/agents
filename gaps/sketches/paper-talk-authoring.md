@@ -1051,3 +1051,82 @@ outlined focus, omitted blur and fade”. Flag a premature reveal explicitly
 for Stage rehearsal. A readable page cannot verify the timing of a reveal.
 
 Contributing-model: 6.3-astra
+
+## Format reconciliation: Markdown beats + brief structured header (2026-12-23)
+
+Prefer **Markdown beat files (`beats/<id>.md`)**—or named-anchor sections in
+a single `.md` for small talks—with a **brief structured YAML header**
+holding pointers to content/data/assets, layout, and metadata, rather than
+pure `|-`-heavy restricted YAML. This keeps agent authoring instructions
+minimal, eliminates YAML one-liner escaping boilerplate, and makes the source
+directly readable.
+
+### Concrete beat shape (`talk/beats/tradeoff.md`)
+
+```markdown
+---
+claimRefs: [C2]
+defines: []
+requires: [p99]
+timing: {estSec: 25, priority: core}
+hud: {bridgeToNext: "Why tail latency matters for interactive UX"}
+layout:
+  split: [2, 1]
+  slots: [times, question]
+  narrow: stack
+elements:
+  times:
+    type: comparison
+    data: latency
+    columns: [baseline, cached]
+    rows:
+      - {field: median_ms, label: "Median (ms)"}
+      - {field: p99_ms, label: "99th percentile (ms)"}
+  question: {type: text, text: "Would you enable caching?"}
+down: [tradeoff-raw]
+---
+
+# Which requests got faster?
+
+- [The typical request got faster.]{@times.median_ms}
+- [The slow end got worse.]{@times.p99_ms}
+  [Would you enable caching?]{@question emphasis=serif-italic expand=true}
+```
+
+### Key adjustments over the pure-YAML proposal above
+
+1. **Preserve the 3-key clicker:** `Forward` advances to the next focus/step
+   along the main spine (crossing beat boundaries when a beat's steps finish,
+   and popping out of `Down` detours back to the next main-spine step);
+   `Back` pops exact visited-state history; `Down` enters/steps the beat's
+   detail stack. Whole-beat skip is an optional keyboard/HUD shortcut, not a
+   4th required clicker button.
+2. **Cross-beat visual continuity:** allow an optional deck-scoped `morphId`
+   (or `persist: true` / shared `scene`) on elements so a persistent visual
+   environment can span multiple spine beats with smooth FLIP/morph
+   transitions instead of hard-cutting between beats or cramming 3 minutes
+   into one mega-beat.
+3. **Inline `@target` anchors replace redundant `highlights` + `steps`:**
+   inline `[clause]{@target ...}` spans in the Markdown bullets derive the
+   ordered focus steps and highlight set automatically, removing double-edit
+   lint drift and giving clause-level anchors for ASR pace-sweeping and TTS
+   alignment.
+4. **Restore Stage/HUD primitives in v1:** include `defines`/`requires`,
+   `hud.bridgeToNext`, searchable `appendix` beats, first-class focal
+   `expand` (spotlight-zoom), and semantic typographic roles (`sans` /
+   `serif-italic` / `mono` / reflow-free `grad`) alongside Astra's
+   prefix-computed `future`/`current`/`past` palette and `split`/`stack`/
+   `spatial` layout model.
+5. **Four-command authoring & preview loop (including `~/ya` session prose):**
+   - `talk check` — validates schema, targets, `requires` order, stage-density
+     contract, and projection losses.
+   - `talk md [beat]` — renders clean Markdown + `\( ... \)` / `\[ ... \]`
+     math per `~/ya` support for fast in-session prose review (`talk md
+     --paper` groups beats by `claimRefs` with locators/assets for
+     write-after paper drafting).
+   - `talk html` / `talk watch` — self-contained Stage + Unrolled HTML and
+     live HMR preview in standalone browser or the YA app pane.
+   - `talk check --render [beat]` — Playwright geometry, clipping, and
+     premature-reveal check at projector and narrow reader widths.
+
+Contributing-model: 4-neon
