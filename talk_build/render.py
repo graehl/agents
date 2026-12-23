@@ -27,13 +27,13 @@ def dom_id(target: str) -> str:
     return "t-" + target.replace(".", "--")
 
 
-def inline_svg(figure: Figure) -> str:
+def inline_svg(figure: Figure, ident: str) -> str:
     """The SVG itself, with its ids prefixed so figures cannot collide."""
     svg = figure.src.read_text()
     svg = re.sub(
         r"^\s*(<\?xml.*?\?>|<!DOCTYPE.*?>|<!--.*?-->|\s)*", "", svg, flags=re.S
     )
-    prefix = dom_id(figure.id) + "--"
+    prefix = ident + "--"
     ids = sorted(re.findall(r"""\bid=["']([^"']+)["']""", svg), key=len, reverse=True)
     svg = re.sub(r"""\bid=(["'])([^"']+)\1""", rf'id="{prefix}\2"', svg)
     svg = re.sub(r"""href=(["'])#([^"']+)\1""", rf'href="#{prefix}\2"', svg)
@@ -45,22 +45,20 @@ def inline_svg(figure: Figure) -> str:
         if ids:
             any_id = "|".join(map(re.escape, ids))
             css = re.sub(rf"(?<!url\()#({any_id})(?![\w-])", rf"#{prefix}\1", css)
-        return f"{found[1]}@scope (#{dom_id(figure.id)}) {{{css}}}</style>"
+        return f"{found[1]}@scope (#{ident}) {{{css}}}</style>"
 
     svg = re.sub(r"(<style\b[^>]*>)(.*?)</style>", own_style, svg, flags=re.S)
-    opening = (
-        f'<svg id="{dom_id(figure.id)}" role="img" aria-label="{escape(figure.alt)}"'
-    )
+    opening = f'<svg id="{ident}" role="img" aria-label="{escape(figure.alt)}"'
     return svg.replace("<svg", opening, 1)
 
 
-def figure_html(figure: Figure) -> str:
+def figure_html(figure: Figure, ident: str) -> str:
     if figure.src.suffix == ".svg":
-        return f"<figure>{inline_svg(figure)}</figure>"
+        return f"<figure>{inline_svg(figure, ident)}</figure>"
     kind = mimetypes.guess_type(figure.src.name)[0] or "application/octet-stream"
     data = base64.b64encode(figure.src.read_bytes()).decode()
     return (
-        f'<figure><img id="{dom_id(figure.id)}" alt="{escape(figure.alt)}" '
+        f'<figure><img id="{ident}" alt="{escape(figure.alt)}" '
         f'src="data:{kind};base64,{data}"></figure>'
     )
 
@@ -75,13 +73,14 @@ class Html:
             groups += [[block] for block in beat.stage_blocks()]
             groups += [n.blocks for n in beat.notes]
         made = iter(fragments(groups, "-t", "html", "--mathml", "--wrap=none"))
+        self.unnamed = 0
         self.title: dict[str, str] = {}
         self.stage: dict[str, str] = {}
         self.notes: dict[str, list[str]] = {}
         for beat in deck.beats:
             self.title[beat.id] = next(made)
             shown = [
-                figure_html(item)
+                figure_html(item, self.figure_id(item))
                 if isinstance(item, Figure)
                 else self.named(next(made), beat)
                 for item in beat.stage
@@ -95,6 +94,11 @@ class Html:
                 raise DeckError(
                     f"#{beat.id}: {', '.join(sorted(lost))} is not in the page"
                 )
+
+    def figure_id(self, figure: Figure) -> str:
+        """An unnamed figure still needs an id of its own, to keep its styles to itself."""
+        self.unnamed += not figure.id
+        return dom_id(figure.id) if figure.id else f"unnamed-{self.unnamed}"
 
     @staticmethod
     def named(html: str, beat: Beat) -> str:
@@ -243,9 +247,14 @@ def first_steps(deck: Deck) -> dict[str, int]:
     return steps
 
 
+def link_words(title: str) -> str:
+    """A title without links of its own, which cannot nest inside another link."""
+    return re.sub(r"</?a\b[^>]*>", "", title)
+
+
 def link(beat: Beat, deck: Deck, html: Html) -> str:
     step = first_steps(deck)[beat.id]
-    return f'<a href="#{step}" data-step="{step}">{html.title[beat.id]}</a>'
+    return f'<a href="#{step}" data-step="{step}">{link_words(html.title[beat.id])}</a>'
 
 
 def way_back(beat: Beat, deck: Deck, html: Html) -> str:
@@ -269,7 +278,7 @@ def frame(deck: Deck, html: Html) -> str:
     steps = first_steps(deck)
     beats = [
         {
-            "title": html.title[beat.id],
+            "title": link_words(html.title[beat.id]),
             "step": steps[beat.id],
             "notes": html.notes[beat.id],
             "parent": index[deck.parent(beat).id] if beat.down else None,

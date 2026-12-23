@@ -23,6 +23,6 @@
   border: 1px solid var(--rule); border-radius: 6px; background: #fff;
   color: var(--muted); font: 14px/1.4 var(--sans); opacity: 0; cursor: pointer;
 }
-/* Only a moving mouse shows the button, so a talk driven by keys never has it on screen. */
-body:hover #talk-notes-toggle { opacity: 0.6; }
+/* Only a moving mouse shows the button, so the audience does not see it. */
+body.mouse-moving #talk-notes-toggle { opacity: 0.6; }
 body #talk-notes-toggle:hover, body #talk-notes-toggle:focus-visible { opacity: 1; }

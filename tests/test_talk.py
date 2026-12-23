@@ -18,8 +18,9 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from talk_build import check, deck, mathfont, render, slipshow  # noqa: E402
+from talk_build import check, deck, mathfont, pinned, render, slipshow  # noqa: E402
 
+BROWSERS = list(Path.home().glob(".cache/ms-playwright/chromium_headless_shell-*"))
 pytestmark = pytest.mark.skipif(shutil.which("quarto") is None, reason="needs quarto")
 
 SVG = (
@@ -282,3 +283,79 @@ def test_math_font_is_embedded_only_when_needed(talk, monkeypatch):
     monkeypatch.setattr(mathfont, "css", lambda html: "MATHFONT" * ("<math" in html))
     assert "MATHFONT" in render.page(talk())
     assert "MATHFONT" not in render.page(talk(TALK.replace("\\(x^2\\)", "2")))
+
+
+def test_evidence_paths_are_stripped_from_every_kind_of_markup(talk):
+    talk_ = talk(
+        TALK.replace("# Loss fades {#fades}", '# Loss fades {#fades ref="p0.json"}')
+        .replace("It starts high.", 'It [is](https://x.org){ref="p1.json"} high.')
+        .replace("Nothing to point", '`f(x)`{ref="p2.json"} Nothing to point')
+    )
+    assert set(talk_.beats[0].refs) >= {"p0.json", "p1.json", "p2.json"}
+    built = render.page(talk_) + render.stage_source(talk_)
+    assert not re.search(r"p\d\.json", built)
+
+
+@pytest.mark.parametrize("code", ["`a TBD[1]`", "``TBD[1]``", "```\nx = TBD[1]\n```"])
+def test_code_may_say_tbd(talk, code):
+    talk_ = talk(TALK.replace("TBD[Repeat over seeds.]{#seeds}", f"See {code}\n\nEnd."))
+    assert "TBD[1]" in render.page(talk_)
+    assert not check.tbds(talk_.beats[0])
+
+
+def test_a_tbd_in_the_front_matter_is_refused(talk):
+    with pytest.raises(deck.DeckError, match="subtitle"):
+        talk(TALK.replace("minutes: 2", 'minutes: 2\nsubtitle: "TBD[venue]"'))
+
+
+def test_unnamed_figures_keep_apart(talk):
+    source = TALK.replace(
+        "TBD[Repeat over seeds.]{#seeds}", "![One.](curve.svg)\n\n![Two.](curve.svg)"
+    )
+    html = render.page(talk(source))
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+
+
+def test_a_link_in_a_title_does_not_nest(talk):
+    source = render.stage_source(
+        talk(TALK.replace("How it works", "See [it](https://x.org)"))
+    )
+    details = re.search(r'<p class="details">.*?</p>', source)[0]
+    assert details.count("<a ") == 1 and "See it" in details
+
+
+def test_a_failed_download_is_reported_as_such():
+    with pytest.raises(pinned.PinnedFileError, match="cannot download"):
+        pinned.download("http://127.0.0.1:9/none", "0" * 64)
+
+
+@pytest.mark.skipif(
+    not (slipshow.installed() and shutil.which("uv") and BROWSERS),
+    reason="needs the pinned Slipshow, uv and an installed Chromium",
+)
+def test_notes_and_jumps_work_inside_an_artifact(talk, tmp_path):
+    render.write_stage(talk(), tmp_path / "stage.html")
+    driver = REPO / "tests/talk_stage_browser.py"
+    done = subprocess.run(
+        ["uv", "run", "-q", "--script", driver, tmp_path],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-800:]
+    seen = json.loads(done.stdout)
+    assert not seen["errors"]
+    assert (seen["second_step"]["hash"], seen["second_step"]["layout"]) == (
+        "#2",
+        "notes-side",
+    )
+    assert "starts high" in seen["second_step"]["now"]
+    assert seen["key_after_click_in_notes"]["hash"] == "#3"
+    assert seen["mouse_at_rest"]["button"] == "0"
+    assert seen["closed"]["layout"] == "" and seen["closed"]["query"] == ""
+    assert seen["reopened"]["query"] == "?notes=side"
+    assert (seen["detour"]["hash"], seen["detour"]["title"]) == ("#6", "How it works")
+    assert (seen["back"]["hash"], seen["back"]["title"]) == ("#1", "Loss fades")
+    assert (
+        seen["history"] <= 2
+    )  # about:blank and the talk: a jump adds nothing to go back to

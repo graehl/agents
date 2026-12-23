@@ -39,8 +39,9 @@
     document.body.classList.toggle("notes-side", wanted() === "side");
     document.body.classList.toggle("notes-below", isOpen() && wanted() !== "side");
   };
+  const place = wanted() === "side" ? "?notes=side" : "?notes";
   const flip = () => {
-    history.replaceState(null, "", (isOpen() ? location.pathname : "?notes") + location.hash);
+    history.replaceState(null, "", (isOpen() ? location.pathname : place) + location.hash);
     layout();
   };
   const jump = (event) => {
@@ -48,15 +49,31 @@
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
-    location.hash = target.dataset.step;
-    location.reload();
+    location.replace(`#${target.dataset.step}`); // no history entry, so Back leaves the talk
   };
   const onKey = (event) => {
     if (event.key === "n" && !event.ctrlKey && !event.metaKey && !event.altKey) flip();
   };
+  // A click in the notes takes the keyboard from the player, so keys pressed here go on to it.
+  const pass = (event) => {
+    onKey(event);
+    if (event.key === "n" || event.target.closest?.("a, button")) return;
+    player.focus();
+    const { key, code, shiftKey, ctrlKey, altKey, metaKey } = event;
+    const same = { key, code, shiftKey, ctrlKey, altKey, metaKey, bubbles: true };
+    player.contentDocument.body.dispatchEvent(new KeyboardEvent("keydown", same));
+  };
+  // The button shows only while the mouse moves, so the audience does not see it.
+  let idle;
+  const moved = () => {
+    document.body.classList.add("mouse-moving");
+    clearTimeout(idle);
+    idle = setTimeout(() => document.body.classList.remove("mouse-moving"), 1500);
+  };
   const attach = () => {
     player.contentDocument.addEventListener("click", jump, true);
     player.contentDocument.addEventListener("keydown", onKey);
+    player.contentDocument.addEventListener("pointermove", moved);
   };
 
   toggle.addEventListener("click", () => {
@@ -64,7 +81,10 @@
     player.focus();
   });
   panel.addEventListener("click", jump);
-  document.addEventListener("keydown", onKey);
+  document.addEventListener("keydown", pass);
+  document.addEventListener("pointermove", moved);
+  // Stepping fires no event; this is a jump, or an address edited by hand.
+  window.addEventListener("hashchange", () => location.reload());
   player.addEventListener("load", attach);
   if (player.contentDocument?.readyState === "complete") attach();
   layout();

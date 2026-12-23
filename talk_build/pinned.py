@@ -17,8 +17,11 @@ def data_home() -> Path:
 
 
 def download(url: str, sha256: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=120) as reply:
-        data = reply.read()
+    try:
+        with urllib.request.urlopen(url, timeout=120) as reply:
+            data = reply.read()
+    except OSError as error:
+        raise PinnedFileError(f"cannot download {url}: {error}") from error
     digest = hashlib.sha256(data).hexdigest()
     if digest != sha256:
         raise PinnedFileError(f"{url} has SHA-256 {digest}, expected {sha256}")

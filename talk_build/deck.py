@@ -123,10 +123,19 @@ def attributes(node: dict) -> tuple[str, list[str], dict[str, str]]:
     return ident, classes, dict(pairs)
 
 
+CODE = r"""
+    ^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n .*? ^[ \t]*(?P=fence)
+  | (?<!`)(?P<ticks>`+)(?!`) (?:(?!\n\s*\n).)*? (?<!`)(?P=ticks)(?!`)
+"""
+CODE_OR_TBD = re.compile(rf"(?P<code>{CODE})|(?<!\w)TBD\[", re.M | re.S | re.X)
+
+
 def mark_tbd(source: str) -> str:
-    """Turn every `TBD[text]` and `TBD[text]{#id}` into a Pandoc span of class tbd."""
+    """Turn `TBD[text]` and `TBD[text]{#id}`, outside code, into a Pandoc span of class tbd."""
     out, at = [], 0
-    for found in re.finditer(r"(?<![\w`])TBD\[", source):
+    for found in CODE_OR_TBD.finditer(source):
+        if found["code"]:
+            continue
         depth, end = 1, found.end()
         while depth and end < len(source):
             depth += {"[": 1, "]": -1}.get(source[end], 0)
@@ -140,6 +149,10 @@ def mark_tbd(source: str) -> str:
     return "".join(out) + source[at:]
 
 
+# Markup that can carry attributes in Markdown, with their position in the element.
+ATTRIBUTED = {"Header": 1} | dict.fromkeys(
+    ("Span", "Div", "Code", "CodeBlock", "Link", "Image", "Table", "Figure"), 0
+)
 DROPPED = object()  # None is a value in Pandoc's tree
 
 
@@ -164,10 +177,10 @@ def take_refs(node, refs: list[str], where: str):
         return DROPPED
     if kind == "Note":
         raise DeckError(f"“{where}”: footnotes are not supported; use a detour")
-    if kind == "Span":
-        pairs = node["c"][0][2]
-        refs += [value for key, value in pairs if key == "ref"]
-        node["c"][0][2] = [[k, v] for k, v in pairs if k != "ref"]
+    if kind in ATTRIBUTED:
+        held = node["c"][ATTRIBUTED[kind]]
+        refs += [value for key, value in held[2] if key == "ref"]
+        held[2] = [[k, v] for k, v in held[2] if k != "ref"]
     return {key: take_refs(value, refs, where) for key, value in node.items()}
 
 
@@ -194,9 +207,9 @@ def load(path: Path) -> Deck:
     beats: list[Beat] = []
     for block in tree["blocks"]:
         if block["t"] == "Header":
-            level, (ident, classes, _), inlines = block["c"]
             refs: list[str] = []
-            inlines = take_refs(inlines, refs, plain(inlines))
+            block = take_refs(block, refs, plain(block["c"][2]))
+            level, (ident, classes, _), inlines = block["c"]
             title = plain(inlines).strip()
             down = "down" in classes
             if level > 2 or (level == 2) != down:
@@ -228,6 +241,9 @@ def load(path: Path) -> Deck:
             ]
     if not beats:
         raise DeckError("no # heading, so there are no beats")
+    for key, value in tree["meta"].items():
+        if any(i["t"] == "Span" and "tbd" in i["c"][0][1] for i in walk(value)):
+            raise DeckError(f"{key}: a TBD belongs on a beat, where it is listed")
     meta = {k: plain(v) for k, v in tree["meta"].items()}
     try:
         minutes = float(meta["minutes"]) if "minutes" in meta else None
