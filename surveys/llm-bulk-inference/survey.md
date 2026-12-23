@@ -5,6 +5,7 @@
 - **Anchor set:** `vLLM` (2023), `SGLang` (2024), `Hydragen` (2024), `KIVI` (2024), `KVQuant` (2024), `YOCO` (2024), `FlashInfer` (2025), `MagicDec` (2025), `EAGLE-3` (2025), `MHA2MLA` (2025), `TransMLA` (2025), `TurboQuant` (2025), `NVFP4` (2025), `DFlash` (2026), `DSpark` (2026)
 - **DBs queried:** OpenAlex (title search + forward citation snowballing by recency and citation count), arXiv API, HuggingFace Hub API, web search for Blackwell SM120 / Gemma 4 31B serving benchmarks.
 - **Target decision:** Maximizing bulk offline MT teacher throughput (`google/gemma-4-31B-it` at FP8-equivalent or better translation quality) on a single 96 GB Blackwell GPU (`RTX PRO 6000`, SM120) and 48 GB L40S (SM89).
+- **MoE companion note:** First-principles MoE roofline, HBM KV-occupancy coupling, and active-\(k\) vs. total-\(E\) trade-offs live in [`topics/moe-inference-dynamics.md`](topics/moe-inference-dynamics.md).
 
 ---
 
