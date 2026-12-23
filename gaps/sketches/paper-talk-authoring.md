@@ -566,9 +566,6 @@ papers**; auto-YouTube is the high-priority ancillary target.
 
 ## Unresolved
 
-- Exact beat-definition syntax (e.g. thin TSX/MDX vs. a small typed TS/HTML
-  DSL) that keeps authoring ergonomic under HMR while keeping the compiled
-  presentation runtime minimal.
 - How interactive widgets (live plots, parameter sweeps) degrade in the async
   reader view and in static PDF export when a venue demands slide PDFs.
 - Whether `Down` detours should allow nested depth (>1 level) or stay flat
@@ -576,27 +573,32 @@ papers**; auto-YouTube is the high-priority ancillary target.
 - How much of the inline on-canvas annotation tool should be shared with
   interactive HTML document review (`document-writing-browser-interactive`).
 
-Contributing-model: 4-neon
+## Concrete format and review loop (2026-12-23)
 
-## Proposed first format and review loop (2026-12-23)
+Prefer **Markdown beat files (`beats/<id>.md`)**—or named-anchor sections in
+a single `.md` for small talks—with a **brief structured header** holding
+pointers to content, data, assets, layout, and metadata. The header format
+itself is flexible (plain YAML, TOML, or compact JSON/JSON5); the invariant
+is that an agent can make small local text edits without a full code-backed
+parse → modify → rewrite round-trip.
 
-Use plain YAML for the manifest and beats. Give the agent one example and
-this instruction:
+Give the agent one example and this instruction:
 
 > Name the claim and point to its evidence. Pick one visual. Write the
-> bullets in speaking order, naming what to look at for each. Put the
-> full comparison one level down. Keep IDs when rewording or reordering.
-> Check the text rendering, then show the changed beat in the YA side panel.
+> bullets in speaking order, tagging what to look at inline for each clause.
+> Put the full comparison one level down. Keep IDs when rewording or
+> reordering. Run `talk check` and `talk md`, then preview the changed beat
+> in the YA side panel.
 
-The interesting authoring decision is *when the audience can see each
-result*. For the common case, the order of first mention answers it. A
-bullet can move with its reveal in one edit. No second list of steps to
-keep in sync, and no component code or clock in the source.
+The key authoring decision is *when the audience can see each result*. In
+the common case, order of first mention answers it: moving a bullet moves
+its reveal in one edit, with no parallel timeline list to keep in sync and
+no component code or clock in the beat file.
 
 ### A complete small example
 
 Suppose the paper directory contains `outline.md` with claim C2 and a
-generated `results/latency.csv` with these illustrative rows:
+generated `results/latency.csv`:
 
 ```csv
 method,median_ms,p99_ms
@@ -604,466 +606,24 @@ baseline,40,90
 cached,25,105
 ```
 
-`talk/talk.yaml` names the inputs once. Paths resolve from the manifest.
+`talk/talk.yaml` names shared inputs once (paths resolve from the manifest):
 
 ```yaml
 schemaVersion: 1
 id: cache
-title: |-
-  What did caching buy us?
+title: "What did caching buy us?"
 paperRef: ../outline.md
 budget: {targetSec: 30}
 data:
   latency: {file: ../results/latency.csv, key: method}
 spine: [tradeoff]
+appendix: []
 ```
 
-`talk/beats/tradeoff.yaml` takes its ID from the filename. The table
-transposes the selected records so each metric occupies one row. The
-order of `rows` controls placement independently of speaking order.
-
-```yaml
-claimRefs: [C2]
-timing: {estSec: 25, priority: core}
-title: |-
-  Which requests got faster?
-elements:
-  times:
-    type: comparison
-    data: latency
-    columns: [baseline, cached]
-    rows:
-      - field: median_ms
-        label: |-
-          Median (ms)
-      - field: p99_ms
-        label: |-
-          99th percentile (ms)
-speakerNotes:
-  - id: typical
-    text: |-
-      The typical request got faster.
-    highlights: [times.median_ms]
-  - id: tail
-    text: |-
-      The slow end got worse. Which would our users notice?
-    highlights: [times.p99_ms]
-down:
-  - id: raw
-    title: |-
-      All measured latencies by method
-    elements:
-      source: {type: table, data: latency, full: true}
-    speakerNotes:
-      - id: inspect
-        text: |-
-          Compare the two methods.
-        highlights: [source]
-```
-
-Here the complete dataset is tiny. Adding methods or metrics to the CSV
-expands the full table and leaves the Stage selection alone. Changing a
-measurement updates both. The paper can read that CSV directly. A proposed
-`talk text --paper` would group the beats by claim, listing their titles,
-bullets, selected rows and columns, full asset or data path, and outline
-locator. That gives the writer a way to find the caveat and reproduce the
-comparison when combining several beats into one paper figure. Keep the
-manuscript and the claim wording in their existing files.
-
-### The YAML an agent needs to write
-
-- Indent two spaces per level. Use `|-` even for one-line titles, labels,
-  notes, alt text, equations and code. Paste the content literally one
-  level deeper. This preserves internal newlines and strips the final
-  newline. A colon followed by a space, a leading `#` and LaTeX backslashes
-  all survive. Keep extra indentation inside code. If the first content
-  line itself needs leading spaces, use `|2-` to mark the two spaces
-  belonging to YAML explicitly.
-- Leave identifiers, enums and simple relative paths bare. Single-quote
-  ambiguous metadata strings such as `'001'` or `'true'`. Use decimal
-  numbers and lowercase booleans for typed values. Allow compact brackets
-  and braces for single-line lists and maps of scalar metadata only.
-- Check syntax on YAML tokens and nodes before decoding to typed values.
-  Reject folded strings, double-quoted escapes, anchors, aliases, merge
-  keys, explicit tags, duplicate keys and multiple documents. Report the
-  source line and show a corrected field. A schema alone can't distinguish
-  a literal backslash from a YAML escape once the parser has consumed it.
-
-### What the compiler has to know
-
-- Read a restricted YAML 1.2 subset (string keys, ordinary scalars, lists
-  and maps, no duplicate keys, tags, aliases or includes). Use sequences
-  wherever order matters. Map keys give elements their IDs. Reserve slash
-  for paths and dot for parts of an element. Expand defaults into the
-  typed manifest above, retaining a source location for each field.
-- Start with one focal element by default. A comparison exposes one target
-  per selected field, a table exposes the whole table. A text block,
-  equation or image needs only a whole-element target initially. Images
-  carry alt text and either a stage/full asset pair or `simple: true`.
-  Let the theme place and size these. A dense custom plot can ship as two
-  generated images until there's a reason to add a plot primitive.
-- Each note names one or more targets. For Stage, keep the title and
-  headers legible, reserve the final geometry, blur future rows, dim
-  earlier rows and light the current targets. Repeating a target brings
-  it back into focus. Require every selected metric to get a mention.
-  Compute each state from the prefix of notes so jumping straight to
-  `tradeoff/tail` works exactly like stepping there. The reader starts
-  with everything legible. Selecting a note changes emphasis only.
-- Keep `down` flat for the pilot. Children inherit claim references and
-  have their own element scope, e.g. `tradeoff/raw/inspect` identifies a
-  note. Count only spine estimates against the ordinary talk budget.
-  Check `requires` against earlier spine definitions even if a detour
-  defines the missing term. A listener may never visit it.
-
-### Figures and interactive HTML Canvas
-
-Make the figure useful before adding interaction. For a second version
-of the same beat, replace `times` with the following element. Keep both
-notes and their targets unchanged. The two SVGs could come from the same
-script that makes the paper PDF figure.
-
-```yaml
-times:
-  type: figure
-  paperFigure: fig-latency
-  data: latency
-  stage: ../figures/latency-stage.svg
-  full: ../figures/latency.svg
-  regions: ../figures/latency-stage.regions.json
-  alt: |-
-    With caching, median latency falls from 40 to 25 ms
-    and 99th percentile latency rises from 90 to 105 ms.
-  caption: |-
-    Caching improves the median at the expense of the tail.
-  interactive:
-    component: latency-bars
-    defaults: {units: ms, scale: shared}
-```
-
-Delete just `interactive` and the figure still works. For a single-focus
-image, omit `regions` too and target `times`. For this two-panel plot the
-generator emits the panel bounds alongside the SVG, for example:
-
-```json
-{
-  "viewBox": [0, 0, 800, 400],
-  "regions": {
-    "median_ms": [0, 0, 800, 200],
-    "p99_ms": [0, 200, 800, 200]
-  }
-}
-```
-
-Each rectangle gives left, top, width and height in the stage SVG's
-coordinates. Fit the inert image and overlay together, including any
-letterboxing. Use the rectangles for focus masks and note selection.
-Never apply them to the differently composed full figure. The reader
-gets an explicit full-figure disclosure and the caption. Stage can keep
-the conclusion out of sight until the second cue.
-
-For a live plot, the **component owns drawing and hit testing, the beat
-owns the explanation**. Reuse the paper's local component registry where
-possible. The talk loader supplies the selected dataset inline, the
-component's validated options, and the current note state. The component
-returns the same semantic names on pointer or keyboard selection. It
-computes fresh bounds from its own scales after resize or zoom. Canvas
-pixels and screen coordinates never become note IDs.
-
-For example, let the reader toggle from milliseconds to percentage change
-relative to baseline. If the author wants to make that comparison during
-the talk, a note can request it directly:
-
-```yaml
-- id: relative
-  text: |-
-    How large is the tail penalty relative to baseline?
-  highlights: [times.p99_ms]
-  view:
-    times: {units: percent_change}
-```
-
-Resolve each note's `view` over the component defaults. Visiting
-`relative` directly must show the same result as stepping there. Reader
-exploration stays local until reset or the next explicit cue. A redraw
-signals completion once the requested state is ready for capture. Later
-video can interpolate between these views without replaying mouse events.
-Keep JS, drawing loops and imports in separately tested local modules.
-The YAML can only select registered components and their declared options.
-
-Give a nondefault view that carries a claim its own static equivalent.
-Here the comparison component can emit a small table of percentage changes
-from the same CSV for text, print and failed JS. If it can't, require an
-explicit still or table for that cue. Show the initial fallback until
-mount succeeds. Keep values and controls accessible in HTML alongside
-the canvas. Test direct entry, resize, exploration followed by reset,
-and disabled JS. Compare labels, units, selection and values with the
-fallback. A bounding-box check on the canvas alone misses a clipped axis
-or a series drawn against the wrong scale.
-
-### What to carry over from the Quarto paper builds
-
-The useful boundary is the paper's named inputs and outputs. Rebuilding
-the manuscript on each note edit would put page layout in the preview
-loop. See [the paper template](../../qmd_build/templates/paper/_quarto.yml),
-[figure choices](../../topics/document-writing-figures.md) and
-[rich blocks and HTML builds](../../topics/document-writing-browser-interactive.md).
-
-- Share figure and table labels, bibliography keys, term definitions,
-  data extracts and generators. Resolve `paperFigure` against a paper
-  anchor when available. Use the SVG sibling for HTML and leave PDF
-  selection to Quarto. A paper's Mermaid or Graphviz diagram can enter
-  as a rendered asset. For a multi-panel figure, give the relevant panel
-  its own stage export and retain the composite for detail.
-- Keep inline math, emphasis, code and citation keys in literal text
-  fields. Use a small Markdown renderer with math support and explicit
-  reference resolution. Put citation details, table notes and term
-  previews in the reader, accessible by focus or tap. Keep only the
-  deliberate short cite or definition on Stage. Leave paper numbering,
-  float placement, column sizing and venue-specific output to Quarto.
-- Follow the paper HTML convention of a captioned static block enhanced
-  via `data-component` and `data-source`. For a page-local OJS plot,
-  reuse its data and static export first. Extract a shared module only
-  if the interaction earns a place in the talk. Avoid importing the
-  generated Quarto page or requiring its execution environment.
-- For a saved YA review artifact, adopt the `qmd-html` receipt and
-  `ya-artifact:v1` regeneration convention. Hash the referenced beat
-  files, data, figures, region maps, components and theme. Map rendered
-  notes and figures back to YAML ranges and asset paths in a hash-bound
-  sidecar, following `ya-source-target:v1`. Check compatibility with YA
-  on a pilot before relying on source jumps. Keep this packaging work
-  off the live edit path.
-
-### Review in the session
-
-Proposed commands run from the talk directory. `talk text tradeoff`
-prints what survives projection, including the values behind each cue.
-
-```text
-tradeoff  C2  25s / 30s    Which requests got faster?
-                            baseline   cached
-1 typical  Median (ms)            40       25
-  The typical request got faster.
-2 tail     99th percentile (ms)   90      105
-  The slow end got worse. Which would our users notice?
-  Down raw  All measured latencies by method
-```
-
-This is enough to spot a reversed comparison or a missing qualification
-before looking at typography. `talk check` should fail on an unknown
-field, nonunique data key, missing asset, dangling target or duplicate
-ID in its scope. Report the file, line, offending value and legal choices.
-Resolve claim IDs against the outline when it has machine-readable anchors,
-otherwise print the locator for manual review. A valid reference can't
-tell us whether the bullet is true.
-
-Use one Python loader (e.g. ruamel.yaml for locations, Pydantic for closed
-types, standard CSV reader) for all commands. Emit resolved JSON with
-ordered notes, display values, target IDs and per-note visual states.
-Keep local paths and source locations in a separate development map.
-
-- `talk html` writes a self-contained HTML file with a scrollable reader
-  and a Stage toggle. A small template, CSS and a script selecting states
-  by ID suffice for the example. Use the same HTML in the YA side panel.
-  This first slice could skip the Slipshow and Closeread adapters above
-  because the comparison needs identical targeting in both views.
-- `talk watch` adds a local preview endpoint and a change notification
-  stream for a YA app pane. Watch referenced inputs too. Validate a whole
-  revision before publishing it, then replace changed beats by ID. Keep
-  the current view, note, open detail and scroll anchor. If the note went
-  away, land on its beat and say so. On error keep the last good preview
-  visibly marked stale and print the diagnostic in the session.
-- `talk check --render tradeoff` could use Playwright to step through
-  the same HTML, capture each focus state and flag clipping at projector
-  and narrow reader widths. Check the pictures for legibility and whether
-  the second row gives away the result before its cue.
-
-For example, with the pane on `tradeoff/tail`, the user says “lead with
-the regression.” Move the entire `tail` note first and revise the second
-bullet to acknowledge the tradeoff. The pane stays on `tail`, now with the
-median obscured. The table keeps its row order. The user can accept that
-revision in chat or ask to move the row too. That round trip is the first
-pilot's test of the format.
-
-### Leave a narrow path to recorded performance
-
-Later, a recording sidecar can list visits in playback order, each with a
-note path, realized narration, audio interval and optional word-to-target
-cues. Bind it to a digest of the resolved talk and assets so changed
-numbers or reordered bullets prompt review before reuse. A visit can
-linger on a row, sweep between named targets or revisit a detail. A video
-renderer can seek between the same Stage states on a fixed clock, derive
-captions and chapters from the visits, and link back to the corresponding
-reader anchors. The author can finish and review the whole talk without
-writing any of that timing data.
-
-Contributing-model: 6.3-astra
-
-## Specify the slide even when the first viewer shows a page (2026-12-23)
-
-The first renderer can be a viewport-independent blackboard or paper.
-The first **model** should already describe what belongs together on a
-slide, where it goes, and how attention moves within it. A beat owns a
-composition. Stepping changes the state of that composition without
-duplicating the slide. A reader can stop and step through the very same
-states a presenter uses, then return to the fully legible page.
-
-### Asset, frame and layout
-
-Keep three choices separate. Which file supplies the marks? Which part
-of that file do we want? Where does it sit in the composition? For
-example, extend the figure version of `tradeoff` above. In the manifest,
-register a stage asset:
-
-```yaml
-assets:
-  bars:
-    file: ../figures/latency-stage.svg
-    type: svg
-    regions: ../figures/latency-stage.regions.json
-```
-
-In the beat, replace the figure's `stage` path and sibling `regions` with
-the following `stage` value, retaining its data, alt text and full figure:
-
-```yaml
-stage: {asset: bars, frame: all}
-```
-
-A bare file path remains shorthand for the whole asset with type inferred
-from its extension. A typed reference can select a named SVG region
-(`frame: p99_ms`), a PDF page (one-based), or a still from a video
-(`frame: {atMs: 1250}`). Define selectors per type and validate them.
-Selecting a frame restricts the available targets. A still of the tail
-panel alone could never satisfy the earlier median cue. A live Canvas
-uses its registered component and named view over the referenced data.
-Give it a static asset for projections that cannot run the component.
-
-Add a second element under `elements`:
-
-```yaml
-question:
-  type: text
-  text: |-
-    Would you enable caching?
-```
-
-Place both elements with this beat-level layout:
-
-```yaml
-layout:
-  type: split
-  weights: [2, 1]
-  slots:
-    - {element: times, fit: contain}
-    - {element: question, align: center}
-  narrow: stack
-```
-
-The slide puts the plot on the left and the question on the right.
-The blackboard can stack them in slot order. Omit layout for ordinary
-flow in an explicit `order` list (implicit for one element). Allow
-`split` and `stack` to nest. For diagrams where relative positions carry
-meaning, allow a `spatial` group with a local `viewBox` and a rectangle
-per child. Fit that group as one unit even on a narrow page. Only that
-group needs coordinates. A beat may optionally request a Stage aspect
-ratio. Never infer a fixed slide size from the first asset's dimensions.
-
-### Focus states and stepping
-
-Ordinary notes still need only `highlights`. Give the beat a palette of
-roles for future, current and previously mentioned targets. A note can
-optionally name several steps when the same sentence needs more than
-one visual move. For example, add this beat-level palette:
-
-```yaml
-focus:
-  future: {blur: heavy, light: 0.35}
-  current: {blur: none, light: 1, emphasis: strong}
-  past: {blur: none, light: 0.55, emphasis: normal}
-  transition: {effect: fade, ms: 250}
-```
-
-Keep `typical` as written. Replace the second note with this item:
-
-```yaml
-- id: tail
-  text: |-
-    The slow end got worse. Would you enable caching?
-  highlights: [times.p99_ms, question]
-  steps:
-    - id: inspect
-      focus: [times.p99_ms]
-    - id: decide
-      focus: [question]
-      style:
-        times.median_ms: {light: 0.85}
-        times.p99_ms: {light: 0.85}
-        question: {emphasis: italic, scale: 1.1}
-      transition: {effect: cut}
-```
-
-The first cue lights the median and leaves the tail and question blurred.
-`tradeoff/tail/step/inspect` clears the tail and dims the median. At
-`tradeoff/tail/step/decide` both rows are sharp and nearly full strength.
-The question comes into focus in larger italic type. The plot stays put.
-The two steps share one bullet, so the unrolled text never repeats it.
-
-- With no steps, synthesize one focusing all the note's highlights.
-  With steps, require the union of their focus lists to match the note's
-  highlights. Expand to an ordered list of addressable states. Distinguish
-  step paths from detour paths by reserving a `step` segment in serialized
-  links, e.g. `tradeoff/tail/step/decide`.
-- For each state, assign current targets first, past to earlier mentions,
-  future to the rest of the cue targets. Leave untargeted context such
-  as axes and headings clear. Apply theme defaults, beat role settings,
-  then this step's per-target overrides. Overrides expire on the next
-  step. `light` is a relative intensity from zero to one. The theme maps
-  blur and typographic roles to available filters, faces or font axes.
-  Reserve space for the largest emphasis to avoid moving neighbors.
-  Transitions describe entry only. Seeking lands on the resolved state.
-- Provide next/previous **focus** within the beat in both reader and
-  presenter views. Keep the existing beat-level Forward and Down semantics.
-  Entering a beat starts at its first cue. Selecting a note goes to its
-  first step. Back restores the exact visited state, including the step.
-  A future performance can schedule these same addresses against audio.
-
-### What a limited projection owes the author
-
-Keep the resolved layout, targets, styles and transitions in the compiled
-document even if a particular output drops every effect. For the first
-blackboard, a static figure and a numbered list of focus targets beside
-the notes suffice. A minimal stepper could outline the selected region
-and bold its note. A paper projection can show the final clear figure
-once. Neither should freeze the opening blur into a published figure.
-
-Have `talk text` expose placement and each step's intended result.
-For example, the last two lines of the focus trace could read:
-
-```text
-tail/inspect   bright times.p99_ms   dim times.median_ms   blurred question
-tail/decide    italic question x1.1  both rows at 0.85      cut
-```
-
-Have `talk check` validate the full model independently of the selected
-viewer. Unknown targets, unplaced elements and impossible frame selections
-are errors. Report projection losses separately, e.g. “stacked split,
-outlined focus, omitted blur and fade”. Flag a premature reveal explicitly
-for Stage rehearsal. A readable page cannot verify the timing of a reveal.
-
-Contributing-model: 6.3-astra
-
-## Format reconciliation: Markdown beats + brief structured header (2026-12-23)
-
-Prefer **Markdown beat files (`beats/<id>.md`)**—or named-anchor sections in
-a single `.md` for small talks—with a **brief structured header**
-holding pointers to content/data/assets, layout, and metadata, rather than
-pure `|-`-heavy restricted YAML. The header format itself is flexible (plain
-YAML, TOML, or compact JSON/JSON5)—the invariant is that an agent can make
-small local text edits without a full code-backed parse → modify → rewrite
-round-trip. This keeps agent authoring instructions minimal, eliminates YAML
-one-liner escaping boilerplate, and makes the source directly readable.
-
-### Concrete beat shape (`talk/beats/tradeoff.md`)
+`talk/beats/tradeoff.md` takes its ID from the filename. The header holds
+pointers and layout; the Markdown body holds `speakerNotes` bullets with
+`\( ... \)` math (per `~/ya` support) and inline `[clause]{@target ...}`
+anchors:
 
 ```markdown
 ---
@@ -1073,8 +633,11 @@ requires: [p99]
 timing: {estSec: 25, priority: core}
 hud: {bridgeToNext: "Why tail latency matters for interactive UX"}
 layout:
-  split: [2, 1]
-  slots: [times, question]
+  type: split
+  weights: [2, 1]
+  slots:
+    - {element: times, fit: contain}
+    - {element: question, align: center}
   narrow: stack
 elements:
   times:
@@ -1085,7 +648,13 @@ elements:
       - {field: median_ms, label: "Median (ms)"}
       - {field: p99_ms, label: "99th percentile (ms)"}
   question: {type: text, text: "Would you enable caching?"}
-down: [tradeoff-raw]
+down:
+  - id: raw
+    title: "All measured latencies by method"
+    elements:
+      source: {type: table, data: latency, full: true}
+    notes:
+      - "[Compare the two methods.]{@source}"
 ---
 
 # Which requests got faster?
@@ -1095,40 +664,150 @@ down: [tradeoff-raw]
   [Would you enable caching?]{@question emphasis=serif-italic expand=true}
 ```
 
-### Key adjustments over the pure-YAML proposal above
+Adding methods or metrics to the CSV expands the full `down` table while
+leaving the Stage selection untouched; changing a measurement updates both.
+The paper reads the same CSV directly.
 
-1. **Preserve the 3-key clicker:** `Forward` advances to the next focus/step
-   along the main spine (crossing beat boundaries when a beat's steps finish,
-   and popping out of `Down` detours back to the next main-spine step);
-   `Back` pops exact visited-state history; `Down` enters/steps the beat's
-   detail stack. Whole-beat skip is an optional keyboard/HUD shortcut, not a
-   4th required clicker button.
-2. **Cross-beat visual continuity:** allow an optional deck-scoped `morphId`
-   (or `persist: true` / shared `scene`) on elements so a persistent visual
-   environment can span multiple spine beats with smooth FLIP/morph
-   transitions instead of hard-cutting between beats or cramming 3 minutes
-   into one mega-beat.
-3. **Inline `@target` anchors replace redundant `highlights` + `steps`:**
-   inline `[clause]{@target ...}` spans in the Markdown bullets derive the
-   ordered focus steps and highlight set automatically, removing double-edit
-   lint drift and giving clause-level anchors for ASR pace-sweeping and TTS
-   alignment.
-4. **Restore Stage/HUD primitives in v1:** include `defines`/`requires`,
-   `hud.bridgeToNext`, searchable `appendix` beats, first-class focal
-   `expand` (spotlight-zoom), and semantic typographic roles (`sans` /
-   `serif-italic` / `mono` / reflow-free `grad`) alongside Astra's
-   prefix-computed `future`/`current`/`past` palette and `split`/`stack`/
-   `spatial` layout model.
-5. **Four-command authoring & preview loop (including `~/ya` session prose):**
-   - `talk check` — validates schema, targets, `requires` order, stage-density
-     contract, and projection losses.
-   - `talk md [beat]` — renders clean Markdown + `\( ... \)` / `\[ ... \]`
-     math per `~/ya` support for fast in-session prose review (`talk md
-     --paper` groups beats by `claimRefs` with locators/assets for
-     write-after paper drafting).
-   - `talk html` / `talk watch` — self-contained Stage + Unrolled HTML and
-     live HMR preview in standalone browser or the YA app pane.
-   - `talk check --render [beat]` — Playwright geometry, clipping, and
-     premature-reveal check at projector and narrow reader widths.
+### Asset, frame, layout, and continuity
+
+Keep three choices separate: which file supplies the marks, which part of
+that file is framed, and where it sits in the composition.
+
+- **Assets and typed frame selectors:** register reusable stage assets in
+  `talk.yaml` (`assets: {bars: {file: ../figures/latency-stage.svg, type: svg,
+  regions: ../figures/latency-stage.regions.json}}`) and reference them as
+  `stage: {asset: bars, frame: all}` (a bare file path remains shorthand for
+  the whole asset). Typed selectors pick a named SVG region (`frame: p99_ms`),
+  a 1-based PDF page, or a video still (`frame: {atMs: 1250}`), restricting
+  available targets accordingly.
+- **Aspect-free layout with opt-in `spatial`:** omit `layout` for ordinary
+  flow in an explicit `order` list (implicit for one element). Allow `split`
+  and `stack` to nest, with `narrow: stack` for tight viewports. For diagrams
+  where relative 2D positions carry meaning, use a `spatial` group with a
+  local `viewBox` and child rectangles—fit as one unit even on a narrow page.
+  Only `spatial` groups take coordinates; never infer slide size from an
+  asset's dimensions.
+- **Cross-beat visual continuity:** allow an optional deck-scoped `morphId`
+  (or `persist: true` / shared `scene`) on elements so a persistent visual
+  environment can span multiple spine beats with smooth FLIP/morph
+  transitions instead of hard-cutting between beats or cramming 3 minutes
+  into one mega-beat.
+
+### Focus states, inline anchors, and 3-key stepping
+
+- **Inline `@target` anchors drive steps automatically:** inline
+  `[clause]{@target ...}` spans in the Markdown bullets derive both the
+  ordered focus steps and the beat's highlight set without maintaining a
+  separate `highlights` list, and provide clause-level anchors for ASR
+  pace-sweeping and TTS alignment. Optional per-span attributes set semantic
+  typographic roles (`emphasis=sans|serif-italic|mono|grad`), focal
+  `expand=true` (spotlight-zoom keeping faint surrounding context), `light`
+  (0–1), `transition`, or component `view` overrides (e.g.
+  `{@times.p99_ms view.units=percent_change}`).
+- **Prefix-computed `future` / `current` / `past` states:** each beat has a
+  focus palette (e.g. `future: {blur: heavy, light: 0.35}`, `current: {blur:
+  none, light: 1, emphasis: strong}`, `past: {blur: none, light: 0.55}`—with
+  Stage keeping untargeted axes/headings clear and the unrolled reader
+  starting fully legible). Compute every state from the prefix of cues so
+  jumping directly to `tradeoff/2/step/2` yields the exact same state as
+  stepping there. Reserve space for the largest emphasis (preferring
+  reflow-free `grad`) to avoid moving neighbors.
+- **Strict 3-key clicker semantics:** `Forward` advances to the next
+  focus/step along the main spine (crossing beat boundaries when a beat's
+  steps finish, and popping out of `Down` detours back to the next main-spine
+  step); `Back` pops exact visited-state history (including step); `Down`
+  enters/steps the beat's flat detail stack. Whole-beat skip is an optional
+  keyboard/HUD shortcut, never a required 4th clicker button.
+- **Validation rules:** check `requires` against earlier *spine* definitions
+  even if a `Down` detour defines the term (a listener may never visit it).
+  Count only spine estimates against the talk budget. Require every selected
+  stage metric/element to get a mention.
+
+### Figures and interactive HTML Canvas
+
+Make every figure useful statically before adding interaction. Replacing
+`times` above with a figure element keeps the Markdown notes and `@target`
+anchors unchanged:
+
+```yaml
+times:
+  type: figure
+  paperFigure: fig-latency
+  data: latency
+  stage: ../figures/latency-stage.svg
+  full: ../figures/latency.svg
+  regions: ../figures/latency-stage.regions.json
+  alt: "With caching, median latency falls from 40 to 25 ms and p99 rises from 90 to 105 ms."
+  caption: "Caching improves the median at the expense of the tail."
+  interactive:
+    component: latency-bars
+    defaults: {units: ms, scale: shared}
+```
+
+Deleting `interactive` leaves a working figure; omitting `regions` targets
+`times` as a whole. For multi-panel SVGs, the generator emits
+`regions.json` (`{"viewBox": [0,0,800,400], "regions": {"median_ms": [0,0,800,200], "p99_ms": [0,200,800,200]}}`)
+for Stage focus masks and unrolled note selection (never applied to the
+differently composed `full` figure).
+
+For live Canvas/SVG widgets, **the component owns drawing and hit-testing;
+the beat owns the explanation**. Keep JS, drawing loops, and imports in
+separately tested local modules; beat headers only select registered
+components and validated options. Note-level `view` overrides resolve over
+component defaults so direct entry matches stepping, and reader exploration
+stays local until reset or the next cue. Every non-default view carrying a
+claim requires a static fallback (table or still) for text, print, and
+disabled JS.
+
+### What to carry over from Quarto paper builds
+
+- Share figure/table labels, bibliography keys, term definitions, data
+  extracts, and generators. Resolve `paperFigure` against a paper anchor when
+  available; use the SVG sibling for HTML and leave PDF/float/column layout
+  to Quarto.
+- Follow the paper HTML convention of a captioned static block enhanced via
+  `data-component` and `data-source`, reusing OJS plot data/static exports
+  without requiring Quarto's execution environment in the live edit loop.
+- For saved YA review artifacts, adopt the `qmd-html` receipt and
+  `ya-artifact:v1` / `ya-source-target:v1` hash-bound source-mapping
+  conventions (kept off the live edit path).
+
+### Four-command authoring, review, and projection loop
+
+One loader compiles the manifest and Markdown beats into a resolved JSON IR
+(ordered steps, display values, target IDs, per-step visual states, plus a
+separate dev source map) powering four commands:
+
+1. **`talk check`**: validates the full model independently of the viewer
+   (unknown fields, non-unique data keys, missing assets, dangling targets,
+   unplaced elements, impossible frame selectors, `requires` order, and
+   stage-density rules). Reports projection losses separately (e.g. "stacked
+   split, outlined focus, omitted blur") and flags premature reveals for
+   Stage rehearsal.
+2. **`talk md [beat]`**: renders clean Markdown with `\( ... \)` / `\[ ... \]`
+   math per `~/ya` support—tables, clickable stage-figure links, ordered
+   bullets with target traces, and `Down` detours—for fast in-session prose
+   review without leaving chat. `talk md --paper` groups beats by `claimRefs`
+   with outline locators and full asset/data paths for write-after paper
+   drafting.
+3. **`talk html` / `talk watch`**: writes the self-contained Stage + Unrolled
+   HTML (or serves a live HMR preview endpoint for a standalone browser or
+   the YA app pane, watching referenced CSVs/figures/components, preserving
+   the active view/beat/step/detail on reload, and keeping the last good
+   preview visibly marked stale on error).
+4. **`talk check --render [beat]`**: steps through the compiled HTML in
+   Playwright at projector and narrow reader widths to catch clipping,
+   overflow, and premature reveals.
+
+### Narrow path to recorded performance
+
+A recording sidecar lists visits in playback order (note/step path, realized
+narration, audio interval, optional word-to-target cues), bound to a digest
+of the resolved talk IR and assets so changed numbers or reordered bullets
+prompt review before reuse. A video renderer seeks between the same
+addressable Stage states on a fixed clock, generating bullet-default
+subtitles, verbatim captions, YouTube chapters, description, thumbnail, and
+tweet-thread clips without requiring any timing data during authoring.
 
 Contributing-model: 4-neon
+Contributing-model: 6.3-astra
