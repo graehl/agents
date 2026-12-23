@@ -1,0 +1,24 @@
+/* Shared by the reading page and the stage. */
+:root {
+  --ink: #191919;
+  --muted: #5b6169;
+  --rule: #d5d8dc;
+  --todo: #9a5b00;
+  --todo-fill: #fff6e5;
+  --sans: Inter, "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+}
+.picture figure { margin: 0; }
+.picture svg, .picture img { display: block; width: 100%; height: auto; }
+.picture table { border-collapse: collapse; width: 100%; }
+.picture th, .picture td { padding: 0.5em 0.6em; border-bottom: 1px solid var(--rule); text-align: left; }
+.picture th { color: var(--muted); font-weight: 400; }
+.picture p:has(> .tbd) { margin: 0.6em 0; }
+.tbd {
+  display: block;
+  padding: 0.6em 0.8em;
+  border: 2px dashed var(--todo);
+  border-radius: 6px;
+  background: var(--todo-fill);
+  color: var(--ink);
+}
+.tbd::before { content: "TBD "; color: var(--todo); font-weight: 700; }

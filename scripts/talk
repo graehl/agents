@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+# acli: 1 complete
+"""talk — build and check a paper talk written as one Markdown file.
+
+`check` reports what is wrong or still missing without building anything.
+`md` prints the talk as plain Markdown, for reading in a chat or a diff.
+`build` writes two offline pages under `_build/` beside the source: a reading
+page with every detour in place, and a stage that advances one spoken note per
+click. `shots` steps that stage through a real browser and photographs every
+click. `watch` rebuilds whenever the source or a figure changes.
+
+How to write talk.md: topics/paper-talk.md. Spec: topics/helper-scripts.md § talk.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from acli import (  # noqa: E402
+    ExitCode,
+    add_standard_args,
+    argument_parser,
+    die,
+    emit,
+    maybe_complete,
+    resolve_format,
+)
+from talk_build import check, deck, render  # noqa: E402
+
+EXIT_CODES = {
+    1: "check found an error, or shots found one on the stage",
+    3: "the source is not a readable talk, or has an error that blocks a build",
+    4: "the source file does not exist",
+}
+SHOTS = _REPO_ROOT / "talk_build/shots.py"
+
+
+def load(args) -> deck.Deck:
+    path = args.source.expanduser().resolve()
+    if path.is_dir():
+        path = path / "talk.md"
+    if not path.is_file():
+        die(f"not a file: {path}", ExitCode.NOT_FOUND)
+    try:
+        return deck.load(path)
+    except deck.DeckError as error:
+        die(f"{path}: {error}", ExitCode.DATA)
+
+
+def out_dir(talk: deck.Deck) -> Path:
+    path = talk.path.parent / "_build"
+    path.mkdir(exist_ok=True)
+    return path
+
+
+def inputs(talk: deck.Deck) -> list[Path]:
+    figures = [i.src for b in talk.beats for i in b.stage if isinstance(i, deck.Figure)]
+    return [talk.path, *dict.fromkeys(figures)]
+
+
+def errors(found: list[dict]) -> list[dict]:
+    return [p for p in found if p["level"] == "error"]
+
+
+def lines(found: list[dict]) -> str:
+    return "\n".join(
+        f"{p['level']}: #{p['beat']} {p['code']}: {p['message']}" for p in found
+    )
+
+
+def verb_check(args) -> int:
+    talk = load(args)
+    found = check.problems(talk)
+    spoken = round(check.spoken_minutes(talk), 1)
+    result = {
+        "source": str(talk.path),
+        "main_beats": sum(not b.down for b in talk.beats),
+        "detours": sum(b.down for b in talk.beats),
+        "spoken_minutes": spoken,
+        "minutes": talk.minutes,
+        "problems": found,
+    }
+    text = (
+        f"{result['main_beats']} beats, {result['detours']} detours, "
+        f"about {spoken} of {talk.minutes or '?'} minutes\n{lines(found)}"
+    ).rstrip()
+    emit(result, resolve_format(args), text=text)
+    return 1 if errors(found) else 0
+
+
+def verb_md(args) -> int:
+    talk = load(args)
+    if args.beat and args.beat not in {b.id for b in talk.beats}:
+        die(f"no beat #{args.beat} in {talk.path}", ExitCode.NOT_FOUND)
+    text = render.markdown(talk, args.beat)
+    emit({"markdown": text}, resolve_format(args), text=text)
+    return 0
+
+
+def identity(path: Path, base: Path) -> dict:
+    return {
+        "path": os.path.relpath(path, base),
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+
+
+def build(talk: deck.Deck) -> dict:
+    """Write both pages, each complete before it replaces the old one."""
+    found = check.problems(talk)
+    if errors(found):
+        die(f"not built:\n{lines(errors(found))}", ExitCode.DATA)
+    out = out_dir(talk)
+    page, stage = out / "talk.html", out / "stage.html"
+    page_new, stage_new = out / ".talk.html", out / ".stage.html"
+    page_new.write_text(render.page(talk))
+    render.write_stage(talk, stage_new)
+    page_new.replace(page)
+    stage_new.replace(stage)
+    base = talk.path.parent
+    receipt = {
+        "schema": "talk/v1",
+        "source": str(talk.path),
+        "inputs": [identity(p, base) for p in inputs(talk)],
+        "page": identity(page, base),
+        "stage": identity(stage, base),
+        "problems": found,
+    }
+    (out / "talk.receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    return {"page": str(page), "stage": str(stage), "problems": found}
+
+
+def verb_build(args) -> int:
+    result = build(load(args))
+    text = (
+        f"page: {result['page']}\nstage: {result['stage']}\n{lines(result['problems'])}"
+    )
+    emit(result, resolve_format(args), text=text.rstrip())
+    return 0
+
+
+def verb_shots(args) -> int:
+    talk = load(args)
+    built = build(talk)
+    plan = [[b.id, len(b.notes)] for b in render.playing_order(talk)]
+    out = out_dir(talk) / "shots"
+    out.mkdir(exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
+    command = ["uv", "run", "-q", "--script", str(SHOTS), built["stage"], str(out)]
+    done = subprocess.run([*command, json.dumps(plan)], capture_output=True, text=True)
+    if done.returncode:
+        die(f"the browser run failed: {done.stderr.strip()[-600:]}", ExitCode.SOFTWARE)
+    seen = json.loads(done.stdout)
+    bad = [f"page error: {e}" for e in seen["errors"]]
+    bad += [f"network request: {url}" for url in seen["requests"]]
+    bad += [
+        f"#{o['beat']}: {o['by']}px outside the {o['leaves']}: {o['text']}"
+        for o in seen["outside"]
+    ]
+    emit(
+        {"directory": str(out), **seen},
+        resolve_format(args),
+        text="\n".join([f"{len(seen['images'])} images in {out}", *bad]),
+    )
+    return 1 if bad else 0
+
+
+def verb_watch(args) -> int:
+    """Poll, because figures are often replaced rather than edited in place."""
+    before: dict[Path, float] = {}
+    while True:
+        talk = load(args)
+        now = {p: p.stat().st_mtime for p in inputs(talk) if p.is_file()}
+        if now != before:
+            before = now
+            try:
+                build(talk)
+                print(f"{time.strftime('%H:%M:%S')} built", flush=True)
+            except SystemExit:
+                pass  # die() has already printed why; keep the last good pages
+        time.sleep(1)
+
+
+def build_parser():
+    parser = argument_parser(
+        prog="talk",
+        description=__doc__,
+        capabilities=("complete",),
+        exit_codes=EXIT_CODES,
+    )
+    sub = parser.add_subparsers(dest="verb", required=True)
+    for name, func, text in (
+        (
+            "check",
+            verb_check,
+            "Report errors, warnings, open TBD items and speaking time.",
+        ),
+        ("md", verb_md, "Print the talk, or one beat, as plain Markdown."),
+        ("build", verb_build, "Write the reading page and the stage under _build/."),
+        (
+            "shots",
+            verb_shots,
+            "Build, then photograph every click and report overflow.",
+        ),
+        ("watch", verb_watch, "Rebuild on every change until interrupted."),
+    ):
+        p = sub.add_parser(name, help=text, description=text)
+        p.add_argument("source", type=Path, help="talk.md, or the directory holding it")
+        if name == "md":
+            p.add_argument("--beat", help="only the beat with this id")
+        add_standard_args(p)
+        p.set_defaults(func=func)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    maybe_complete(parser, [sys.argv[0], *(argv if argv is not None else sys.argv[1:])])
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
