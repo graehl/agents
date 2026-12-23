@@ -359,3 +359,13 @@ def test_notes_and_jumps_work_inside_an_artifact(talk, tmp_path):
     assert (
         seen["history"] <= 2
     )  # about:blank and the talk: a jump adds nothing to go back to
+
+
+def test_a_note_may_not_quote_a_percentage_the_slide_lacks(talk):
+    source = TALK.replace("It starts high.", "It starts at 92%.")
+    found = check.problems(talk(source))
+    assert [p["message"] for p in found if p["code"] == "unseen-number"] == [
+        "note 1 says 92%, which is not on the slide"
+    ]
+    shown = talk(source.replace("TBD[Repeat over seeds.]", "TBD[Repeat the 92%.]"))
+    assert "unseen-number" not in codes(check.problems(shown), "warning")

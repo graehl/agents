@@ -151,6 +151,8 @@ for two screens, which needs popups, so it does not work from a YA artifact link
 - One bullet is one breath and one thing to look at. `check` warns above 45
   words; split there.
 - Say what the picture means. The title already says what it is.
+- Say no number the slide does not show. `check` warns about percentages; look
+  for the rest yourself. If a result is worth saying, give it a row or a mark.
 - Write for the ear: "loss gets it right 92% of the time" rather than "an
   AUROC of 0.92". Name the metric in a detour.
 - Mark a guess as a guess ("My guess is..."). A listener cannot check a

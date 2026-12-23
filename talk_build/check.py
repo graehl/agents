@@ -31,6 +31,29 @@ def tbds(beat: Beat) -> list[str]:
     return [plain(s["c"][1]) for s in spans if "tbd" in s["c"][0][1]]
 
 
+def visible(beat: Beat) -> str:
+    """Every word the audience can read. A photo's text is unknown, so its alt text stands in."""
+    words = [plain(beat.title), plain(beat.stage_blocks())]
+    for figure in (item for item in beat.stage if isinstance(item, Figure)):
+        if figure.src.suffix == ".svg" and figure.src.is_file():
+            words += re.findall(r">([^<>]+)<", figure.src.read_text())
+        else:
+            words.append(figure.alt)
+    return " ".join(words)
+
+
+def unseen_percentages(beat: Beat) -> list[tuple[int, str]]:
+    """Percentages a note says that its slide does not show, with the note's number."""
+    percentage = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?=\s?%)")
+    shown = set(re.findall(r"(?<![\d.])\d+(?:\.\d+)?", visible(beat)))
+    return [
+        (index, number)
+        for index, note in enumerate(beat.notes, 1)
+        for number in percentage.findall(plain(note.blocks))
+        if number not in shown
+    ]
+
+
 def problems(deck: Deck) -> list[dict]:
     found: list[dict] = []
 
@@ -97,6 +120,9 @@ def problems(deck: Deck) -> list[dict]:
                 report(
                     "warning", beat, "long-note", f"note {index}: {note.words} words"
                 )
+        for index, number in unseen_percentages(beat):
+            message = f"note {index} says {number}%, which is not on the slide"
+            report("warning", beat, "unseen-number", message)
         if not beat.refs:
             report("warning", beat, "no-ref", "no <!-- ref: ... --> names its evidence")
         for text in tbds(beat):
