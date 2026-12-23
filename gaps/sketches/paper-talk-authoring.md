@@ -577,3 +577,174 @@ papers**; auto-YouTube is the high-priority ancillary target.
   interactive HTML document review (`document-writing-browser-interactive`).
 
 Contributing-model: 4-neon
+
+## Proposed first format and review loop (2026-12-23)
+
+Use plain YAML for the manifest and beats. Give the agent one example and
+this instruction:
+
+> Name the claim and point to its evidence. Pick one visual. Write the
+> bullets in speaking order, naming what to look at for each. Put the
+> full comparison one level down. Keep IDs when rewording or reordering.
+> Check the text rendering, then show the changed beat in the YA side panel.
+
+The interesting authoring decision is *when the audience can see each
+result*. For the common case, the order of first mention answers it. A
+bullet can move with its reveal in one edit. No second list of steps to
+keep in sync, and no component code or clock in the source.
+
+### A complete small example
+
+Suppose the paper directory contains `outline.md` with claim C2 and a
+generated `results/latency.csv` with these illustrative rows:
+
+```csv
+method,median_ms,p99_ms
+baseline,40,90
+cached,25,105
+```
+
+`talk/talk.yaml` names the inputs once. Paths resolve from the manifest.
+
+```yaml
+schemaVersion: 1
+id: cache
+title: What did caching buy us?
+paperRef: ../outline.md
+budget: {targetSec: 30}
+data:
+  latency: {file: ../results/latency.csv, key: method}
+spine: [tradeoff]
+```
+
+`talk/beats/tradeoff.yaml` takes its ID from the filename. The table
+transposes the selected records so each metric occupies one row. The
+order of `rows` controls placement independently of speaking order.
+
+```yaml
+claimRefs: [C2]
+timing: {estSec: 25, priority: core}
+title: Which requests got faster?
+elements:
+  times:
+    type: comparison
+    data: latency
+    columns: [baseline, cached]
+    rows:
+      - {field: median_ms, label: Median (ms)}
+      - {field: p99_ms, label: 99th percentile (ms)}
+speakerNotes:
+  - id: typical
+    text: The typical request got faster.
+    highlights: [times.median_ms]
+  - id: tail
+    text: The slow end got worse. Which would our users notice?
+    highlights: [times.p99_ms]
+down:
+  - id: raw
+    title: All measured latencies by method
+    elements:
+      source: {type: table, data: latency, full: true}
+    speakerNotes:
+      - {id: inspect, text: Compare the two methods., highlights: [source]}
+```
+
+Here the complete dataset is tiny. Adding methods or metrics to the CSV
+expands the full table and leaves the Stage selection alone. Changing a
+measurement updates both. The paper can read that CSV directly. A proposed
+`talk text --paper` would group the beats by claim, listing their titles,
+bullets, selected rows and columns, full asset or data path, and outline
+locator. That gives the writer a way to find the caveat and reproduce the
+comparison when combining several beats into one paper figure. Keep the
+manuscript and the claim wording in their existing files.
+
+### What the compiler has to know
+
+- Read a restricted YAML 1.2 subset (string keys, ordinary scalars, lists
+  and maps, no duplicate keys, tags, aliases or includes). Use sequences
+  wherever order matters. Map keys give elements their IDs. Reserve slash
+  for paths and dot for parts of an element. Expand defaults into the
+  typed manifest above, retaining a source location for each field.
+- Start with one focal element by default. A comparison exposes one target
+  per selected field, a table exposes the whole table. A text block,
+  equation or image needs only a whole-element target initially. Images
+  carry alt text and either a stage/full asset pair or `simple: true`.
+  Let the theme place and size these. A dense custom plot can ship as two
+  generated images until there's a reason to add a plot primitive.
+- Each note names one or more targets. For Stage, keep the title and
+  headers legible, reserve the final geometry, blur future rows, dim
+  earlier rows and light the current targets. Repeating a target brings
+  it back into focus. Require every selected metric to get a mention.
+  Compute each state from the prefix of notes so jumping straight to
+  `tradeoff/tail` works exactly like stepping there. The reader starts
+  with everything legible. Selecting a note changes emphasis only.
+- Keep `down` flat for the pilot. Children inherit claim references and
+  have their own element scope, e.g. `tradeoff/raw/inspect` identifies a
+  note. Count only spine estimates against the ordinary talk budget.
+  Check `requires` against earlier spine definitions even if a detour
+  defines the missing term. A listener may never visit it.
+
+### Review in the session
+
+Proposed commands run from the talk directory. `talk text tradeoff`
+prints what survives projection, including the values behind each cue.
+
+```text
+tradeoff  C2  25s / 30s    Which requests got faster?
+                            baseline   cached
+1 typical  Median (ms)            40       25
+  The typical request got faster.
+2 tail     99th percentile (ms)   90      105
+  The slow end got worse. Which would our users notice?
+  Down raw  All measured latencies by method
+```
+
+This is enough to spot a reversed comparison or a missing qualification
+before looking at typography. `talk check` should fail on an unknown
+field, nonunique data key, missing asset, dangling target or duplicate
+ID in its scope. Report the file, line, offending value and legal choices.
+Resolve claim IDs against the outline when it has machine-readable anchors,
+otherwise print the locator for manual review. A valid reference can't
+tell us whether the bullet is true.
+
+Use one Python loader (e.g. ruamel.yaml for locations, Pydantic for closed
+types, standard CSV reader) for all commands. Emit resolved JSON with
+ordered notes, display values, target IDs and per-note visual states.
+Keep local paths and source locations in a separate development map.
+
+- `talk html` writes a self-contained HTML file with a scrollable reader
+  and a Stage toggle. A small template, CSS and a script selecting states
+  by ID suffice for the example. Use the same HTML in the YA side panel.
+  This first slice could skip the Slipshow and Closeread adapters above
+  because the comparison needs identical targeting in both views.
+- `talk watch` adds a local preview endpoint and a change notification
+  stream for a YA app pane. Watch referenced inputs too. Validate a whole
+  revision before publishing it, then replace changed beats by ID. Keep
+  the current view, note, open detail and scroll anchor. If the note went
+  away, land on its beat and say so. On error keep the last good preview
+  visibly marked stale and print the diagnostic in the session.
+- `talk check --render tradeoff` could use Playwright to step through
+  the same HTML, capture each focus state and flag clipping at projector
+  and narrow reader widths. Check the pictures for legibility and whether
+  the second row gives away the result before its cue.
+
+For example, with the pane on `tradeoff/tail`, the user says “lead with
+the regression.” Move the entire `tail` note first and revise the second
+bullet to acknowledge the tradeoff. The pane stays on `tail`, now with the
+median obscured. The table keeps its row order. The user can accept that
+revision in chat or ask to move the row too. That round trip is the first
+pilot's test of the format.
+
+### Leave a narrow path to recorded performance
+
+Later, a recording sidecar can list visits in playback order, each with a
+note path, realized narration, audio interval and optional word-to-target
+cues. Bind it to a digest of the resolved talk and assets so changed
+numbers or reordered bullets prompt review before reuse. A visit can
+linger on a row, sweep between named targets or revisit a detail. A video
+renderer can seek between the same Stage states on a fixed clock, derive
+captions and chapters from the visits, and link back to the corresponding
+reader anchors. The author can finish and review the whole talk without
+writing any of that timing data.
+
+Contributing-model: 6.3-astra
