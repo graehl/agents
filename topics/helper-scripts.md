@@ -485,8 +485,8 @@ ya-v0 new --provider claude --cwd ~/agents --model opus --thinking high \
   --prompt "Implement X and run tests."
 
 # Supervised Codex 6.2-Astra impl session (direct subscription)
-# --boot-none works on Codex once the YA server runs 806d54379 or later; an
-# older server can end in launch_uncertain, so omit it there.
+# --boot-none works on Codex with a YA server built from 2026-12-23 or later;
+# an older server can end in launch_uncertain, so omit it there.
 ya-v0 new --provider codex --cwd ~/agents --model gpt-6.2-astra --thinking high \
   --routing direct --permission-mode bypassPermissions \
   --api-client neon-subagent --wait-timeout 600 \
