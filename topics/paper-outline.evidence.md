@@ -139,3 +139,20 @@ lists plausible forms, and the single governing form is chosen on leaving the
 outline phase.
 
 Contributing-model: fable-5.2
+
+## 2026-12-23 — talk-first troubleshooting before venue drafting
+
+Contributing-model: 4-neon-high
+
+On `~/draft/research/loo-unlearn-filter/`, compressing a continually grown long
+paper (`index.qmd`, anchored on a genuine shrinking finding) straight into a
+4-page Interspeech submission (`_interspeech.qmd`) produced a poorly
+prioritized, hard-to-follow manuscript. Switching to talk preparation
+(`talk/talk.md` + unrolled slide+notes review, leaving the draft stale) was far
+more effective at surfacing priority, weak baselines, missing controls, and
+visual clarity than prolonged outline or draft prose editing. `paper-outline`,
+`paper-writing`, and `paper-talk` now advise using a short slide+notes talk as
+the step between a working outline (kept as the compact evidence/definition
+ledger) and venue drafting. Full incident analysis and the untested hypothesis
+about autonomous agent-only talk troubleshooting are recorded in
+[`paper-talk.evidence.md`](paper-talk.evidence.md).
