@@ -72,6 +72,15 @@ class Deck:
     minutes: float | None
     beats: list[Beat]
 
+    def parent(self, beat: Beat) -> Beat | None:
+        """The main beat a detour hangs from; None for a main beat."""
+        if not beat.down:
+            return None
+        return next(b for b in self.beats[self.beats.index(beat) :: -1] if not b.down)
+
+    def detours(self, beat: Beat) -> list[Beat]:
+        return [b for b in self.beats if b.down and self.parent(b) is beat]
+
 
 def pandoc(source: str, *args: str) -> str:
     """Quarto bundles Pandoc; every paper build here already depends on it."""

@@ -7,14 +7,14 @@ stage file carries that license for the player.
 
 from __future__ import annotations
 
-import hashlib
-import os
+import io
 import platform
 import subprocess
 import tarfile
 import tempfile
-import urllib.request
 from pathlib import Path
+
+from talk_build import pinned
 
 VERSION = "0.13.0"
 SHA256 = {
@@ -31,8 +31,7 @@ class SlipshowError(RuntimeError):
 
 
 def install_root() -> Path:
-    data = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
-    return Path(data) / "slipshow"
+    return pinned.data_home() / "slipshow"
 
 
 def target() -> str:
@@ -64,14 +63,9 @@ def binary() -> Path:
     url = f"{RELEASES}/v{VERSION}/slipshow-{build}.tar"
     install_root().mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=install_root()) as scratch:
-        archive = Path(scratch) / "slipshow.tar"
-        with urllib.request.urlopen(url, timeout=120) as reply:
-            archive.write_bytes(reply.read())
-        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-        if digest != SHA256[build]:
-            raise SlipshowError(f"{url} has SHA-256 {digest}, expected {SHA256[build]}")
+        archive = io.BytesIO(pinned.download(url, SHA256[build]))
         unpacked = Path(scratch) / "unpacked"
-        with tarfile.open(archive) as tar:
+        with tarfile.open(fileobj=archive) as tar:
             tar.extractall(unpacked, filter="data")
         try:
             unpacked.rename(home)

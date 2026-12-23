@@ -18,7 +18,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from talk_build import check, deck, render, slipshow  # noqa: E402
+from talk_build import check, deck, mathfont, render, slipshow  # noqa: E402
 
 pytestmark = pytest.mark.skipif(shutil.which("quarto") is None, reason="needs quarto")
 
@@ -253,3 +253,32 @@ def test_build_writes_both_pages_and_a_receipt(talk, tmp_path):
     receipt = json.loads((tmp_path / "_build/talk.receipt.json").read_text())
     assert [i["path"] for i in receipt["inputs"]] == ["talk.md", "curve.svg"]
     assert "secret-path" not in (tmp_path / "_build/stage.html").read_text()
+
+
+def test_detour_and_its_beat_link_to_each_other(talk):
+    talk_ = talk(TALK.replace("## How", "# More {#more}\n\nText\n\n- Said.\n\n## How"))
+    source = render.stage_source(talk_)
+    steps = render.first_steps(talk_)
+    assert steps == {"fades": 1, "more": 6, "how": 8}  # one per beat, one per note
+    parent = source[source.index('id="b-more"') : source.index('id="b-how"')]
+    assert f'data-step="{steps["how"]}"' in parent
+    detour = source[source.index('id="b-how"') :]
+    assert f'Detail of: <a href="#{steps["more"]}"' in detour
+
+
+def test_stage_frame_carries_every_note_without_references(talk):
+    talk_ = talk(TALK.replace("Then it falls.", "Then *it* falls."))
+    framed = render.frame(talk_, render.Html(talk_))
+    data = re.search(r'id="talk-beats">(.*?)</script>', framed, re.S)[1]
+    assert "<" not in data  # so nothing said can close the script early
+    beats = json.loads(data)
+    assert [len(b["notes"]) for b in beats] == [4, 1]
+    assert "falls" in beats[0]["notes"][2]
+    assert beats[1]["parent"] == 0 and beats[0]["downs"] == [1]
+    assert "secret-path" not in framed
+
+
+def test_math_font_is_embedded_only_when_needed(talk, monkeypatch):
+    monkeypatch.setattr(mathfont, "css", lambda html: "MATHFONT" * ("<math" in html))
+    assert "MATHFONT" in render.page(talk())
+    assert "MATHFONT" not in render.page(talk(TALK.replace("\\(x^2\\)", "2")))

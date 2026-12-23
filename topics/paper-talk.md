@@ -22,10 +22,14 @@ not built yet are in [`gaps/sketches/paper-talk-authoring.md`](../gaps/sketches/
 4. **Open with a specimen**, such as four real reviews, before any aggregate.
    Say when specimens were picked because they are clear, and follow them with
    the whole set.
-5. **Put the strongest rival on the main path.** If a simpler method wins
+5. **Define a coined word on the main path, before the first result that uses
+   it.** The pilot said "shrink" on five slides and explained it only in a
+   detour, and its first reader could not tell which method was meant. Give the
+   word one slide with a worked example; the formula can stay in the detour.
+6. **Put the strongest rival on the main path.** If a simpler method wins
    somewhere, say where. An audience forgives a bounded claim, and will find
    the boundary anyway.
-6. **Leave missing evidence visible** as `TBD[...]`, phrased as the test and
+7. **Leave missing evidence visible** as `TBD[...]`, phrased as the test and
    what result would sink the claim. Do not write around it.
 
 The main path asks for trust: it states a result and moves on. That is right
@@ -84,7 +88,12 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
   before it is said, and moving the bullet moves the reveal.
 - Alt text states what the picture shows, with its numbers. It is what `talk
   md` prints and what a screen reader says.
-- Math is `\( ... \)` and `\[ ... \]`.
+- Math is `\( ... \)` and `\[ ... \]`. Both pages embed a math font when there is
+  a formula. Prefer a word subscript to an accent or a prime, which are hard to
+  see from the back of a room: \(v_{\text{typical}}\), not \(\tilde v\). A
+  formula alone is a poor slide; pair it with numbers it produces.
+- A beat lists its detours under its picture, and a detour names its beat above
+  its title. Both are links, on the stage and in the notes.
 - Names use letters, digits, `-` and `_`, in the talk and in SVG part ids:
   write `fig-loss`, not `fig:loss`.
 - An image is a paragraph of its own, in SVG, PNG, JPEG, GIF or WebP. Raw
@@ -107,7 +116,7 @@ contains them. Nothing checks that a locator resolves yet.
 scripts/talk check TALK_DIR    # errors, warnings, open TBDs, speaking time
 scripts/talk md TALK_DIR --beat loss-fades   # one beat, for review in chat
 scripts/talk build TALK_DIR    # _build/talk.html (read) and _build/stage.html
-scripts/talk shots TALK_DIR    # step a real browser; one PNG per click
+scripts/talk shots TALK_DIR    # one PNG per click, and _build/steps.html
 scripts/talk watch TALK_DIR    # rebuild on every change
 ```
 
@@ -116,7 +125,8 @@ scripts/talk watch TALK_DIR    # rebuild on every change
    each beat. `shots` reports text that leaves the slide or its figure. It
    cannot see a missing glyph, a result shown too early, or a title that
    jumps. The pilot had all three, and `check` passed.
-3. Hand the user the reading page first, then the stage, through
+3. Hand the user `talk.html` (pictures beside notes), `steps.html` (the stage
+   unrolled: every click beside what is said) and `stage.html?notes`, through
    `ya-artifact grant`. Quote changed beats with `talk md`.
 4. Rebuild figures from their data script whenever the data changes, then
    search the notes and alt text for the old numbers.
@@ -128,8 +138,13 @@ counted. Leave room for pauses: the pilot's 3.5 minutes of words fill a
 Both pages are single files that work with no network. The stage is played by
 Slipshow, an unmodified pinned release downloaded once and checked against its
 SHA-256. Its limits: detours come after the last main beat, because it plays
-one line of slides; `s` opens its speaker view; and its player is GPL-3.0, so
-a published `stage.html` carries that license for the player.
+one line of slides; and its player is GPL-3.0, so a published `stage.html`
+carries that license for the player.
+
+Speaker notes are off unless the address asks for them: `stage.html?notes`
+shows them below the slide, `?notes=side` at its right, and `n` toggles them.
+The pane highlights the current note. Slipshow's own `s` opens a second window
+for two screens, which needs popups, so it does not work from a YA artifact link.
 
 ## Writing the notes
 

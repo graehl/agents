@@ -1,0 +1,28 @@
+/* The page around the player. The slide itself is styled by stage.css. */
+#talk-notes { display: none; }
+.notes-below #talk-notes, .notes-side #talk-notes {
+  display: block; position: fixed; right: 0; bottom: 0; box-sizing: border-box;
+  padding: 1rem 1.5rem 2.5rem; overflow: auto;
+  background: #fff; color: var(--ink); font: 18px/1.45 var(--sans);
+}
+.notes-below #slipshow__internal_iframe { height: 68vh !important; }
+.notes-below #talk-notes { left: 0; height: 32vh; border-top: 1px solid var(--rule); }
+.notes-below #talk-notes > * { max-width: 70rem; margin-left: auto; margin-right: auto; }
+.notes-side #slipshow__internal_iframe { width: calc(100vw - 26rem) !important; }
+.notes-side #talk-notes { top: 0; width: 26rem; border-left: 1px solid var(--rule); }
+#talk-notes p { margin-top: 0; margin-bottom: 0.4rem; }
+#talk-notes h2 { margin-top: 0; margin-bottom: 0.6rem; font-size: 1.15rem; line-height: 1.3; }
+#talk-notes h3 { margin-top: 1rem; margin-bottom: 0.3rem; font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+#talk-notes ol, #talk-notes ul { margin-top: 0; margin-bottom: 0; padding-left: 1.4rem; }
+#talk-notes li { margin-bottom: 0.4rem; padding: 0.15rem 0.4rem; border-radius: 4px; }
+#talk-notes .said { color: var(--muted); }
+#talk-notes .now { background: #e4ebfb; }
+#talk-notes a { color: #1d4ed8; }
+#talk-notes-toggle {
+  position: fixed; right: 3rem; bottom: 0.5rem; padding: 0.2rem 0.6rem;
+  border: 1px solid var(--rule); border-radius: 6px; background: #fff;
+  color: var(--muted); font: 14px/1.4 var(--sans); opacity: 0; cursor: pointer;
+}
+/* Only a moving mouse shows the button, so a talk driven by keys never has it on screen. */
+body:hover #talk-notes-toggle { opacity: 0.6; }
+body #talk-notes-toggle:hover, body #talk-notes-toggle:focus-visible { opacity: 1; }

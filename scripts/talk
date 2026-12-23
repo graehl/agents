@@ -36,6 +36,7 @@ from acli import (  # noqa: E402
     resolve_format,
 )
 from talk_build import check, deck, render  # noqa: E402
+from talk_build.pinned import PinnedFileError  # noqa: E402
 from talk_build.slipshow import SlipshowError  # noqa: E402
 
 EXIT_CODES = {
@@ -172,6 +173,8 @@ def verb_shots(args) -> int:
     if done.returncode:
         die(f"the browser run failed: {done.stderr.strip()[-600:]}", ExitCode.SOFTWARE)
     seen = json.loads(done.stdout)
+    steps = out_dir(talk) / "steps.html"
+    steps.write_text(render.steps_page(talk, out))
     bad = [f"page error: {e}" for e in seen["errors"]]
     bad += [f"network request: {url}" for url in seen["requests"]]
     bad += [
@@ -179,9 +182,11 @@ def verb_shots(args) -> int:
         for o in seen["outside"]
     ]
     emit(
-        {"directory": str(out), **seen},
+        {"directory": str(out), "steps": str(steps), **seen},
         resolve_format(args),
-        text="\n".join([f"{len(seen['images'])} images in {out}", *bad]),
+        text="\n".join(
+            [f"{len(seen['images'])} images in {out}", f"steps: {steps}", *bad]
+        ),
     )
     return 1 if bad else 0
 
@@ -203,7 +208,7 @@ def verb_watch(args) -> int:
                     continue
                 build(talk)
                 print(f"{time.strftime('%H:%M:%S')} built", flush=True)
-            except (SystemExit, OSError, SlipshowError) as error:
+            except (SystemExit, OSError, PinnedFileError, SlipshowError) as error:
                 # die() has already printed why; the last good pages stay.
                 if not isinstance(error, SystemExit):
                     print(f"not built: {error}", file=sys.stderr, flush=True)
@@ -248,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except SlipshowError as error:
+    except (PinnedFileError, SlipshowError) as error:
         die(str(error), ExitCode.SOFTWARE)
     except FileNotFoundError as error:
         die(f"cannot run or read {error.filename}", ExitCode.SOFTWARE)

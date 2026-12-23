@@ -10,7 +10,7 @@ import tempfile
 from html import escape
 from pathlib import Path
 
-from talk_build import slipshow
+from talk_build import mathfont, slipshow
 from talk_build.deck import Beat, Deck, DeckError, Figure, fragments, lighting
 
 ASSETS = Path(__file__).resolve().parent
@@ -162,14 +162,51 @@ def page(deck: Deck) -> str:
             open_detour = True
     out.append("</section>")
     subtitle = f"<p>{escape(deck.subtitle)}</p>" if deck.subtitle else ""
+    body = "\n".join(out)
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(deck.title)}</title><style>{(ASSETS / 'common.css').read_text()}"
-        f"{(ASSETS / 'page.css').read_text()}</style></head><body>"
+        f"{(ASSETS / 'page.css').read_text()}{mathfont.css(body)}</style></head><body>"
         f"<header><h1>{escape(deck.title)}</h1>{subtitle}</header><main>"
-        + "\n".join(out)
+        + body
         + f"</main><script>{(ASSETS / 'page.js').read_text()}</script></body></html>\n"
+    )
+
+
+def steps_page(deck: Deck, shots: Path) -> str:
+    """The stage unrolled: the slide after every click beside what is said, detours in place."""
+    html = Html(deck)
+
+    def picture(name: str) -> str:
+        data = base64.b64encode((shots / f"{name}.png").read_bytes()).decode()
+        return f'<img alt="" loading="lazy" src="data:image/png;base64,{data}">'
+
+    rows = [
+        f"<h2>{escape(deck.title)}</h2>",
+        f'<div class="step">{picture("00-opening")}</div>',
+    ]
+    number = {beat.id: i for i, beat in enumerate(playing_order(deck), 1)}
+    for beat in deck.beats:
+        parent = deck.parent(beat)
+        above = f"<p>Detail of: {html.title[parent.id]}</p>" if parent else ""
+        rows.append(
+            f'<section class="{"down" if parent else ""}" id="{beat.id}">{above}'
+        )
+        rows.append(f"<h2>{html.title[beat.id]}</h2>")
+        for click, said in enumerate(
+            ["<em>Before the first note</em>", *html.notes[beat.id]]
+        ):
+            shot = picture(f"{number[beat.id]:02d}-{beat.id}-{click}")
+            rows.append(f'<div class="step">{shot}<div>{said}</div></div>')
+        rows.append("</section>")
+    css = (ASSETS / "common.css").read_text() + (ASSETS / "steps.css").read_text()
+    body = "\n".join(rows)
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{escape(deck.title)}: every click</title>"
+        f"<style>{css}{mathfont.css(body)}</style></head><body>{body}</body></html>\n"
     )
 
 
@@ -197,9 +234,64 @@ def playing_order(deck: Deck) -> list[Beat]:
     return sorted(deck.beats, key=lambda b: b.down)
 
 
-def stage_source(deck: Deck) -> str:
+def first_steps(deck: Deck) -> dict[str, int]:
+    """The step that opens each beat. The opening slide is 0 and every note is one more."""
+    steps, at = {}, 1
+    for beat in playing_order(deck):
+        steps[beat.id] = at
+        at += len(beat.notes) + 1
+    return steps
+
+
+def link(beat: Beat, deck: Deck, html: Html) -> str:
+    step = first_steps(deck)[beat.id]
+    return f'<a href="#{step}" data-step="{step}">{html.title[beat.id]}</a>'
+
+
+def way_back(beat: Beat, deck: Deck, html: Html) -> str:
+    """Above a detour's title: the beat it belongs to, which is also the way back."""
+    parent = deck.parent(beat)
+    return (
+        f'<p class="detour">Detail of: {link(parent, deck, html)}</p>' if parent else ""
+    )
+
+
+def details(beat: Beat, deck: Deck, html: Html) -> str:
+    """Below a beat's picture: its detours."""
+    found = " · ".join(link(d, deck, html) for d in deck.detours(beat))
+    return f'<p class="details">Details: {found}</p>' if found else ""
+
+
+def frame(deck: Deck, html: Html) -> str:
+    """What the stage page holds around the player: speaker notes and the way to detours."""
+    order = playing_order(deck)
+    index = {beat.id: i for i, beat in enumerate(order)}
+    steps = first_steps(deck)
+    beats = [
+        {
+            "title": html.title[beat.id],
+            "step": steps[beat.id],
+            "notes": html.notes[beat.id],
+            "parent": index[deck.parent(beat).id] if beat.down else None,
+            "downs": [index[d.id] for d in deck.detours(beat)],
+        }
+        for beat in order
+    ]
+    said = "".join(n for b in beats for n in b["notes"]) + "".join(html.title.values())
+    data = json.dumps(beats).replace("<", "\\u003c")
+    css = (ASSETS / "common.css").read_text() + (ASSETS / "stage-frame.css").read_text()
+    return (
+        f"<style>{css}{mathfont.css(said)}</style>"
+        '<aside id="talk-notes" aria-label="Speaker notes"></aside>'
+        '<button id="talk-notes-toggle" type="button">Notes (n)</button>'
+        f'<script type="application/json" id="talk-beats">{data}</script>'
+        f"<script>{(ASSETS / 'stage.js').read_text()}</script>"
+    )
+
+
+def stage_source(deck: Deck, html: Html | None = None) -> str:
     """The talk in Slipshow's own syntax: one slide per beat, one click per note."""
-    html = Html(deck)
+    html = html or Html(deck)
     names = " ".join(
         dom_id(t)
         for b in deck.beats
@@ -218,12 +310,13 @@ def stage_source(deck: Deck) -> str:
             f"#{dom_id(t)}{{" + ";".join(f"{k}:{v}" for k, v in LIGHT[s].items()) + "}"
             for t, s in states[0].items()
         )
-        label = '<p class="detour">Detail</p>' if beat.down else ""
+        label = way_back(beat, deck, html)
         parts = [
             one_line(
                 f'<div class="beat" id="b-{beat.id}"><style>{first}</style>{label}'
                 f"<h1>{html.title[beat.id]}</h1>"
-                f'<div class="picture">{html.stage[beat.id]}</div></div>'
+                f'<div class="picture">{html.stage[beat.id]}</div>'
+                f"{details(beat, deck, html)}</div>"
             )
         ]
         for click, text in enumerate(html.notes[beat.id]):
@@ -250,9 +343,18 @@ def stage_source(deck: Deck) -> str:
 
 
 def write_stage(deck: Deck, output: Path) -> None:
+    html = Html(deck)
+    text = stage_source(deck, html)
     with tempfile.TemporaryDirectory() as scratch:
         source = Path(scratch) / "stage.md"
-        source.write_text(stage_source(deck))
+        source.write_text(text)
         css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
+        css.append(mathfont.css(text))
         (Path(scratch) / "stage.css").write_text("\n".join(css))
         slipshow.compile_html(source, output)
+    made, closing, rest = output.read_text().rpartition("</body>")
+    if not closing:
+        raise slipshow.SlipshowError(
+            "the compiled stage has no </body> to add notes to"
+        )
+    output.write_text(made + frame(deck, html) + closing + rest)

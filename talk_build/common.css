@@ -22,3 +22,5 @@
   color: var(--ink);
 }
 .tbd::before { content: "TBD "; color: var(--todo); font-weight: 700; }
+/* A formula starts where the text does; browsers center it. */
+.picture math[display="block"] { width: fit-content; margin: 0.4em 0; padding: 0.25em 0; }

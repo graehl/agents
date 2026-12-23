@@ -6,7 +6,7 @@
 #slipshow-counter { font-size: 14px !important; opacity: 0.5; border: 0 !important; background: none !important; }
 .beat .picture { font-size: 40px; line-height: 1.35; }
 .beat .picture svg { max-height: 800px; }
-.beat .picture math { font-size: 1.5em; }
+.beat .picture math[display="block"] { font-size: 1.3em; }
 .beat .tbd { font-size: 36px; }
 .beat .picture:has(figure) .tbd { font-size: 26px; }
 .beat .detour { margin: 0 0 0.2em; color: var(--muted); font-size: 32px; }
@@ -14,3 +14,5 @@
 .opening { padding-top: 280px; }
 .opening h1 { font-size: 110px; line-height: 1.05; }
 .opening p { font-size: 48px; color: var(--muted); }
+.beat .detour a, .beat .details a { color: #1d4ed8; }
+.beat .details { margin: 1em 0 0; color: var(--muted); font-size: 28px; }
