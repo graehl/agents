@@ -897,3 +897,157 @@ reader anchors. The author can finish and review the whole talk without
 writing any of that timing data.
 
 Contributing-model: 6.3-astra
+
+## Specify the slide even when the first viewer shows a page (2026-12-23)
+
+The first renderer can be a viewport-independent blackboard or paper.
+The first **model** should already describe what belongs together on a
+slide, where it goes, and how attention moves within it. A beat owns a
+composition. Stepping changes the state of that composition without
+duplicating the slide. A reader can stop and step through the very same
+states a presenter uses, then return to the fully legible page.
+
+### Asset, frame and layout
+
+Keep three choices separate. Which file supplies the marks? Which part
+of that file do we want? Where does it sit in the composition? For
+example, extend the figure version of `tradeoff` above. In the manifest,
+register a stage asset:
+
+```yaml
+assets:
+  bars:
+    file: ../figures/latency-stage.svg
+    type: svg
+    regions: ../figures/latency-stage.regions.json
+```
+
+In the beat, replace the figure's `stage` path and sibling `regions` with
+the following `stage` value, retaining its data, alt text and full figure:
+
+```yaml
+stage: {asset: bars, frame: all}
+```
+
+A bare file path remains shorthand for the whole asset with type inferred
+from its extension. A typed reference can select a named SVG region
+(`frame: p99_ms`), a PDF page (one-based), or a still from a video
+(`frame: {atMs: 1250}`). Define selectors per type and validate them.
+Selecting a frame restricts the available targets. A still of the tail
+panel alone could never satisfy the earlier median cue. A live Canvas
+uses its registered component and named view over the referenced data.
+Give it a static asset for projections that cannot run the component.
+
+Add a second element under `elements`:
+
+```yaml
+question:
+  type: text
+  text: |-
+    Would you enable caching?
+```
+
+Place both elements with this beat-level layout:
+
+```yaml
+layout:
+  type: split
+  weights: [2, 1]
+  slots:
+    - {element: times, fit: contain}
+    - {element: question, align: center}
+  narrow: stack
+```
+
+The slide puts the plot on the left and the question on the right.
+The blackboard can stack them in slot order. Omit layout for ordinary
+flow in an explicit `order` list (implicit for one element). Allow
+`split` and `stack` to nest. For diagrams where relative positions carry
+meaning, allow a `spatial` group with a local `viewBox` and a rectangle
+per child. Fit that group as one unit even on a narrow page. Only that
+group needs coordinates. A beat may optionally request a Stage aspect
+ratio. Never infer a fixed slide size from the first asset's dimensions.
+
+### Focus states and stepping
+
+Ordinary notes still need only `highlights`. Give the beat a palette of
+roles for future, current and previously mentioned targets. A note can
+optionally name several steps when the same sentence needs more than
+one visual move. For example, add this beat-level palette:
+
+```yaml
+focus:
+  future: {blur: heavy, light: 0.35}
+  current: {blur: none, light: 1, emphasis: strong}
+  past: {blur: none, light: 0.55, emphasis: normal}
+  transition: {effect: fade, ms: 250}
+```
+
+Keep `typical` as written. Replace the second note with this item:
+
+```yaml
+- id: tail
+  text: |-
+    The slow end got worse. Would you enable caching?
+  highlights: [times.p99_ms, question]
+  steps:
+    - id: inspect
+      focus: [times.p99_ms]
+    - id: decide
+      focus: [question]
+      style:
+        times.median_ms: {light: 0.85}
+        times.p99_ms: {light: 0.85}
+        question: {emphasis: italic, scale: 1.1}
+      transition: {effect: cut}
+```
+
+The first cue lights the median and leaves the tail and question blurred.
+`tradeoff/tail/step/inspect` clears the tail and dims the median. At
+`tradeoff/tail/step/decide` both rows are sharp and nearly full strength.
+The question comes into focus in larger italic type. The plot stays put.
+The two steps share one bullet, so the unrolled text never repeats it.
+
+- With no steps, synthesize one focusing all the note's highlights.
+  With steps, require the union of their focus lists to match the note's
+  highlights. Expand to an ordered list of addressable states. Distinguish
+  step paths from detour paths by reserving a `step` segment in serialized
+  links, e.g. `tradeoff/tail/step/decide`.
+- For each state, assign current targets first, past to earlier mentions,
+  future to the rest of the cue targets. Leave untargeted context such
+  as axes and headings clear. Apply theme defaults, beat role settings,
+  then this step's per-target overrides. Overrides expire on the next
+  step. `light` is a relative intensity from zero to one. The theme maps
+  blur and typographic roles to available filters, faces or font axes.
+  Reserve space for the largest emphasis to avoid moving neighbors.
+  Transitions describe entry only. Seeking lands on the resolved state.
+- Provide next/previous **focus** within the beat in both reader and
+  presenter views. Keep the existing beat-level Forward and Down semantics.
+  Entering a beat starts at its first cue. Selecting a note goes to its
+  first step. Back restores the exact visited state, including the step.
+  A future performance can schedule these same addresses against audio.
+
+### What a limited projection owes the author
+
+Keep the resolved layout, targets, styles and transitions in the compiled
+document even if a particular output drops every effect. For the first
+blackboard, a static figure and a numbered list of focus targets beside
+the notes suffice. A minimal stepper could outline the selected region
+and bold its note. A paper projection can show the final clear figure
+once. Neither should freeze the opening blur into a published figure.
+
+Have `talk text` expose placement and each step's intended result.
+For example, the last two lines of the focus trace could read:
+
+```text
+tail/inspect   bright times.p99_ms   dim times.median_ms   blurred question
+tail/decide    italic question x1.1  both rows at 0.85      cut
+```
+
+Have `talk check` validate the full model independently of the selected
+viewer. Unknown targets, unplaced elements and impossible frame selections
+are errors. Report projection losses separately, e.g. “stacked split,
+outlined focus, omitted blur and fade”. Flag a premature reveal explicitly
+for Stage rehearsal. A readable page cannot verify the timing of a reveal.
+
+Contributing-model: 6.3-astra
