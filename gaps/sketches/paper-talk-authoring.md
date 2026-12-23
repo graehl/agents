@@ -1055,11 +1055,13 @@ Contributing-model: 6.3-astra
 ## Format reconciliation: Markdown beats + brief structured header (2026-12-23)
 
 Prefer **Markdown beat files (`beats/<id>.md`)**—or named-anchor sections in
-a single `.md` for small talks—with a **brief structured YAML header**
+a single `.md` for small talks—with a **brief structured header**
 holding pointers to content/data/assets, layout, and metadata, rather than
-pure `|-`-heavy restricted YAML. This keeps agent authoring instructions
-minimal, eliminates YAML one-liner escaping boilerplate, and makes the source
-directly readable.
+pure `|-`-heavy restricted YAML. The header format itself is flexible (plain
+YAML, TOML, or compact JSON/JSON5)—the invariant is that an agent can make
+small local text edits without a full code-backed parse → modify → rewrite
+round-trip. This keeps agent authoring instructions minimal, eliminates YAML
+one-liner escaping boilerplate, and makes the source directly readable.
 
 ### Concrete beat shape (`talk/beats/tradeoff.md`)
 
