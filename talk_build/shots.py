@@ -88,6 +88,10 @@ async def photograph(stage: Path, out: Path, plan: list[tuple[str, int]]) -> dic
             )
             await page.goto(f"{stage.resolve().as_uri()}#{share[0][3]}")
             await page.wait_for_timeout(1200)
+            for frame in page.frames:
+                await frame.add_style_tag(
+                    content="#slipshow-drawing-toolbar { display: none !important; }"
+                )
             if share[0][0] == 1:
                 await shoot(page, "00-opening")
             for number, beat, clicks, _ in share:
