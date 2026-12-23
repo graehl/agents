@@ -703,6 +703,12 @@ that file is framed, and where it sits in the composition.
 
 ### Focus states, inline anchors, and 3-key stepping
 
+- **Single semantic source—never committed per-state copies:** author each
+  text block, table, or visual *once* semantically and derive every focus
+  state (`future`/`current`/`past`, lighting, unblur, emphasis, `view`
+  overrides) from the ordered cues. Never commit redundant copies of the same
+  text or figure in different highlight states; any materialized per-step
+  frames or static snapshots are build/capture outputs, not authored source.
 - **Inline `@target` anchors drive steps automatically:** inline
   `[clause]{@target ...}` spans in the Markdown bullets derive both the
   ordered focus steps and the beat's highlight set without maintaining a
