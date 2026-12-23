@@ -22,7 +22,7 @@ Keep each per-venue guide compact, operational, and verified against primary
 sources (never guess dates, limits, or font rules from memory):
 
 1. **Tracks, page limits, and exempt/mandatory sections** (cross-checked
-   against the live official CFP and [`paper-venues`](../paper-venues.md)):
+   against the live official CFP and [`paper-venues`](paper-venues.md)):
    - Official CFP URL and verification date.
    - Every track's page limit (e.g., short/regular vs. long/extended, review
      vs. camera-ready).
@@ -55,7 +55,7 @@ sources (never guess dates, limits, or font rules from memory):
 4. **Length-specific structural norms:**
    - How open questions / future work are placed (inline in short-form papers;
      dedicated section in long-form papers; see
-     [`paper-writing`](../paper-writing.md#calibrate-to-the-target-venue-and-reader)).
+     [`paper-writing`](paper-writing.md#calibrate-to-the-target-venue-and-reader)).
    - Expected placement of corpora/licenses, compute/cost accounting, and
      supplementary artifacts.
 
