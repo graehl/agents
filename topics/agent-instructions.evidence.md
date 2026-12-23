@@ -7485,3 +7485,20 @@ Contributing-model: 4-neon-medium
   edits, and finishes that continuation natively without re-delegating
   that point to Claude.
 - **Status** — `assumed`.
+
+## 2026-12-23 — agy: exclude kernel/ML-training-efficiency work from Claude delegation; clarify scope
+
+Contributing-model: 4-neon-medium
+
+- **Trigger (user-directed)** — the user noted that Anthropic/Opus 5.6
+  openly states it will not do direct kernel optimization for training
+  efficiency well or at all (especially on niche hardware such as TPUs)
+  and asked to ban delegating custom kernel engineering and work directly
+  bearing on generic ML model training effectiveness/efficiency to Claude.
+  They also clarified the capability/scope rationale: prefer not to dip
+  below Neon capability; simple direct operations and experiment/ops
+  management need not be delegated, while significant packagable efforts
+  of any kind are permitted.
+- **Change** — updated `AGENTS.agy.md` § Claude Opus 5.6 implementer
+  subagents with the exclusion and scope framing.
+- **Status** — `assumed`.
