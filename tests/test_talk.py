@@ -109,6 +109,10 @@ def test_a_good_talk_reports_only_its_open_item(talk):
         ("curve.svg", "missing.svg", "missing-figure"),
         ("![Loss falls.]", "![]", "no-alt"),
         ('- [Shrink it.]{at="shrink"}', "", "no-notes"),
+        ("curve.high", "curve.hi.gh", "bad-name"),
+        ("{#shrink .row}", "{#fig:shrink .row}", "bad-name"),
+        ("{#curve}", "{#curve} and words", "inline-image"),
+        ("curve.svg", "curve.pdf", "figure-type"),
     ],
 )
 def test_check_names_each_mistake(talk, old, new, code):
@@ -122,6 +126,73 @@ def test_check_names_each_mistake(talk, old, new, code):
 def test_a_detour_needs_both_marks(talk, heading):
     with pytest.raises(deck.DeckError, match="How it works"):
         talk(TALK.replace("## How it works {#how .down}", heading))
+
+
+@pytest.mark.parametrize(
+    ("extra", "complaint"),
+    [
+        ("<video src='x.mp4'></video>", "raw HTML"),
+        ("A claim.[^1]\n\n[^1]: Its footnote.", "footnotes"),
+        (r"\(\undefinedmacro{x\)", "pandoc"),
+    ],
+)
+def test_content_no_output_can_show_is_refused(talk, extra, complaint):
+    with pytest.raises(deck.DeckError, match=complaint):
+        deck_ = talk(TALK.replace("TBD[Repeat", f"{extra}\n\nTBD[Repeat"))
+        render.page(deck_)
+
+
+def test_a_file_without_beats_is_not_a_talk(talk):
+    with pytest.raises(deck.DeckError, match="no beats"):
+        talk("---\ntitle: x\n---\n")
+
+
+def test_tbd_is_found_wherever_it_is_written(talk):
+    source = TALK.replace(
+        "TBD[Repeat over seeds.]{#seeds}", "TBD[Bare [with] brackets.]"
+    )
+    source = source.replace(
+        "Nothing to point at here.", "About (TBD[five]{#n}) of them."
+    )
+    source = source.replace("\\(x^2\\)", "TBD[a cell]")
+    open_items = [
+        p["message"] for p in check.problems(talk(source)) if p["level"] == "tbd"
+    ]
+    assert open_items == ["Bare [with] brackets.", "five", "a cell"]
+
+
+def test_evidence_never_reaches_a_page(talk):
+    source = TALK.replace(
+        "# Loss fades {", "# Loss fades <!-- ref: secret-path/title.csv --> {"
+    )
+    source = source.replace(
+        "[Shrink it.]{", '[80%]{ref="secret-path.json#/x"} [Shrink it.]{'
+    )
+    talk_ = talk(source)
+    assert talk_.beats[0].refs[0] == "secret-path/title.csv"
+    assert "secret-path.json#/x" in talk_.beats[1].refs
+    assert "secret-path" not in render.page(talk_) + render.stage_source(talk_)
+
+
+def test_figure_styles_and_ids_stay_inside_their_figure(talk, tmp_path):
+    styled = SVG.replace(
+        '<g id="low">',
+        "<style>.a{fill:red} #low .b{fill:url('#high')}</style><g id='low'>",
+    )
+    (tmp_path / "curve.svg").write_text(styled)
+    html = render.page(talk())
+    assert (
+        "@scope (#t-curve) {.a{fill:red} #t-curve--low .b{fill:url(#t-curve--high)}}"
+        in html
+    )
+    assert 'id="t-curve--low"' in html
+
+
+def test_code_keeps_its_lines_on_the_stage(talk):
+    source = render.stage_source(
+        talk(TALK.replace("TBD[Rep", "```\none\n\n  two\n```\n\nTBD[Rep"))
+    )
+    assert "one&#10;&#10;  two" in source
 
 
 def test_reading_page_is_self_contained_and_hides_evidence(talk):

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -18,6 +19,9 @@ READER = (
 )
 REF = re.compile(r"<!--\s*(?:refs?|runs?):\s*(.*?)\s*-->", re.S)
 SPOKEN_WORDS_PER_MINUTE = 140
+# A target becomes an HTML id, a CSS selector and a script string, and "." splits
+# a figure from its part, so names keep to characters that are safe in all four.
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
 
 
 class DeckError(ValueError):
@@ -62,6 +66,7 @@ class Beat:
 @dataclass
 class Deck:
     path: Path
+    text: str  # exactly what was parsed
     title: str
     subtitle: str
     minutes: float | None
@@ -73,8 +78,8 @@ def pandoc(source: str, *args: str) -> str:
     done = subprocess.run(
         ["quarto", "pandoc", *args], input=source, capture_output=True, text=True
     )
-    if done.returncode:
-        raise DeckError(f"pandoc failed: {done.stderr.strip()[:400]}")
+    if done.returncode or "[WARNING]" in done.stderr:
+        raise DeckError(f"pandoc: {done.stderr.strip()[:400]}")
     return done.stdout
 
 
@@ -109,23 +114,52 @@ def attributes(node: dict) -> tuple[str, list[str], dict[str, str]]:
     return ident, classes, dict(pairs)
 
 
-def join_tbd(inlines: list) -> list:
-    """Turn `TBD` + `[text]{#id}` into one span of class tbd.
+def mark_tbd(source: str) -> str:
+    """Turn every `TBD[text]` and `TBD[text]{#id}` into a Pandoc span of class tbd."""
+    out, at = [], 0
+    for found in re.finditer(r"(?<![\w`])TBD\[", source):
+        depth, end = 1, found.end()
+        while depth and end < len(source):
+            depth += {"[": 1, "]": -1}.get(source[end], 0)
+            end += 1
+        if depth or found.start() < at:
+            continue
+        out += [source[at : found.start()], source[found.end() - 1 : end]]
+        attributed = source[end : end + 1] == "{"
+        out.append("{.tbd " if attributed else "{.tbd}")
+        at = end + attributed
+    return "".join(out) + source[at:]
 
-    Pandoc reads `TBD[text]{#id}` as the word TBD followed by a span, and a bare
-    `TBD[text]` as plain words, which are left alone.
+
+DROPPED = object()  # None is a value in Pandoc's tree
+
+
+def take_refs(node, refs: list[str], where: str):
+    """Collect evidence references, and return the tree without any trace of them.
+
+    References name local paths, so they must not reach a built page. Markup that
+    no output can show is refused here, because dropping it would go unnoticed.
     """
-    out: list = []
-    for item in inlines:
-        if item["t"] == "Span" and out and out[-1] == {"t": "Str", "c": "TBD"}:
-            ident, classes, pairs = item["c"][0]
-            out[-1] = {
-                "t": "Span",
-                "c": [[ident, [*classes, "tbd"], pairs], item["c"][1]],
-            }
-        else:
-            out.append(item)
-    return out
+    if isinstance(node, list):
+        kept = (take_refs(item, refs, where) for item in node)
+        return [item for item in kept if item is not DROPPED]
+    if not isinstance(node, dict):
+        return node
+    kind = node.get("t")
+    if kind in ("RawBlock", "RawInline"):
+        refs += REF.findall(node["c"][1])
+        if re.sub(r"<!--.*?-->", "", node["c"][1], flags=re.S).strip():
+            raise DeckError(
+                f"“{where}”: raw HTML is not supported: {node['c'][1][:60]}"
+            )
+        return DROPPED
+    if kind == "Note":
+        raise DeckError(f"“{where}”: footnotes are not supported; use a detour")
+    if kind == "Span":
+        pairs = node["c"][0][2]
+        refs += [value for key, value in pairs if key == "ref"]
+        node["c"][0][2] = [[k, v] for k, v in pairs if k != "ref"]
+    return {key: take_refs(value, refs, where) for key, value in node.items()}
 
 
 def note(blocks: list) -> Note:
@@ -142,16 +176,19 @@ def figure(block: dict, base: Path) -> Figure | None:
     if block["t"] != "Para" or [i["t"] for i in block["c"]] != ["Image"]:
         return None
     (ident, _, _), alt, (src, _) = block["c"][0]["c"]
-    return Figure(ident, base / src, plain(alt))
+    return Figure(ident, base / urllib.parse.unquote(src), plain(alt))
 
 
 def load(path: Path) -> Deck:
-    tree = json.loads(pandoc(path.read_text(), "-f", READER, "-t", "json"))
+    text = path.read_text()
+    tree = json.loads(pandoc(mark_tbd(text), "-f", READER, "-t", "json"))
     beats: list[Beat] = []
     for block in tree["blocks"]:
         if block["t"] == "Header":
             level, (ident, classes, _), inlines = block["c"]
-            title = plain(inlines)
+            refs: list[str] = []
+            inlines = take_refs(inlines, refs, plain(inlines))
+            title = plain(inlines).strip()
             down = "down" in classes
             if level > 2 or (level == 2) != down:
                 raise DeckError(
@@ -159,39 +196,41 @@ def load(path: Path) -> Deck:
                 )
             if down and not beats:
                 raise DeckError(f"“{title}”: a detour needs a main beat before it")
-            beats.append(Beat(ident, inlines, title, down))
+            beats.append(Beat(ident, inlines, title, down, refs=refs))
             continue
         if not beats:
             raise DeckError("content before the first # heading")
         beat = beats[-1]
-        comments = [
-            c["c"][1] for c in walk(block) if c["t"] in ("RawBlock", "RawInline")
-        ]
-        beat.refs += [ref for text in comments for ref in REF.findall(text)]
-        if block["t"] == "RawBlock":
+        block = take_refs(block, beat.refs, beat.title_text)
+        if block is DROPPED:
             continue
         if block["t"] == "BulletList":
             beat.notes += [note(item) for item in block["c"]]
             continue
-        if block["t"] in ("Para", "Plain"):
-            block = {"t": block["t"], "c": join_tbd(block["c"])}
         shown = figure(block, path.parent)
         beat.stage.append(shown or block)
         if shown:
-            beat.names.append(shown.id)
+            beat.names += [shown.id] if shown.id else []
         else:
             beat.names += [
                 attributes(item)[0]
                 for item in walk(block)
                 if item["t"] in ("Span", "Div", "Table") and attributes(item)[0]
             ]
+    if not beats:
+        raise DeckError("no # heading, so there are no beats")
     meta = {k: plain(v) for k, v in tree["meta"].items()}
     try:
         minutes = float(meta["minutes"]) if "minutes" in meta else None
     except ValueError as error:
         raise DeckError(f"minutes: {meta['minutes']!r} is not a number") from error
     return Deck(
-        path, meta.get("title", path.stem), meta.get("subtitle", ""), minutes, beats
+        path,
+        text,
+        meta.get("title", path.stem),
+        meta.get("subtitle", ""),
+        minutes,
+        beats,
     )
 
 

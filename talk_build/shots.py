@@ -31,7 +31,7 @@ OUTSIDE = """(id) => {
   const seen = (e) => (e.getAttribute('aria-label') || e.textContent).trim().replace(/\\s+/g, ' ').slice(0, 60);
   const over = (r, b) => Math.max(b.left - r.left, b.top - r.top, r.right - b.right, r.bottom - b.bottom);
   const window_ = {left: 0, top: 0, right: innerWidth, bottom: innerHeight};
-  for (const e of beat.querySelectorAll('h1, p, table, svg, img, math, .tbd')) {
+  for (const e of beat.querySelectorAll('h1, p, ul, ol, pre, table, svg, img, math, .tbd')) {
     const by = over(e.getBoundingClientRect(), window_);
     if (by > 2) out.push({text: seen(e), leaves: 'slide', by: Math.round(by)});
   }
@@ -72,6 +72,12 @@ async def photograph(stage: Path, out: Path, plan: list[tuple[str, int]]) -> dic
         async def play(share: list) -> None:
             page = await context.new_page()
             page.on("pageerror", lambda e: result["errors"].append(str(e)[:300]))
+            page.on(  # Slipshow reports an error in a step's script here
+                "console",
+                lambda m: (
+                    result["errors"].append(m.text[:300]) if m.type == "error" else None
+                ),
+            )
             page.on(
                 "request",
                 lambda r: (

@@ -85,6 +85,10 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
 - Alt text states what the picture shows, with its numbers. It is what `talk
   md` prints and what a screen reader says.
 - Math is `\( ... \)` and `\[ ... \]`.
+- Names use letters, digits, `-` and `_`, in the talk and in SVG part ids:
+  write `fig-loss`, not `fig:loss`.
+- An image is a paragraph of its own, in SVG, PNG, JPEG, GIF or WebP. Raw
+  HTML and footnotes are refused. A detour is the place for a footnote.
 
 ### Evidence
 

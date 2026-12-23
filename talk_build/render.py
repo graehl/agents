@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 
 from talk_build import slipshow
-from talk_build.deck import Beat, Deck, Figure, fragments, lighting
+from talk_build.deck import Beat, Deck, DeckError, Figure, fragments, lighting
 
 ASSETS = Path(__file__).resolve().parent
 # The look of each lighting state on stage. "future" is blurred, so the audience
@@ -34,9 +34,20 @@ def inline_svg(figure: Figure) -> str:
         r"^\s*(<\?xml.*?\?>|<!DOCTYPE.*?>|<!--.*?-->|\s)*", "", svg, flags=re.S
     )
     prefix = dom_id(figure.id) + "--"
-    svg = re.sub(r'\bid="([^"]+)"', rf'id="{prefix}\1"', svg)
-    svg = re.sub(r"url\(#([^)]+)\)", rf"url(#{prefix}\1)", svg)
-    svg = re.sub(r'href="#([^"]+)"', rf'href="#{prefix}\1"', svg)
+    ids = sorted(re.findall(r"""\bid=["']([^"']+)["']""", svg), key=len, reverse=True)
+    svg = re.sub(r"""\bid=(["'])([^"']+)\1""", rf'id="{prefix}\2"', svg)
+    svg = re.sub(r"""href=(["'])#([^"']+)\1""", rf'href="#{prefix}\2"', svg)
+    svg = re.sub(r"""url\((["']?)#([^)"']+)\1\)""", rf"url(#{prefix}\2)", svg)
+
+    def own_style(found: re.Match) -> str:
+        """A style element applies to the whole page unless it is scoped."""
+        css = re.sub(r"<!\[CDATA\[|\]\]>", "", found[2])
+        if ids:
+            any_id = "|".join(map(re.escape, ids))
+            css = re.sub(rf"(?<!url\()#({any_id})(?![\w-])", rf"#{prefix}\1", css)
+        return f"{found[1]}@scope (#{dom_id(figure.id)}) {{{css}}}</style>"
+
+    svg = re.sub(r"(<style\b[^>]*>)(.*?)</style>", own_style, svg, flags=re.S)
     opening = (
         f'<svg id="{dom_id(figure.id)}" role="img" aria-label="{escape(figure.alt)}"'
     )
@@ -52,11 +63,6 @@ def figure_html(figure: Figure) -> str:
         f'<figure><img id="{dom_id(figure.id)}" alt="{escape(figure.alt)}" '
         f'src="data:{kind};base64,{data}"></figure>'
     )
-
-
-def drop_comments(html: str) -> str:
-    """Evidence comments name local paths; they stay in the source."""
-    return re.sub(r"<!--.*?-->", "", html, flags=re.S)
 
 
 class Html:
@@ -80,8 +86,15 @@ class Html:
                 else self.named(next(made), beat)
                 for item in beat.stage
             ]
-            self.stage[beat.id] = drop_comments("\n".join(shown))
-            self.notes[beat.id] = [drop_comments(next(made)) for _ in beat.notes]
+            self.stage[beat.id] = "\n".join(shown)
+            self.notes[beat.id] = [next(made) for _ in beat.notes]
+
+            ids = set(re.findall(r'\bid="([^"]+)"', self.stage[beat.id]))
+            lost = {t for n in beat.notes for t in n.targets if dom_id(t) not in ids}
+            if lost:
+                raise DeckError(
+                    f"#{beat.id}: {', '.join(sorted(lost))} is not in the page"
+                )
 
     @staticmethod
     def named(html: str, beat: Beat) -> str:
@@ -100,9 +113,11 @@ def markdown(deck: Deck, only: str | None = None) -> str:
     """Plain Markdown for reading in a chat: figures, notes in order, detours."""
     beats = [b for b in deck.beats if only in (None, b.id)]
     groups = [
-        g for b in beats for g in (b.stage_blocks(), *(n.blocks for n in b.notes))
+        g
+        for b in beats
+        for g in (*([x] for x in b.stage_blocks()), *(n.blocks for n in b.notes))
     ]
-    form = "markdown_strict+pipe_tables+tex_math_single_backslash-raw_html"
+    form = "markdown_strict+pipe_tables+grid_tables+tex_math_single_backslash-raw_html"
     made = iter(fragments(groups, "-t", form, "--wrap=none"))
     out = [f"# {deck.title}", ""] if only is None else []
     if only is None and deck.subtitle:
@@ -110,13 +125,14 @@ def markdown(deck: Deck, only: str | None = None) -> str:
     for beat in beats:
         out += [f"{'### Down:' if beat.down else '##'} {beat.title_text}", ""]
         for item in beat.stage:
-            if isinstance(item, Figure):
-                out += [f"![{item.alt}]({item.src})", ""]
-        stage = next(made).strip()
-        out += [stage, ""] if stage else []
+            shown = (
+                f"![{item.alt}]({item.src})" if isinstance(item, Figure) else next(made)
+            )
+            out += [shown.strip("\n"), ""]
         for number, spoken in enumerate(beat.notes, 1):
             look = f" *(look: {', '.join(spoken.targets)})*" if spoken.targets else ""
-            out.append(f"{number}. {next(made).strip()}{look}")
+            words = next(made).strip().replace("\n", "\n   ")
+            out.append(f"{number}. {words}{look}")
         out.append("")
     return "\n".join(out)
 
@@ -158,7 +174,10 @@ def page(deck: Deck) -> str:
 
 
 def one_line(html: str) -> str:
-    """CommonMark ends a raw HTML block at a blank line."""
+    """CommonMark ends a raw HTML block at a blank line. Code keeps its line breaks."""
+    html = re.sub(
+        r"<pre\b.*?</pre>", lambda m: m[0].replace("\n", "&#10;"), html, flags=re.S
+    )
     return re.sub(r"\s*\n\s*", " ", html)
 
 

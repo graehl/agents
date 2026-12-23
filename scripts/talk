@@ -36,11 +36,13 @@ from acli import (  # noqa: E402
     resolve_format,
 )
 from talk_build import check, deck, render  # noqa: E402
+from talk_build.slipshow import SlipshowError  # noqa: E402
 
 EXIT_CODES = {
     1: "check found an error, or shots found one on the stage",
     3: "the source is not a readable talk, or has an error that blocks a build",
     4: "the source file does not exist",
+    70: "Quarto, Slipshow or the browser failed",
 }
 SHOTS = _REPO_ROOT / "talk_build/shots.py"
 
@@ -107,10 +109,11 @@ def verb_md(args) -> int:
     return 0
 
 
-def identity(path: Path, base: Path) -> dict:
+def identity(path: Path, base: Path, data: bytes | None = None) -> dict:
+    data = path.read_bytes() if data is None else data
     return {
         "path": os.path.relpath(path, base),
-        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "sha256": hashlib.sha256(data).hexdigest(),
     }
 
 
@@ -119,18 +122,26 @@ def build(talk: deck.Deck) -> dict:
     found = check.problems(talk)
     if errors(found):
         die(f"not built:\n{lines(errors(found))}", ExitCode.DATA)
+    base = talk.path.parent
+    sources = [identity(talk.path, base, talk.text.encode())]
+    sources += [identity(p, base) for p in inputs(talk)[1:]]
     out = out_dir(talk)
     page, stage = out / "talk.html", out / "stage.html"
     page_new, stage_new = out / ".talk.html", out / ".stage.html"
-    page_new.write_text(render.page(talk))
-    render.write_stage(talk, stage_new)
-    page_new.replace(page)
-    stage_new.replace(stage)
-    base = talk.path.parent
+    try:
+        page_new.write_text(render.page(talk))
+        render.write_stage(talk, stage_new)
+        page_new.replace(page)
+        stage_new.replace(stage)
+    except deck.DeckError as error:
+        die(f"{talk.path}: {error}", ExitCode.DATA)
+    finally:
+        page_new.unlink(missing_ok=True)
+        stage_new.unlink(missing_ok=True)
     receipt = {
         "schema": "talk/v1",
         "source": str(talk.path),
-        "inputs": [identity(p, base) for p in inputs(talk)],
+        "inputs": sources,
         "page": identity(page, base),
         "stage": identity(stage, base),
         "problems": found,
@@ -177,17 +188,25 @@ def verb_shots(args) -> int:
 
 def verb_watch(args) -> int:
     """Poll, because figures are often replaced rather than edited in place."""
-    before: dict[Path, float] = {}
+    source = args.source.expanduser().resolve()
+    watched = [source / "talk.md" if source.is_dir() else source]
+    built: dict[Path, float] | None = None
     while True:
-        talk = load(args)
-        now = {p: p.stat().st_mtime for p in inputs(talk) if p.is_file()}
-        if now != before:
-            before = now
+        # Times are read before the files are, so a save during a build is seen next time.
+        now = {p: p.stat().st_mtime for p in watched if p.is_file()}
+        if now != built:
+            built = now
             try:
+                talk = load(args)
+                if inputs(talk) != watched:  # a new figure: take its time too
+                    watched, built = inputs(talk), None
+                    continue
                 build(talk)
                 print(f"{time.strftime('%H:%M:%S')} built", flush=True)
-            except SystemExit:
-                pass  # die() has already printed why; keep the last good pages
+            except (SystemExit, OSError, SlipshowError) as error:
+                # die() has already printed why; the last good pages stay.
+                if not isinstance(error, SystemExit):
+                    print(f"not built: {error}", file=sys.stderr, flush=True)
         time.sleep(1)
 
 
@@ -227,7 +246,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     maybe_complete(parser, [sys.argv[0], *(argv if argv is not None else sys.argv[1:])])
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except SlipshowError as error:
+        die(str(error), ExitCode.SOFTWARE)
+    except FileNotFoundError as error:
+        die(f"cannot run or read {error.filename}", ExitCode.SOFTWARE)
 
 
 if __name__ == "__main__":

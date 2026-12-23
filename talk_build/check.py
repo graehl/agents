@@ -5,9 +5,18 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from talk_build.deck import SPOKEN_WORDS_PER_MINUTE, Beat, Deck, Figure, plain, walk
+from talk_build.deck import (
+    NAME,
+    SPOKEN_WORDS_PER_MINUTE,
+    Beat,
+    Deck,
+    Figure,
+    plain,
+    walk,
+)
 
 LONG_NOTE_WORDS = 45
+PICTURES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
 def svg_ids(figure: Figure) -> set[str]:
@@ -15,7 +24,10 @@ def svg_ids(figure: Figure) -> set[str]:
 
 
 def tbds(beat: Beat) -> list[str]:
-    spans = [i for i in walk(beat.stage_blocks()) if i["t"] == "Span"]
+    said = [n.blocks for n in beat.notes]
+    spans = [
+        i for i in walk([beat.title, beat.stage_blocks(), said]) if i["t"] == "Span"
+    ]
     return [plain(s["c"][1]) for s in spans if "tbd" in s["c"][0][1]]
 
 
@@ -31,10 +43,28 @@ def problems(deck: Deck) -> list[dict]:
     for beat in deck.beats:
         for name in {n for n in [beat.id, *beat.names] if names[n] > 1}:
             report("error", beat, "duplicate-id", f"#{name} is used more than once")
-        figures = {s.id: s for s in beat.stage if isinstance(s, Figure)}
+        for name in [beat.id, *beat.names]:
+            if not NAME.match(name):
+                report(
+                    "error", beat, "bad-name", f"#{name}: use letters, digits, - and _"
+                )
+        for image in walk([beat.stage_blocks(), [n.blocks for n in beat.notes]]):
+            if image["t"] == "Image":
+                source = image["c"][2][0]
+                report(
+                    "error",
+                    beat,
+                    "inline-image",
+                    f"{source} must be a paragraph of its own",
+                )
+        figures = {s.id or str(s.src): s for s in beat.stage if isinstance(s, Figure)}
         parts: dict[str, set[str]] = {}
         for figure in figures.values():
-            if not figure.src.is_file():
+            if figure.src.suffix.lower() not in PICTURES:
+                report(
+                    "error", beat, "figure-type", f"no browser shows {figure.src.name}"
+                )
+            elif not figure.src.is_file():
                 report("error", beat, "missing-figure", f"no file {figure.src}")
             elif figure.src.suffix == ".svg":
                 parts[figure.id] = svg_ids(figure)
@@ -45,6 +75,13 @@ def problems(deck: Deck) -> list[dict]:
             name, _, piece = target.partition(".")
             if name not in beat.names:
                 report("error", beat, "unknown-target", f"nothing here is #{name}")
+            elif piece and not NAME.match(piece):
+                report(
+                    "error",
+                    beat,
+                    "bad-name",
+                    f"{target}: part ids use letters, digits, - and _",
+                )
             elif piece and piece not in parts.get(name, set()):
                 report(
                     "error", beat, "unknown-part", f"{name} has no part id “{piece}”"
