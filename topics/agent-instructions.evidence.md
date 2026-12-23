@@ -7521,3 +7521,18 @@ Contributing-model: 4-neon-medium
   and reviewer subagents (`ya-v0`) to cover Claude Opus 5.6, optional
   Codex Astra/Sol, and quota bailout cleanly.
 - **Status** — `assumed`.
+
+## 2026-12-23 — agy: use ya-v0 usage preflight and Codex --boot-none
+
+Contributing-model: 4-neon-medium
+
+- **Trigger** — YA landed `a2c4b173e` (`ya-v0 usage` / `/provider-usage`
+  reporting live 5h/weekly limits for Claude and Codex) and `806d54379`
+  (fixing Codex `--boot-none`), already documented in
+  `topics/helper-scripts.md` (`9be5b486`, `676b4b37`).
+- **Verification** — queried `/v0/servers/self/provider-usage` live on
+  the running server (returned live 5h/7d windows for Claude and Codex).
+- **Change** — added `ya-v0 usage --text` preflight check before large
+  delegations and replaced the stale Codex omit-`--boot-none` caveat in
+  `AGENTS.agy.md`.
+- **Status** — `verified`.
