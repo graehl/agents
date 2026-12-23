@@ -145,9 +145,20 @@ form and its note on reconstructed narrative).
 
 ## Leaving the outline phase
 
+Do not spend a long time polishing an outline into a narrative. Once the
+outline holds crisp claims, operational definitions, and a flat evidence
+matrix—before locking a full venue manuscript—the advised next step is to
+build and troubleshoot a short slide+notes talk
+([`paper-talk`](paper-talk.md)) (2026-12-23). Its bias toward one-comparison
+visuals, concrete specimens, and unrolled slide+notes review makes prioritizing
+claims and spotting missing controls faster and more engaging than extended
+outline iteration. Keep the outline as the compact reproducibility/evidence
+ledger while the talk settles the argument and figures.
+
 Move to `paper-writing` when the user asks for a draft, or when the claims the
-paper needs are supported or refuted and what remains is exposition. That is
-where one form is chosen; expect it to drop some of the outline and
+paper needs are supported or refuted and talk troubleshooting has settled the
+priority order and visuals. That is where one form is chosen; expect it to drop
+some of the outline and
 to call for more analysis or runs on the rest. Building several forms from
 shared sections is sketched but not practiced
 ([`paper-writing.sketches.md`](paper-writing.sketches.md) § Variants of one

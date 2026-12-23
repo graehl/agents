@@ -29,6 +29,18 @@ cadence. A paper normally has one governing form. A theoretical result may
 support the same central empirical claim; an independent reader promise usually
 deserves a separate paper.
 
+**Talk-first before drafting or compressing (2026-12-23):** before writing a
+venue manuscript—especially when compressing a continually grown long draft or
+multi-experiment program into a tight page limit (such as a 4-page conference
+submission)—build and troubleshoot a short slide+notes talk
+([`paper-talk`](paper-talk.md)) first, leaving any stale draft untouched until
+the claim priority, one-comparison visuals, and failure boundaries settle.
+Troubleshooting a talk is faster and higher-signal than prolonged outline or
+prose editing because its visual bias and audience roleplay ("saying this while
+showing this slide") surface misprioritized claims, weak baselines, and missing
+controls immediately. Keep the outline as the flat evidence/definition ledger;
+use the talk to settle the story before committing to manuscript prose.
+
 <!-- reread:begin -->
 Put an abstract at the beginning of every paper, immediately after its front
 matter and before the body. Draft it early as part of the evidence-bearing

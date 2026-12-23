@@ -10,6 +10,20 @@ Governs: writing, revising, building or reviewing a talk or slide deck about res
 What to put in the pictures is in [`slide-visuals`](slide-visuals.md). Ideas
 not built yet are in [`gaps/sketches/paper-talk-authoring.md`](../gaps/sketches/paper-talk-authoring.md).
 
+## Advised before-paper troubleshooting step (2026-12-23)
+
+Build and troubleshoot a short slide+notes talk **before** drafting a venue
+manuscript or spending a long time iterating in outline prose
+([`paper-outline`](paper-outline.md), [`paper-writing`](paper-writing.md)).
+When rescuing an over-packed or hard-to-follow draft, leave the manuscript
+stale and troubleshoot in `talk.md` + its unrolled review view (`steps.html` /
+`talk.html`) first. The talk format's bias toward one-comparison visuals,
+concrete specimens, and audience roleplay ("imagine saying this bullet while
+showing this slide") surfaces misprioritized claims, buried practical baselines,
+and missing controls much faster than prose or outline tables. Use the outline
+for the flat evidence/definition ledger, the talk to settle priority and
+visuals, and `paper-writing` once the story holds up.
+
 ## Decide what the talk says
 
 1. **Write the one sentence a listener should repeat afterwards.** Every main
@@ -115,8 +129,8 @@ contains them. Nothing checks that a locator resolves yet.
 ```bash
 scripts/talk check TALK_DIR    # errors, warnings, open TBDs, speaking time
 scripts/talk md TALK_DIR --beat loss-fades   # one beat, for review in chat
-scripts/talk build TALK_DIR    # _build/talk.html (read) and _build/stage.html
-scripts/talk shots TALK_DIR    # one PNG per click, and _build/steps.html
+scripts/talk build TALK_DIR    # _build/{talk,steps,stage}.html (pure HTML/SVG)
+scripts/talk shots TALK_DIR    # browser overflow check + per-click QA PNGs
 scripts/talk watch TALK_DIR    # rebuild on every change
 ```
 
