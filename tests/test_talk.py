@@ -369,3 +369,53 @@ def test_a_note_may_not_quote_a_percentage_the_slide_lacks(talk):
     ]
     shown = talk(source.replace("TBD[Repeat over seeds.]", "TBD[Repeat the 92%.]"))
     assert "unseen-number" not in codes(check.problems(shown), "warning")
+
+
+def test_steps_page_unrolls_without_screenshots_and_has_unique_ids(talk):
+    html = render.steps_page(talk())
+    assert "data:image/png" not in html
+    assert '<details class="outline"' in html
+    assert '<details class="down" id="how">' in html
+    assert '<div class="slide-canvas">' in html
+    assert "secret-path" not in html
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+
+
+def test_native_card_divs_and_note_tones_have_parity(talk):
+    source = """---
+title: "Cards"
+minutes: 1
+---
+
+# Three modes {#modes}
+
+::: {#c1 .card .accent-log}
+**First mode**
+
+Verdict [80%]{.tone-log}
+:::
+
+::: {#c2 .card .accent-wrong}
+**Second mode**
+
+Verdict [40%]{.tone-wrong}
+:::
+
+- [First mode gets [80%]{.tone-log}.]{at="c1"}
+- [Second mode drops to [40%]{.tone-wrong}.]{at="c2"}
+
+<!-- ref: data/example.csv -->
+"""
+    deck_ = talk(source)
+    assert not check.problems(deck_)
+    for built in (
+        render.page(deck_),
+        render.steps_page(deck_),
+        render.stage_source(deck_),
+    ):
+        assert "card accent-log" in built
+        assert 'class="tone-log"' in built
+        assert 'class="tone-wrong"' in built
+    assert 'id="t-c1"' in render.page(deck_)
+    assert 'id="s0-1--t-c1"' in render.steps_page(deck_)

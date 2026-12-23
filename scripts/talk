@@ -119,7 +119,7 @@ def identity(path: Path, base: Path, data: bytes | None = None) -> dict:
 
 
 def build(talk: deck.Deck) -> dict:
-    """Write both pages, each complete before it replaces the old one."""
+    """Write reading, unrolled-steps, and stage pages, each complete before replacing the old."""
     found = check.problems(talk)
     if errors(found):
         die(f"not built:\n{lines(errors(found))}", ExitCode.DATA)
@@ -127,34 +127,48 @@ def build(talk: deck.Deck) -> dict:
     sources = [identity(talk.path, base, talk.text.encode())]
     sources += [identity(p, base) for p in inputs(talk)[1:]]
     out = out_dir(talk)
-    page, stage = out / "talk.html", out / "stage.html"
-    page_new, stage_new = out / ".talk.html", out / ".stage.html"
+    page, steps, stage = out / "talk.html", out / "steps.html", out / "stage.html"
+    page_new, steps_new, stage_new = (
+        out / ".talk.html",
+        out / ".steps.html",
+        out / ".stage.html",
+    )
     try:
         page_new.write_text(render.page(talk))
+        steps_new.write_text(render.steps_page(talk))
         render.write_stage(talk, stage_new)
         page_new.replace(page)
+        steps_new.replace(steps)
         stage_new.replace(stage)
     except deck.DeckError as error:
         die(f"{talk.path}: {error}", ExitCode.DATA)
     finally:
         page_new.unlink(missing_ok=True)
+        steps_new.unlink(missing_ok=True)
         stage_new.unlink(missing_ok=True)
     receipt = {
         "schema": "talk/v1",
         "source": str(talk.path),
         "inputs": sources,
         "page": identity(page, base),
+        "steps": identity(steps, base),
         "stage": identity(stage, base),
         "problems": found,
     }
     (out / "talk.receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    return {"page": str(page), "stage": str(stage), "problems": found}
+    return {
+        "page": str(page),
+        "steps": str(steps),
+        "stage": str(stage),
+        "problems": found,
+    }
 
 
 def verb_build(args) -> int:
     result = build(load(args))
     text = (
-        f"page: {result['page']}\nstage: {result['stage']}\n{lines(result['problems'])}"
+        f"page: {result['page']}\nsteps: {result['steps']}\nstage: {result['stage']}\n"
+        f"{lines(result['problems'])}"
     )
     emit(result, resolve_format(args), text=text.rstrip())
     return 0
@@ -173,8 +187,7 @@ def verb_shots(args) -> int:
     if done.returncode:
         die(f"the browser run failed: {done.stderr.strip()[-600:]}", ExitCode.SOFTWARE)
     seen = json.loads(done.stdout)
-    steps = out_dir(talk) / "steps.html"
-    steps.write_text(render.steps_page(talk, out))
+    steps = built["steps"]
     bad = [f"page error: {e}" for e in seen["errors"]]
     bad += [f"network request: {url}" for url in seen["requests"]]
     bad += [

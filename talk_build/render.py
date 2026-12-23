@@ -178,39 +178,150 @@ def page(deck: Deck) -> str:
     )
 
 
-def steps_page(deck: Deck, shots: Path) -> str:
-    """The stage unrolled: the slide after every click beside what is said, detours in place."""
+def prefix_ids(fragment: str, prefix: str) -> str:
+    """Namespace every HTML/SVG id and local reference so one beat can appear many times."""
+    ids = sorted(
+        re.findall(r"""\bid=["']([^"']+)["']""", fragment), key=len, reverse=True
+    )
+    if not ids:
+        return fragment
+    out = re.sub(r"""\bid=(["'])([^"']+)\1""", rf'id="{prefix}\2"', fragment)
+    out = re.sub(r"""href=(["'])#([^"']+)\1""", rf'href="#{prefix}\2"', out)
+    out = re.sub(r"""url\((["']?)#([^)"']+)\1\)""", rf"url(#{prefix}\2)", out)
+    any_id = "|".join(map(re.escape, ids))
+    return re.sub(rf"(?<!url\()#({any_id})(?![\w-])", rf"#{prefix}\1", out)
+
+
+def steps_page(deck: Deck, _shots: Path | None = None) -> str:
+    """The 16:9 stage unrolled in pure HTML/SVG/MathML (no screenshots), with expandable detours."""
     html = Html(deck)
+    steps_index = first_steps(deck)
+    main_beats = [b for b in deck.beats if not b.down]
+    detour_count = sum(b.down for b in deck.beats)
 
-    def picture(name: str) -> str:
-        data = base64.b64encode((shots / f"{name}.png").read_bytes()).decode()
-        return f'<img alt="" loading="lazy" src="data:image/png;base64,{data}">'
+    def page_link(beat: Beat) -> str:
+        return f'<a href="#{beat.id}">{link_words(html.title[beat.id])}</a>'
 
-    rows = [
-        f"<h2>{escape(deck.title)}</h2>",
-        f'<div class="step">{picture("00-opening")}</div>',
-    ]
-    number = {beat.id: i for i, beat in enumerate(playing_order(deck), 1)}
-    for beat in deck.beats:
+    def beat_way_back(beat: Beat) -> str:
         parent = deck.parent(beat)
-        above = f"<p>Detail of: {html.title[parent.id]}</p>" if parent else ""
-        rows.append(
-            f'<section class="{"down" if parent else ""}" id="{beat.id}">{above}'
+        return f'<p class="detour">Detail of: {page_link(parent)}</p>' if parent else ""
+
+    def beat_details(beat: Beat) -> str:
+        found = " · ".join(page_link(d) for d in deck.detours(beat))
+        return f'<p class="details">Details: {found}</p>' if found else ""
+
+    def render_step_row(
+        slide_inner: str, said: str, step_num: int, style_rules: str = ""
+    ) -> str:
+        style_tag = f"<style>{style_rules}</style>" if style_rules else ""
+        return (
+            '<div class="step">'
+            '<div class="slide-frame">'
+            f'<div class="slide-canvas">{style_tag}{slide_inner}'
+            f'<span class="slide-num">{step_num}</span></div>'
+            "</div>"
+            f'<div class="step-note">{said}</div>'
+            "</div>"
         )
-        rows.append(f"<h2>{html.title[beat.id]}</h2>")
+
+    def render_beat_steps(beat: Beat, b_idx: int) -> str:
+        states = lighting(beat)
+        label = beat_way_back(beat)
+        foot = beat_details(beat)
+        base_step = steps_index[beat.id]
+        items = []
         for click, said in enumerate(
             ["<em>Before the first note</em>", *html.notes[beat.id]]
         ):
-            shot = picture(f"{number[beat.id]:02d}-{beat.id}-{click}")
-            rows.append(f'<div class="step">{shot}<div>{said}</div></div>')
-        rows.append("</section>")
-    css = (ASSETS / "common.css").read_text() + (ASSETS / "steps.css").read_text()
-    body = "\n".join(rows)
+            prefix = f"s{b_idx}-{click}--"
+            stage_html = prefix_ids(html.stage[beat.id], prefix)
+            rules = "".join(
+                f"#{prefix}{dom_id(t)}{{"
+                + ";".join(f"{k}:{v}" for k, v in LIGHT[st].items())
+                + "}"
+                for t, st in states[click].items()
+            )
+            inner = (
+                f'<div class="beat">{label}'
+                f"<h1>{html.title[beat.id]}</h1>"
+                f'<div class="picture">{stage_html}</div>'
+                f"{foot}</div>"
+            )
+            items.append(render_step_row(inner, said, base_step + click, rules))
+        return "\n".join(items)
+
+    outline_items = []
+    for beat in main_beats:
+        sub = deck.detours(beat)
+        sub_html = (
+            ' <span class="sub">(' + " · ".join(page_link(d) for d in sub) + ")</span>"
+            if sub
+            else ""
+        )
+        outline_items.append(f"<li>{page_link(beat)}{sub_html}</li>")
+    outline = (
+        '<details class="outline" open>'
+        f"<summary>Outline ({len(main_beats)} beats, {detour_count} detours)</summary>"
+        f"<ol>{''.join(outline_items)}</ol></details>"
+    )
+
+    subtitle = f"<p>{escape(deck.subtitle)}</p>" if deck.subtitle else ""
+    opening_inner = (
+        '<div class="opening"><h1>'
+        + escape(deck.title)
+        + "</h1>"
+        + (f"<p>{escape(deck.subtitle)}</p>" if deck.subtitle else "")
+        + "</div>"
+    )
+    sections = [
+        f"<header><h1>{escape(deck.title)}</h1>{subtitle}</header>",
+        outline,
+        render_step_row(opening_inner, "<em>Title slide</em>", 0),
+    ]
+    open_section = False
+    for b_idx, beat in enumerate(deck.beats):
+        rendered_steps = render_beat_steps(beat, b_idx)
+        if beat.down:
+            n_notes = len(beat.notes)
+            sections.append(
+                f'<details class="down" id="{beat.id}">'
+                f"<summary>Detail: {link_words(html.title[beat.id])} ({n_notes} notes)</summary>"
+                f'<div class="steps">{rendered_steps}</div></details>'
+            )
+        else:
+            if open_section:
+                sections.append("</section>")
+            sections.append(
+                f'<section id="{beat.id}"><h2>{html.title[beat.id]}</h2>{rendered_steps}'
+            )
+            open_section = True
+    if open_section:
+        sections.append("</section>")
+
+    body = "\n".join(sections)
+    css = (
+        (ASSETS / "common.css").read_text()
+        + (ASSETS / "stage.css").read_text()
+        + (ASSETS / "steps.css").read_text()
+        + mathfont.css(body)
+    )
+    script_js = (
+        "const fit=(f)=>{const c=f.firstElementChild;"
+        "if(c)c.style.transform=`scale(${f.clientWidth/1920})`;};"
+        "const ro=new ResizeObserver(es=>{for(const e of es)fit(e.target);});"
+        "for(const f of document.querySelectorAll('.slide-frame')){fit(f);ro.observe(f);}"
+        "const open=()=>{const t=location.hash&&document.getElementById(location.hash.slice(1));"
+        "if(t&&t.tagName==='DETAILS'){t.open=true;for(const f of t.querySelectorAll('.slide-frame'))fit(f);}};"
+        "addEventListener('hashchange',open);open();"
+        "for(const d of document.querySelectorAll('details.down'))"
+        "d.addEventListener('toggle',()=>{if(d.open)for(const f of d.querySelectorAll('.slide-frame'))fit(f);});"
+    )
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(deck.title)}: every click</title>"
-        f"<style>{css}{mathfont.css(body)}</style></head><body>{body}</body></html>\n"
+        f"<style>{css}</style></head><body>{body}"
+        f"<script>{script_js}</script></body></html>\n"
     )
 
 

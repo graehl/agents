@@ -1,10 +1,11 @@
-// Point at a note to dim everything it is not about. Nothing moves, and the
-// page reads the same without this script.
+// Point at (or tap) a note to dim everything it is not about. Nothing moves,
+// and the page reads the same without this script.
 for (const pair of document.querySelectorAll(".pair")) {
   const notes = [...pair.querySelectorAll(".notes li")];
   const targets = (note) =>
     note.dataset.at.split(" ").filter(Boolean).map((id) => document.getElementById(id));
   const all = [...new Set(notes.flatMap(targets))];
+  let pinned = null;
   const show = (note) => {
     const lit = note ? targets(note) : [];
     for (const other of notes) other.classList.toggle("lit", other === note && lit.length > 0);
@@ -14,8 +15,13 @@ for (const pair of document.querySelectorAll(".pair")) {
     }
   };
   for (const note of notes) {
-    note.addEventListener("pointerenter", () => show(note));
-    note.addEventListener("pointerleave", () => show(null));
+    note.addEventListener("pointerenter", () => { if (!pinned) show(note); });
+    note.addEventListener("pointerleave", () => { if (!pinned) show(null); });
+    note.addEventListener("click", () => {
+      if (!targets(note).length) return;
+      pinned = pinned === note ? null : note;
+      show(pinned);
+    });
   }
 }
 // A link to a detour opens it.

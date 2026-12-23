@@ -1,10 +1,15 @@
-/* Shared by the reading page and the stage. */
+/* Shared by the reading page, the unrolled steps page, and the stage. */
 :root {
   --ink: #191919;
   --muted: #5b6169;
   --rule: #d5d8dc;
   --todo: #9a5b00;
   --todo-fill: #fff6e5;
+  --tone-log: #0891b2;
+  --tone-back: #15803d;
+  --tone-shrink: #1d4ed8;
+  --tone-wrong: #c2410c;
+  --tone-muted: #5b6169;
   --sans: Inter, "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
 }
 .picture figure { margin: 0; }
@@ -22,5 +27,30 @@
   color: var(--ink);
 }
 .tbd::before { content: "TBD "; color: var(--todo); font-weight: 700; }
+/* Semantic colors shared between figures, native cards, and speaker notes. */
+.tone-log { color: var(--tone-log); font-weight: 600; }
+.tone-back { color: var(--tone-back); font-weight: 600; }
+.tone-shrink { color: var(--tone-shrink); font-weight: 600; }
+.tone-wrong { color: var(--tone-wrong); font-weight: 600; }
+.tone-muted { color: var(--tone-muted); font-weight: 600; }
+/* Native reflowable specimen/callout cards (no SVG text boxes needed). */
+.picture .card {
+  padding: 0.65em 0.9em;
+  margin: 0 0 0.65em;
+  border: 2px solid var(--card-accent, var(--rule));
+  border-left-width: 6px;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.picture .card:last-child { margin-bottom: 0; }
+.picture .card p { margin: 0.22em 0; overflow-wrap: anywhere; }
+.picture .card p:first-child { margin-top: 0; }
+.picture .card p:last-child { margin-bottom: 0; }
+.picture .card .card-muted { color: var(--muted); }
+.accent-log { --card-accent: var(--tone-log); }
+.accent-back { --card-accent: var(--tone-back); }
+.accent-shrink { --card-accent: var(--tone-shrink); }
+.accent-wrong { --card-accent: var(--tone-wrong); }
+.accent-muted { --card-accent: var(--tone-muted); }
 /* A formula starts where the text does; browsers center it. */
 .picture math[display="block"] { width: fit-content; margin: 0.4em 0; padding: 0.25em 0; }

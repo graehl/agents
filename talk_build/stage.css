@@ -6,6 +6,7 @@
 #slipshow-counter { font-size: 14px !important; opacity: 0.5; border: 0 !important; background: none !important; }
 .beat .picture { font-size: 40px; line-height: 1.35; }
 .beat .picture svg { max-height: 800px; }
+.beat .picture .card { font-size: 31px; line-height: 1.32; padding: 20px 28px; margin-bottom: 18px; border-width: 3px; border-left-width: 9px; border-radius: 10px; }
 .beat .picture math[display="block"] { font-size: 1.3em; }
 .beat .tbd { font-size: 36px; }
 .beat .picture:has(figure) .tbd { font-size: 26px; }
