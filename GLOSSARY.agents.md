@@ -81,6 +81,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `paper-outline` | Governs: opening a paper, or writing or updating a paper outline | [paper-outline](topics/paper-outline.md) |
 | `paper-projects` | Governs: starting a new paper project or setting up its build | [paper-projects](topics/paper-projects.md) |
 | `paper-reviewer` | Governs: reviewing a proposed or drafted paper against program evidence | [paper-reviewer](topics/paper-reviewer.md) |
+| `paper-talk` | Governs: writing, revising, building or reviewing a talk or slide deck about research | [paper-talk](topics/paper-talk.md) |
 | `paper-venues` | Governs: choosing a target conference/journal, configuring a venue build, or checking submission compliance | [paper-venues](topics/paper-venues.md) |
 | `paper-writing` | Governs: writing a selected research paper | [paper-writing](topics/paper-writing.md) |
 | `pareto-figures` | Governs: making a quality-versus-cost Pareto figure | [pareto-figures](topics/pareto-figures.md) |
@@ -107,6 +108,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `runs-ledger` | Governs: curating run records under a topic's .runs/ | [runs-ledger](topics/runs-ledger.md) |
 | `shell` | Governs: first editing shell scripts in a repo | [shell](topics/shell.md) |
 | sketch | A captured prototype-stage alternative that is not the current path, in `.sketches.md` or a `## Sketches` section; uncommitted, unlike an ADR. | |
+| `slide-visuals` | Governs: drawing, choosing or revising a figure, table or diagram for a slide | [slide-visuals](topics/slide-visuals.md) |
 | `soft-checks` | Governs: verifying generated output that has no exact expected value | [soft-checks](topics/soft-checks.md) |
 | `software-aesthetic` | Governs: creating a file of code that will be kept, or reviewing code structure, naming, and boundaries | [software-aesthetic](topics/software-aesthetic.md) |
 | `story-project-layout` | Governs: creating or reorganizing a story project's files | [story-project-layout](topics/story-project-layout.md) |
