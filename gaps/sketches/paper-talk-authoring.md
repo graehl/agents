@@ -582,6 +582,14 @@ itself is flexible (plain YAML, TOML, or compact JSON/JSON5); the invariant
 is that an agent can make small local text edits without a full code-backed
 parse → modify → rewrite round-trip.
 
+Treat each `.md` beat as a **composition hub**, not a self-contained single
+file: external rich assets (SVGs, CSVs, interactive JS/Canvas/3D modules,
+video) live in their own files and are referenced from the header or embedded
+inline in the `.md` with layout hints (`split`/`stack`/`spatial`, weights,
+fit/align), while every rich/interactive embed defines a **rich-context
+alternative** (static SVG/table or Markdown+math fallback) so `talk md`,
+print/PDF, and non-JS viewers stay legible.
+
 Give the agent one example and this instruction:
 
 > Name the claim and point to its evidence. Pick one visual. Write the
