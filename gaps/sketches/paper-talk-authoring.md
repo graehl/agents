@@ -8,9 +8,9 @@ where: topics/paper-outline.md; topics/paper-writing.md; topics/document-writing
 technical/research talks built on a local-first HTML/Canvas scene graph, with
 inline on-canvas feedback, a 3-key clicker state machine, local streaming ASR
 and room-audio telemetry, and an optional monochrome AR-glasses presenter HUD.
-The actionable subset—how a talk relates to a `paper-outline` vs. a written
-paper, and the agent authoring and inline-review instructions—is intended to
-graduate into a dedicated topic (e.g. `topics/paper-talk.md`) once piloted.
+The authoring format, its tool and the authoring advice have graduated to
+`topics/paper-talk.md` and `topics/slide-visuals.md`; this file keeps what is
+not built.
 
 ## Relationship to paper outline vs. written paper
 
@@ -186,41 +186,6 @@ separate concrete keepers from full-stack baggage:
   morphing), `KaTeX` (fast small math over MathJax), `even-g1-web` (BLE G1
   HUD), `faster-whisper` + `guidalleprane/prompter` fuzzy alignment pattern,
   and `Manim`/`tldraw` strictly as optional embedded beat widgets.
-
-### Proposed file type (3-layer typed schema)
-
-A talk is a directory (or compiled JSON manifest) validated by a formal
-schema, cleanly separating the **deck graph**, **per-beat modules**, and
-**sidecar review/recording artifacts**:
-
-1. **Deck manifest (`talk.yaml` / `talk.json`)**: `schemaVersion`, `id`,
-   `title`, `paperRef` (pointer to `paper-outline` / manuscript), shared
-   `data` and `assets` registries (referencing the paper's `scripts/` outputs
-   directly), `budget` (target duration), ordered `spine` of beat refs, and
-   searchable `appendix` beats.
-2. **Beat module (`beats/<beat-id>.*`)**:
-   - *Provenance & dependencies*: `id`, `claimRefs` (numbered claims in
-     `paper-outline`), `defines` / `requires` (symbols/terms, powering live
-     omission checks on the HUD).
-   - *Pacing, speaker notes & HUD*: `timing: { estSec, priority: core | trim | detour }`,
-     `speakerNotes`: ordered list of **outline/bullet-form** note items (the
-     primary specification of narration, optionally paired with realized
-     spoken text when performed), where **each speaker note item specifies at
-     minimum its own visual highlight locations** (`highlights[]` targeting
-     `elementId`s, equation terms, plot series, or canvas regions); plus
-     `hud: { bridgeToNext, cues }`.
-   - *Stage composition*: semantic `layout` slot + typed `elements[]`, each
-     with a stable semantic `id` and optional declarative `steps` (state-diff
-     overrides for progressive focus). Beats are **aspect-free /
-     reflow-capable by default**—since most beats do not depend on fixed 16:9
-     pixel coordinates—and explicitly flag `preserveSpatial` only when a
-     diagram has load-bearing 2D spatial relationships that must stay intact
-     across viewports (Stage, Explorer, and Unrolled).
-   - *Depth*: `down[]` stack of child beats (derivations, full tables,
-     ablations, code, failure cases).
-3. **Sidecars (outside the talk source)**: `.feedback/annotations.jsonl` for
-   inline review/reader comments and `recording/alignment.json` for
-   beat-aligned audio and video export.
 
 ### Stage-density contract for figure-like items
 
@@ -528,16 +493,11 @@ virtual conference uploads, or async sharing):
 Main focus is a workflow that yields **better-written, talk-ready conference
 papers**; auto-YouTube is the high-priority ancillary target.
 
-1. **Stage 1 — Core schema, authoring workflow, and initial projection + static
-   views (main focus):** own the formal beat/manifest schema and
-   `paper-outline` → talk workflow. Initially **project down** from our formal
-   source to existing viewers (Slipshow for scrolled talks, Quarto Closeread
-   for 2-column unrolled output) to validate authoring fast with minimal
-   runtime code, then introduce the lean custom Stage (3-key
-   `Back`/`Forward`/`Down`) + hybrid Unrolled viewer, HMR mutual editor
-   (standalone + YA app pane) with element-bound inline canvas annotations,
-   and headless geometry audit. Pilot on one real paper outline, then graduate
-   durable authoring contracts into `topics/paper-talk.md`.
+1. **Stage 1 — authoring and static views (main focus).** Built and piloted:
+   the source format, a Slipshow stage, a reading page with detours in place,
+   and browser photographs of every click. Remaining: our own stage player
+   (3-key `Back`/`Forward`/`Down`), comments pinned to a part of a picture,
+   and live refresh in an open pane.
 2. **Stage 2 — Bullet-first performance & auto-YouTube (high-priority
    ancillary):** bullet-first `speakerNotes` → realized/spoken narration
    (supervised out-loud human read-through with in-stream meta-asides +
@@ -554,16 +514,6 @@ papers**; auto-YouTube is the high-priority ancillary target.
    papers into our presentation format (including generating speaker notes
    from external PDFs).
 
-## Graduation boundary
-
-- **Promote to `topics/paper-talk.md` after a real pilot:** relationship to
-  `paper-outline` and written paper, provenance parity, spine + `Down`
-  structure, agent authoring rules, inline on-canvas feedback protocol, and
-  headless geometry verification.
-- **Keep optional / modular:** local streaming ASR alignment, room-audio Q&A
-  transcription, and the BLE AR-glasses HUD bridge—all consume the same
-  presentation state stream without complicating basic talk authoring.
-
 ## Unresolved
 
 - How interactive widgets (live plots, parameter sweeps) degrade in the async
@@ -573,108 +523,25 @@ papers**; auto-YouTube is the high-priority ancillary target.
 - How much of the inline on-canvas annotation tool should be shared with
   interactive HTML document review (`document-writing-browser-interactive`).
 
-## Concrete format and review loop (2026-12-23)
+## Deferred beyond the built format (2026-12-23)
 
-Prefer **Markdown beat files (`beats/<id>.md`)**—or named-anchor sections in
-a single `.md` for small talks—with a **brief structured header** holding
-pointers to content, data, assets, layout, and metadata. The header format
-itself is flexible (plain YAML, TOML, or compact JSON/JSON5); the invariant
-is that an agent can make small local text edits without a full code-backed
-parse → modify → rewrite round-trip.
+`talk.md`, `scripts/talk` and the authoring rules are built and piloted; see
+`topics/paper-talk.md` and `topics/slide-visuals.md`. That replaces this
+sketch's manifest, beat-module and `{@target}` proposals: one Markdown file,
+Pandoc attributes, and SVG group ids carry the same information. What follows
+is not built. Where an example uses the old header syntax, only its idea is
+still proposed.
 
-Treat each `.md` beat as a **composition hub**, not a self-contained single
-file: external rich assets (SVGs, CSVs, interactive JS/Canvas/3D modules,
-video) live in their own files and are referenced from the header or embedded
-inline in the `.md` with layout hints (`split`/`stack`/`spatial`, weights,
-fit/align), while every rich/interactive embed defines a **rich-context
-alternative** (static SVG/table or Markdown+math fallback) so `talk md`,
-print/PDF, and non-JS viewers stay legible.
+Next, in rough order of value:
 
-Give the agent one example and this instruction:
-
-> Name the claim and point to its evidence. Pick one visual. Write the
-> bullets in speaking order, tagging what to look at inline for each clause.
-> Put the full comparison one level down. Keep IDs when rewording or
-> reordering. Run `talk check` and `talk md`, then preview the changed beat
-> in the YA side panel.
-
-The key authoring decision is *when the audience can see each result*. In
-the common case, order of first mention answers it: moving a bullet moves
-its reveal in one edit, with no parallel timeline list to keep in sync and
-no component code or clock in the beat file.
-
-### A complete small example
-
-Suppose the paper directory contains `outline.md` with claim C2 and a
-generated `results/latency.csv`:
-
-```csv
-method,median_ms,p99_ms
-baseline,40,90
-cached,25,105
-```
-
-`talk/talk.yaml` names shared inputs once (paths resolve from the manifest):
-
-```yaml
-schemaVersion: 1
-id: cache
-title: "What did caching buy us?"
-paperRef: ../outline.md
-budget: {targetSec: 30}
-data:
-  latency: {file: ../results/latency.csv, key: method}
-spine: [tradeoff]
-appendix: []
-```
-
-`talk/beats/tradeoff.md` takes its ID from the filename. The header holds
-pointers and layout; the Markdown body holds `speakerNotes` bullets with
-`\( ... \)` math (per `~/ya` support) and inline `[clause]{@target ...}`
-anchors:
-
-```markdown
----
-claimRefs: [C2]
-defines: []
-requires: [p99]
-timing: {estSec: 25, priority: core}
-hud: {bridgeToNext: "Why tail latency matters for interactive UX"}
-layout:
-  type: split
-  weights: [2, 1]
-  slots:
-    - {element: times, fit: contain}
-    - {element: question, align: center}
-  narrow: stack
-elements:
-  times:
-    type: comparison
-    data: latency
-    columns: [baseline, cached]
-    rows:
-      - {field: median_ms, label: "Median (ms)"}
-      - {field: p99_ms, label: "99th percentile (ms)"}
-  question: {type: text, text: "Would you enable caching?"}
-down:
-  - id: raw
-    title: "All measured latencies by method"
-    elements:
-      source: {type: table, data: latency, full: true}
-    notes:
-      - "[Compare the two methods.]{@source}"
----
-
-# Which requests got faster?
-
-- [The typical request got faster.]{@times.median_ms}
-- [The slow end got worse.]{@times.p99_ms}
-  [Would you enable caching?]{@question emphasis=serif-italic expand=true}
-```
-
-Adding methods or metrics to the CSV expands the full `down` table while
-leaving the Stage selection untouched; changing a measurement updates both.
-The paper reads the same CSV directly.
+- **Our own stage player**, as one pinned prebuilt file, so that `Down` opens a
+  detour in place and `Back` returns, `#beat/step` links work, and the reading
+  page and stage share one runtime. Slipshow plays detours after the talk.
+- **General YA support, not specific to talks:** refresh an open artifact when
+  its file changes and keep the URL fragment.
+- **Reference checking:** resolve `ref:` paths and JSON pointers, and compare
+  a span's number with the value its `ref` names.
+- **A figure per state of a live widget**, with the static fallback below.
 
 ### Asset, frame, layout, and continuity
 
@@ -713,15 +580,10 @@ that file is framed, and where it sits in the composition.
   choose its own rendering or animation (e.g. smooth blur/unblur, `GRAD`, and
   FLIP morphing on Stage/video; calm lighting without blur in Unrolled;
   plain typographic markers in `talk md`).
-- **Inline `@target` anchors drive steps automatically:** inline
-  `[clause]{@target ...}` spans in the Markdown bullets derive both the
-  ordered focus steps and the beat's highlight set without maintaining a
-  separate `highlights` list, and provide clause-level anchors for ASR
-  pace-sweeping and TTS alignment. Optional per-span attributes set semantic
-  typographic roles (`emphasis=sans|serif-italic|mono|grad`), focal
-  `expand=true` (spotlight-zoom keeping faint surrounding context), `light`
-  (0–1), `transition`, or component `view` overrides (e.g.
-  `{@times.p99_ms view.units=percent_change}`).
+- **More than lighting per target:** optional attributes beside `at` for a
+  typographic role, focal zoom that keeps faint context, or a widget's view
+  (`[it doubles]{at="times" view="percent"}`). The same spans can anchor ASR
+  pacing and TTS alignment.
 - **Prefix-computed `future` / `current` / `past` states:** each beat has a
   focus palette (e.g. `future: {blur: heavy, light: 0.35}`, `current: {blur:
   none, light: 1, emphasis: strong}`, `past: {blur: none, light: 0.55}`—with
@@ -730,12 +592,12 @@ that file is framed, and where it sits in the composition.
   jumping directly to `tradeoff/2/step/2` yields the exact same state as
   stepping there. Reserve space for the largest emphasis (preferring
   reflow-free `grad`) to avoid moving neighbors.
-- **Strict 3-key clicker semantics:** `Forward` advances to the next
-  focus/step along the main spine (crossing beat boundaries when a beat's
-  steps finish, and popping out of `Down` detours back to the next main-spine
-  step); `Back` pops exact visited-state history (including step); `Down`
-  enters/steps the beat's flat detail stack. Whole-beat skip is an optional
-  keyboard/HUD shortcut, never a required 4th clicker button.
+- **Strict 3-key clicker semantics:** `Forward` advances along the line the
+  speaker is on: the main talk, or the open detour, whose last step returns
+  to the beat it came from. `Back` undoes the last move exactly, including
+  leaving or entering a detour. `Down` opens the next unseen detour of the
+  current beat. Skipping a whole beat is a keyboard shortcut, never a fourth
+  clicker button.
 - **Validation rules:** check `requires` against earlier *spine* definitions
   even if a `Down` detour defines the term (a listener may never visit it).
   Count only spine estimates against the talk budget. Require every selected
@@ -790,33 +652,6 @@ disabled JS.
   `ya-artifact:v1` / `ya-source-target:v1` hash-bound source-mapping
   conventions (kept off the live edit path).
 
-### Four-command authoring, review, and projection loop
-
-One loader compiles the manifest and Markdown beats into a resolved JSON IR
-(ordered steps, display values, target IDs, per-step visual states, plus a
-separate dev source map) powering four commands:
-
-1. **`talk check`**: validates the full model independently of the viewer
-   (unknown fields, non-unique data keys, missing assets, dangling targets,
-   unplaced elements, impossible frame selectors, `requires` order, and
-   stage-density rules). Reports projection losses separately (e.g. "stacked
-   split, outlined focus, omitted blur") and flags premature reveals for
-   Stage rehearsal.
-2. **`talk md [beat]`**: renders clean Markdown with `\( ... \)` / `\[ ... \]`
-   math per `~/ya` support—tables, clickable stage-figure links, ordered
-   bullets with target traces, and `Down` detours—for fast in-session prose
-   review without leaving chat. `talk md --paper` groups beats by `claimRefs`
-   with outline locators and full asset/data paths for write-after paper
-   drafting.
-3. **`talk html` / `talk watch`**: writes the self-contained Stage + Unrolled
-   HTML (or serves a live HMR preview endpoint for a standalone browser or
-   the YA app pane, watching referenced CSVs/figures/components, preserving
-   the active view/beat/step/detail on reload, and keeping the last good
-   preview visibly marked stale on error).
-4. **`talk check --render [beat]`**: steps through the compiled HTML in
-   Playwright at projector and narrow reader widths to catch clipping,
-   overflow, and premature reveals.
-
 ### Narrow path to recorded performance
 
 A recording sidecar lists visits in playback order (note/step path, realized
@@ -829,41 +664,4 @@ tweet-thread clips without requiring any timing data during authoring.
 
 Contributing-model: 4-neon
 Contributing-model: 6.3-astra
-
-## Implementation suggestions (model suggestion, non-binding)
-
-The sketch above is clear enough to implement directly without throwaway
-prototype code. Five plumbing suggestions to avoid early friction in Stage 1:
-
-1. **Zero-Node core CLI (`scripts/talk` via `uv run --script`):** follow
-   `scripts/related-work`'s pattern—one Python entrypoint (`scripts/talk` on
-   `acli`) backed by a small `talk_build/` package (`ruamel.yaml` + `pydantic`
-   + `watchfiles`). Keep the Stage + Unrolled viewer runtime in vanilla ES
-   module + CSS (~300–500 lines, zero `node_modules` for ordinary talks);
-   introduce Vite only when a talk opts in to bundled TS/Canvas widgets.
-2. **One frozen viewer-agnostic JSON IR (`talk.ir.json`):** `talk md`,
-   `talk html`, `talk watch`, `talk check --render`, and any future
-   Slipshow/Closeread/video projection all consume the same resolved IR
-   (never re-parsing Markdown/YAML in JS). Emit `sourceMap` (`beat/step/el` →
-   `{file, lineStart, lineEnd}`) as a separate dev sidecar so `talk watch`
-   and inline canvas annotations map back to exact source lines without
-   bloating the standalone published bundle.
-3. **Unambiguous inline anchor syntax:** parse `[clause]{@target k=v ...}`
-   strictly when `{@` immediately follows `]`, outside `\( ... \)` /
-   `\[ ... \]` math and fenced code blocks, so it never collides with
-   Markdown links or LaTeX. Assign deterministic step addresses
-   (`<beat>/<noteIdx>/<stepIdx>`, with optional explicit `id=...` override).
-4. **Lightweight hot-swap in `talk watch`:** a small Python SSE (`/events`) +
-   `watchfiles` server watching beat `.md` files, `talk.yaml`, referenced
-   CSVs, and SVGs gives sub-100 ms hot-swap in the YA app pane or standalone
-   browser—patching the JSON IR in place while preserving active view, beat,
-   step, open `Down` detail, and scroll anchor, and keeping the last good
-   preview visibly marked stale on validation error.
-5. **Pilot before expanding primitives:** build the minimum viable slice
-   (`comparison`, `table`, `figure` + `regions.json`, `text`/Markdown+KaTeX,
-   `split`/`stack`/`spatial`) and pilot end-to-end on one real
-   `paper-outline` (5–8 beats) through `talk check` → `talk md` → `talk watch`
-   in YA → `talk check --render` before adding extra primitives or graduating
-   settled rules to `topics/paper-talk.md`.
-
-Contributing-model: 4-neon
+Contributing-model: opus-5.6

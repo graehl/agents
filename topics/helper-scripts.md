@@ -996,6 +996,37 @@ measurement that justifies it in a comment.
 **Canonical source**: `scripts/not-ai-lint` (in this repo).
 **Install target**: `~/bin/not-ai-lint` (symlink by default).
 
+### talk
+
+Builds and checks a research talk written as one Markdown file. The format
+and how to author in it are `topics/paper-talk.md`; code is `talk_build/`.
+
+**CLI**: `talk check|md|build|shots|watch <talk.md or its directory>`; `md`
+takes `--beat ID`. It is acli with `complete`. It needs Quarto (for its
+Pandoc); `shots` also needs `uv` and downloads Playwright 1.58.0 if absent,
+using a Chromium already in `~/.cache/ms-playwright` when there is one. The
+first `build` downloads Slipshow 0.13.0 to `~/.local/share/slipshow` and
+refuses it if the SHA-256 differs.
+
+**Post-conditions**:
+- `check` writes nothing; it exits 1 when any problem is an error, and 0 with
+  only warnings or open TBD items;
+- `build` writes `_build/talk.html`, `_build/stage.html` and
+  `_build/talk.receipt.json` (input and output hashes) beside the source.
+  Each page is complete before it replaces the old one, loads nothing from
+  the network, and contains no `ref:` comment. Any error stops it with exit 3
+  and leaves the old pages;
+- `shots` replaces the PNGs in `_build/shots/`, one per click, and exits 1 if
+  a page raised an error, asked for the network, or has text outside the
+  slide or its figure. It does not judge how a slide looks.
+
+**Examples**:
+1. `talk check --text research/x/talk` → `8 beats, 6 detours, about 3.5 of
+   5.0 minutes`, then one line per problem.
+2. `talk md research/x/talk --beat how --text` → that beat's Markdown.
+3. `at="curve.nope"` with no such SVG group → `error: #fades unknown-part`,
+   exit 1.
+
 ### ya-artifact
 
 Presents a built file to the user through the Yep Anywhere server

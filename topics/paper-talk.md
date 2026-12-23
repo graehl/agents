@@ -1,0 +1,139 @@
+# Paper talks from one Markdown file
+
+> A talk is one `talk.md` beside its paper: headings are beats, pictures and
+> tables are on stage, bullets are what the speaker says, and `scripts/talk`
+> turns it into a click-through stage, a reading page and chat Markdown.
+
+Topic: `paper-talk`
+Governs: writing, revising, building or reviewing a talk or slide deck about research
+
+What to put in the pictures is in [`slide-visuals`](slide-visuals.md). Ideas
+not built yet are in [`gaps/sketches/paper-talk-authoring.md`](../gaps/sketches/paper-talk-authoring.md).
+
+## Decide what the talk says
+
+1. **Write the one sentence a listener should repeat afterwards.** Every main
+   beat supports it. A beat that does not is a detour or is cut.
+2. **Start from the evidence, not from the paper's prose.** Read the result
+   files. A paper section, a run log or an outline gives leads; its order and
+   wording were made for a different reader. Recompute each number you say.
+3. **Let the interest set the length.** The pilot has one idea, so it is five
+   minutes. Do not fill a slot because the slot exists.
+4. **Open with a specimen**, such as four real reviews, before any aggregate.
+   Say when specimens were picked because they are clear, and follow them with
+   the whole set.
+5. **Put the strongest rival on the main path.** If a simpler method wins
+   somewhere, say where. An audience forgives a bounded claim, and will find
+   the boundary anyway.
+6. **Leave missing evidence visible** as `TBD[...]`, phrased as the test and
+   what result would sink the claim. Do not write around it.
+
+The main path asks for trust: it states a result and moves on. That is right
+for a talk, provided the details are one level down. A detour holds the
+method, the full comparison, the spread over seeds, and the case where the
+method loses. Detours are part of the talk. The reading page shows each one
+in place, so anyone can inspect them later without the speaker.
+
+The paper and the talk each have their own prose. They share data, evidence
+and any figure that suits both.
+
+## The file
+
+```markdown
+---
+title: "What does the model forget first?"
+subtitle: "Finding wrong labels after a model has memorized them"
+minutes: 5
+---
+
+# Loss finds wrong labels only until they are memorized {#loss-fades}
+
+![Loss ranks a wrong label above a right one 92% of the time after 2
+passes, falling to 48% after 15.](figures/loss-fades.svg){#fades}
+
+TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
+
+- The usual check is training loss. [A useless score would be a coin flip.]{at="fades.chance"}
+- [After two passes, loss works 92% of the time.]{at="fades.early"}
+- [After fifteen it is down to 48%.]{at="fades.loss fades.chance"}
+
+<!-- ref: data/auroc_by_epoch.csv; one run, seed 42 -->
+
+## How much to shrink {#how .down}
+
+| Rule | Score |
+|:--|--:|
+| [Shrink all weights equally]{#equal .row} | 80% |
+
+- [Shrinking everything already gives 80%.]{at="equal"}
+
+<!-- ref: evidence/exp2.json#/epochs/15/summary/uniform/auc -->
+```
+
+- `#` is a main beat. `##` with `.down` is a detour from the beat above it.
+  Give both an id, and keep ids when you reword or reorder.
+- Images, tables, formulas and paragraphs are **on stage**. Bullets are
+  **spoken**: the audience never sees them, and each one is one click.
+- `[words]{at="target"}` lights a target while those words are said. Several
+  targets are separated by spaces. A bullet with no target leaves the picture
+  as it was.
+- A target is a figure (`fades`), a part of an SVG figure (`fades.loss`, from
+  `<g id="loss">` in the file), a span (`[80%]{#equal}`), or a whole table row
+  when the span has `.row`. A target on a whole figure lights all of its parts.
+- What a bullet names is hidden until that bullet. So a result cannot be read
+  before it is said, and moving the bullet moves the reveal.
+- Alt text states what the picture shows, with its numbers. It is what `talk
+  md` prints and what a screen reader says.
+- Math is `\( ... \)` and `\[ ... \]`.
+
+### Evidence
+
+`<!-- ref: locator; locator or note -->` uses the syntax of paper sections
+([`claim-provenance`](claim-provenance.md)). Two additions suit talks: a JSON
+pointer after the path (`results.json#/epochs/15/auc`), and a `ref` attribute
+on a span for a single number (`[80%]{ref="results.json#/..."}`). Paths are
+relative to the talk or to the paper's directory. Put the reference on the
+beat that says the number, and note anything a reader would otherwise assume
+wrongly, such as "one seed". The comments stay in the source; no built page
+contains them. Nothing checks that a locator resolves yet.
+
+## The loop
+
+```bash
+scripts/talk check TALK_DIR    # errors, warnings, open TBDs, speaking time
+scripts/talk md TALK_DIR --beat loss-fades   # one beat, for review in chat
+scripts/talk build TALK_DIR    # _build/talk.html (read) and _build/stage.html
+scripts/talk shots TALK_DIR    # step a real browser; one PNG per click
+scripts/talk watch TALK_DIR    # rebuild on every change
+```
+
+1. Write the beats and notes with `check` until it reports no errors.
+2. Run `shots` and **look at the images**, at least the first and last click of
+   each beat. `shots` reports text that leaves the slide or its figure. It
+   cannot see a missing glyph, a result shown too early, or a title that
+   jumps. The pilot had all three, and `check` passed.
+3. Hand the user the reading page first, then the stage, through
+   `ya-artifact grant`. Quote changed beats with `talk md`.
+4. Rebuild figures from their data script whenever the data changes, then
+   search the notes and alt text for the old numbers.
+
+Speaking time assumes 140 words a minute over the main beats. Detours are not
+counted. Leave room for pauses: the pilot's 3.5 minutes of words fill a
+5-minute slot.
+
+Both pages are single files that work with no network. The stage is played by
+Slipshow, an unmodified pinned release downloaded once and checked against its
+SHA-256. Its limits: detours come after the last main beat, because it plays
+one line of slides; `s` opens its speaker view; and its player is GPL-3.0, so
+a published `stage.html` carries that license for the player.
+
+## Writing the notes
+
+- One bullet is one breath and one thing to look at. `check` warns above 45
+  words; split there.
+- Say what the picture means. The title already says what it is.
+- Write for the ear: "loss gets it right 92% of the time" rather than "an
+  AUROC of 0.92". Name the metric in a detour.
+- Mark a guess as a guess ("My guess is..."). A listener cannot check a
+  citation while you talk.
+- Titles are full claims a listener could disagree with.
