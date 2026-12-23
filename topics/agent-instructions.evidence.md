@@ -7502,3 +7502,22 @@ Contributing-model: 4-neon-medium
 - **Change** — updated `AGENTS.agy.md` § Claude Opus 5.6 implementer
   subagents with the exclusion and scope framing.
 - **Status** — `assumed`.
+
+## 2026-12-23 — agy: add optional Codex Sol reviewer, Astra impl, and quota bailout
+
+Contributing-model: 4-neon-medium
+
+- **Trigger (user-directed)** — the user authorized optional Codex
+  `gpt-6.2-sol` read-only review (for Neon's own or large delegated
+  diffs, scoped away from nit churn), optional Codex `gpt-6.3-astra`
+  implementation (including optionally kernel/training work while
+  watching for refusal/sandbagging, with Neon remaining default),
+  endorsed `--boot-none` with brief-supplied constraints for Claude, and
+  requested sensible quota-exhaustion fallback.
+- **Existing YA tracking** — `~/ya/gaps/v0-selection-quota-headroom.md`
+  already tracks exposing cached 5h/weekly quota headroom on `/selection`,
+  so no duplicate `~/ya` sketch was needed.
+- **Change** — restructured `AGENTS.agy.md` § Cross-harness implementer
+  and reviewer subagents (`ya-v0`) to cover Claude Opus 5.6, optional
+  Codex Astra/Sol, and quota bailout cleanly.
+- **Status** — `assumed`.
