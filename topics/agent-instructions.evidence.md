@@ -7450,3 +7450,38 @@ Contributing-model: opus-5.6
 - **Trace: "program" used in passing** — the words are examples of a
   permanence signal, not a keyword match.
 - **Status** — `assumed`.
+
+## 2026-12-23 — agy: delegate packagable impls to Claude Opus 5.6 via ya-v0 with refusal takeover
+
+Contributing-model: 4-neon-medium
+
+- **Trigger (user-directed)** — the user requested an `agy`-specific boot
+  rule routing packagable implementation tasks to Claude Opus 5.6 via
+  `ya-v0` so Neon focuses on research thinking, experiments, and review,
+  with `--thinking` scaled by difficulty (`medium` for simple impls,
+  capped at `xhigh`; `max` unevaluated) and immediate native takeover on
+  safeguard friction.
+- **Session evidence** — in Claude session
+  `ea8d9d13-42a2-4b22-8380-e9473d0f1877`, safeguard friction produced
+  `stop_reason:"refusal"` followed by two `type:"system"`,
+  `subtype:"informational"` (`level:"notice"`) warnings, then silent
+  fallback answers from `claude-opus-5-5` (`stop_reason:"tool_use"`)
+  before the `subtype:"model_refusal_fallback"` audit row
+  (`apiRefusalCategory:"frontier_llm"`). YA's v0 API does not yet surface
+  these rows in `ya-v0 follow`/`read`, so the boot rule instructs
+  checking the worker's rollout JSONL directly and aborting on the first
+  refusal/warning rather than waiting for `model_refusal_fallback`.
+- **Change** — added `## Claude Opus 5.6 implementer subagents` to
+  `AGENTS.agy.md` (compiled into `AGENTS.boot.agy.md`), keeping other
+  harnesses unaffected and leaving a companion `~/ya` sketch
+  (`gaps/sketches/refusal-fallback-auto-handoff.md`) for automatic YA
+  handling.
+- **Trace: routine bounded impl** — Neon launches `ya-v0 new --provider
+  claude --model opus --thinking medium ... --boot-none`, reviews diff,
+  runs tests, commits, and calls `ya-v0 stop`.
+- **Trace: classifier warning on ML/research code** — rollout shows
+  `stop_reason:"refusal"` or safeguard `informational` notice; Neon
+  immediately runs `ya-v0 cancel` + `ya-v0 stop`, discards any tainted
+  edits, and finishes that continuation natively without re-delegating
+  that point to Claude.
+- **Status** — `assumed`.
