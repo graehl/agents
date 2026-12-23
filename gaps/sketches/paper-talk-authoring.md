@@ -829,3 +829,41 @@ tweet-thread clips without requiring any timing data during authoring.
 
 Contributing-model: 4-neon
 Contributing-model: 6.3-astra
+
+## Implementation suggestions (model suggestion, non-binding)
+
+The sketch above is clear enough to implement directly without throwaway
+prototype code. Five plumbing suggestions to avoid early friction in Stage 1:
+
+1. **Zero-Node core CLI (`scripts/talk` via `uv run --script`):** follow
+   `scripts/related-work`'s pattern—one Python entrypoint (`scripts/talk` on
+   `acli`) backed by a small `talk_build/` package (`ruamel.yaml` + `pydantic`
+   + `watchfiles`). Keep the Stage + Unrolled viewer runtime in vanilla ES
+   module + CSS (~300–500 lines, zero `node_modules` for ordinary talks);
+   introduce Vite only when a talk opts in to bundled TS/Canvas widgets.
+2. **One frozen viewer-agnostic JSON IR (`talk.ir.json`):** `talk md`,
+   `talk html`, `talk watch`, `talk check --render`, and any future
+   Slipshow/Closeread/video projection all consume the same resolved IR
+   (never re-parsing Markdown/YAML in JS). Emit `sourceMap` (`beat/step/el` →
+   `{file, lineStart, lineEnd}`) as a separate dev sidecar so `talk watch`
+   and inline canvas annotations map back to exact source lines without
+   bloating the standalone published bundle.
+3. **Unambiguous inline anchor syntax:** parse `[clause]{@target k=v ...}`
+   strictly when `{@` immediately follows `]`, outside `\( ... \)` /
+   `\[ ... \]` math and fenced code blocks, so it never collides with
+   Markdown links or LaTeX. Assign deterministic step addresses
+   (`<beat>/<noteIdx>/<stepIdx>`, with optional explicit `id=...` override).
+4. **Lightweight hot-swap in `talk watch`:** a small Python SSE (`/events`) +
+   `watchfiles` server watching beat `.md` files, `talk.yaml`, referenced
+   CSVs, and SVGs gives sub-100 ms hot-swap in the YA app pane or standalone
+   browser—patching the JSON IR in place while preserving active view, beat,
+   step, open `Down` detail, and scroll anchor, and keeping the last good
+   preview visibly marked stale on validation error.
+5. **Pilot before expanding primitives:** build the minimum viable slice
+   (`comparison`, `table`, `figure` + `regions.json`, `text`/Markdown+KaTeX,
+   `split`/`stack`/`spatial`) and pilot end-to-end on one real
+   `paper-outline` (5–8 beats) through `talk check` → `talk md` → `talk watch`
+   in YA → `talk check --render` before adding extra primitives or graduating
+   settled rules to `topics/paper-talk.md`.
+
+Contributing-model: 4-neon
