@@ -16,6 +16,26 @@
 - **Lai et al.**, *Reinforcement Fine-Tuning Naturally Mitigates Forgetting in Continual Post-Training*, ICML 2026 — [HTML](https://arxiv.org/html/2507.05386) · [PDF](https://arxiv.org/pdf/2507.05386) · [extract](../related-work/extract/lai2026-rft-forgetting/html/2507.05386.md).
   - Independent empirical confirmation that RFT forgets less than SFT in continual post-training (its negative-example explanation is contested by `shenfeld2025-rls-razor` §5.1).
 
+## wu2026-catalyzed
+
+[Full text](https://arxiv.org/html/2612.34081) ·
+[Recipe, scores and controls](../related-work/readings/wu2026-catalyzed.md)
+· `single-source`
+
+Replay changes the examples contributing to the task gradient. Here public
+text changes **where the gradient is evaluated**. Ordinary SFT with merging,
+base grafting and catalyzed finetuning differ only in which checkpoint
+learns the delta. In Fig. 5 the authors even reuse the same trained
+checkpoints. Keeping the public-text displacement as well as the task
+delta gives a worse frontier on all four tasks at the chosen donor rates.
+
+The practical reason to keep multiple donors is Fig. 6. On the same Qwen3
+4B checkpoint a tiny FineWeb-Edu step size works best for proofs, while
+installing a welfare preference favors much larger steps. A publisher
+could distribute a reusable donor alongside the original weights, but
+selecting one by minimum sharpness would favor the wrong end for proofs.
+Validate on the target task and independent retention probes before reuse.
+
 ## Design implications for publisher-side preparation
 
 1. **Do not anneal the predicted SFT domain share to 0 before shipping:** By RL's Razor, if the base checkpoint $\pi_0$ already places non-trivial probability mass on the expected SFT domain's vocabulary/acoustics/formatting, the recipient can solve the downstream task with a much smaller $D_{\text{KL}}(\pi_0 \parallel \pi)$ — causing far less forgetting! Keeping a **small, calibrated support floor** (not 0%) on the predicted SFT distribution during late pretraining directly shrinks the downstream KL jump.

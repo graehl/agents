@@ -181,3 +181,16 @@ papers:
     tier: 1
     grounded: true
     fetched: 2026-12-04
+
+  - key: wu2026-catalyzed
+    title: "Catalyzed Finetuning: Simulating Pretrained Models Improves Continual Learning for Post-Trained Models"
+    authors: [Chen Henry Wu, Arnav Chavan, Aditi Raghunathan]
+    venue: arXiv preprint
+    year: 2026
+    arxiv: "2612.34081"
+    verified: true
+    cluster: post-training-dynamics
+    short: rls-razor-and-replay
+    tier: 1
+    grounded: true
+    fetched: 2026-12-23

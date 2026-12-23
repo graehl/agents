@@ -14,6 +14,7 @@ actively searched for critiques, bypasses, and scaling failures of
 alignment-stage tamper-resistance and subspace projection; surfaced Zloczower
 et al. 2026 (*A Few Steps Further*), TamperBench (2026), and SST's controlled
 comparison against gradient-only projection (Sculpting) and OPLoRA.
+Targeted addition on 2026-12-23 only — arXiv:2612.34081 and its released scores.
 
 **Question this survey serves:** When a model publisher has some prediction of
 the downstream SFT or RL domain a released checkpoint will face (e.g.,
@@ -44,12 +45,12 @@ The void map and ranked novel directions are in [frontier.md](frontier.md).
 
 ## Reading depth
 
-All 15 manifest entries were fetched cleanly via `arxiv-html` (99.7–100%
+All 16 manifest entries were fetched cleanly via `arxiv-html` (99.7–100%
 block fidelity).
 - **Read through method, experiments, and limitations:** `watts2026-sharpness-aware-pretraining`,
   `chavan2026-subspace-tuning`, `kallel2026-spectral-forgetting` ([reading](related-work/readings/kallel2026-spectral-forgetting.md)), `zloczower2026-few-steps-further`,
   `shenfeld2025-rls-razor`, `lin2025-sparse-memory-ft`, `liang2024-inflora`,
-  `thede2026-replay-on-demand`.
+  `thede2026-replay-on-demand`, [`wu2026-catalyzed`](related-work/readings/wu2026-catalyzed.md).
 - **Read through method and core setup/results:** `tamirisa2025-tar`,
   `huang2025-booster`, `glarou2026-deter`, `nguyen2026-plateau-immunization`.
 - **Fetched for citation verification and reference checks:** `huang2024-vaccine`,
@@ -198,6 +199,19 @@ recipient adapts determines most of the forgetting budget:
   public broadcast audio labelled by the released checkpoint itself preserved
   **100%** of Common Voice read-speech accuracy (3.33 vs. 4.89 ER2 ordinary)
   at 1.2× customer compute, with zero publisher training data shipped.
+
+### Learn the update on a disposable copy
+
+[Catalyzed finetuning](concepts/rls-razor-and-replay.md#wu2026-catalyzed)
+(`single-source`) gives recipients with only post-trained weights another
+use for public text. Train a copy on 300M general tokens, run task SFT
+there and transfer only the SFT delta. For Qwen3-4B-Thinking-2507 the best
+IMO-ProofBench mean grade at or above starting AIME 2025 accuracy rose
+from about 26% with replay and merging to 31.83%. Grafting from the
+released base missed the AIME floor throughout. Try this when learning
+from fixed demonstrations may itself require post-trained skills. Budget
+for tuning the donor and merge scale. The paper measures retention on
+one math exam after one adaptation.
 
 ## Contested, negative, and baseline-sensitive findings
 
