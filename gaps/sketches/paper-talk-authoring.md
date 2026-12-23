@@ -709,6 +709,10 @@ that file is framed, and where it sits in the composition.
   overrides) from the ordered cues. Never commit redundant copies of the same
   text or figure in different highlight states; any materialized per-step
   frames or static snapshots are build/capture outputs, not authored source.
+  Keeping focus and transitions semantic also leaves each viewer free to
+  choose its own rendering or animation (e.g. smooth blur/unblur, `GRAD`, and
+  FLIP morphing on Stage/video; calm lighting without blur in Unrolled;
+  plain typographic markers in `talk md`).
 - **Inline `@target` anchors drive steps automatically:** inline
   `[clause]{@target ...}` spans in the Markdown bullets derive both the
   ordered focus steps and the beat's highlight set without maintaining a
