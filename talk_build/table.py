@@ -12,20 +12,22 @@ import copy
 import re
 
 from talk_build.chart import ROLES
-from talk_build.deck import DeckError, attributes, dom_id, plain, walk
+from talk_build.deck import (
+    DeckError,
+    attributes,
+    body_rows,
+    dom_id,
+    marked,
+    owners,
+    plain,
+    walk,
+)
 
-AMOUNT = re.compile(r"([-−]?)(\d[\d,]*(?:\.\d+)?)\s*([^\s\d]*)")
+AMOUNT = re.compile(r"([-−]?)(\d[\d,]*(?:\.\d+)?|\.\d+)\s*(%|×|[^\W\d_]+)?")
+RANGE = re.compile(r"\s*(?:[-–−]\u2060?|to\b|±)\s*\d")
 # The longest bar, by how many columns have them. Every column uses the same length,
 # since bars of one unit are compared across columns.
 LONGEST = {1: 15, 2: 9, 3: 6}
-
-
-def marked(cells: list, name: str):
-    """The (column, span) of every span of this class in a row's cells."""
-    for column, cell in enumerate(cells):
-        for item in walk(cell[4]):
-            if item["t"] == "Span" and name in attributes(item)[1]:
-                yield column, item
 
 
 def dress(blocks: list) -> list:
@@ -37,35 +39,31 @@ def dress(blocks: list) -> list:
 
 
 def dress_table(table: dict) -> None:
-    _, _, columns, head, bodies, _ = table["c"]
+    _, _, columns, head, *_ = table["c"]
     # Pandoc fixes the widths of a table with long lines from its dashes. Equal dashes
     # mean the author chose nothing, so let the words decide.
     if len({str(width) for _, width in columns}) == 1:
         for column in columns:
             column[1] = {"t": "ColWidthDefault"}
-    rows = [row for body in bodies for row in body[3]]
-    drawn, named = [], []
+    rows, owned, drawn = body_rows(table), owners(table), []
+    # Without a named column a row is lit whole; with one, cell by cell.
+    whole = not any(True for row in head[1] for _ in marked(row[1], "col"))
     for row in head[1]:
-        for column, span in marked(row[1], "col"):
-            ident, classes, pairs = span["c"][0]
+        for _, span in marked(row[1], "col"):
+            _, classes, pairs = span["c"][0]
             span["c"][0] = ["", [c for c in classes if c != "col"], pairs]
-            for body_row in rows:
-                body_row[1][column][0][2].append(["part", dom_id(ident)])
-            named.append(column)
         drawn += [column for column, _ in marked(row[1], "bars")]
-    for row in rows:
-        for at, span in marked(row[1], "row"):
+    for row, names in zip(rows, owned, strict=True):
+        for _, span in marked(row[1], "row"):
             ident, classes, pairs = span["c"][0]
             span["c"][0] = ["", [c for c in classes if c == "apart"], pairs]
             row[0] = ["", [c for c in classes if c in ROLES], []]
-            if not named:
+            if whole:
                 row[0][0] = ident
-                continue
-            # A column speaks for its own cells, so the row has the others. Its name
-            # stays readable, as the column's does.
-            for column, cell in enumerate(row[1]):
-                if column != at and column not in named:
-                    cell[0][2].append(["part", dom_id(ident)])
+        if not whole:
+            for cell, own in zip(row[1], names, strict=True):
+                if own:  # an element can say only once what it is part of
+                    cell[0][2].append(["part", dom_id(own[0])])
         for _, span in marked(row[1], "apart"):
             span["c"][0][1].remove("apart")
             row[0][1].append("apart")
@@ -73,19 +71,38 @@ def dress_table(table: dict) -> None:
         draw_bars(table, rows, drawn)
 
 
+def main_words(cell: list) -> str:
+    """A cell's words without its small second line, whose numbers are not its amount."""
+    blocks = copy.deepcopy(cell[4])
+    for _, span in marked([[*cell[:4], blocks]], "sub"):
+        span["c"][1] = []
+    return plain(blocks)
+
+
 def draw_bars(table: dict, rows: list, columns: list[int]) -> None:
-    found = []
+    found, units = [], {}
     for row in rows:
         for column in columns:
             cell = row[1][column]
-            amount = AMOUNT.search(plain(cell[4]))
+            words = main_words(cell)
+            amount = AMOUNT.search(words)
             if not amount:
                 continue
+            if RANGE.match(words, amount.end()):
+                raise DeckError(
+                    f"“{words}”: a bar shows one number; put the range in a .sub line"
+                )
+            unit = amount[3] or ""
+            if units.setdefault(column, unit) != unit:
+                raise DeckError(
+                    f"“{words}”: its unit is “{unit}”, but the .bars column started "
+                    f"with “{units[column]}”; give every number in it the same unit"
+                )
             if amount[1]:
                 raise DeckError(
                     f"“{plain(cell[4])}”: a bar starts at zero, so it cannot be negative"
                 )
-            found.append((cell, float(amount[2].replace(",", "")), amount[3]))
+            found.append((cell, float(amount[2].replace(",", "")), unit))
     if not found:
         raise DeckError("a .bars column has no numbers")
     most: dict[str, float] = {}

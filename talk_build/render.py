@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import mimetypes
 import re
@@ -15,9 +16,12 @@ from talk_build.deck import (
     Deck,
     DeckError,
     Figure,
+    attributes,
     dom_id,
     fragments,
     lighting,
+    plain,
+    walk,
 )
 
 ASSETS = Path(__file__).resolve().parent
@@ -138,6 +142,26 @@ class Html:
         return html
 
 
+TBD_OPEN, TBD_CLOSE = (
+    "\ue000",
+    "\ue001",
+)  # private characters, which Pandoc leaves alone
+
+
+def spell_tbds(tree):
+    """Write each TBD as its source has it, so that a gap never reads as a claim."""
+    tree = copy.deepcopy(tree)
+    for item in walk(tree):
+        if item["t"] == "Span" and "tbd" in attributes(item)[1]:
+            words = item["c"][1]
+            item["c"][1] = [
+                {"t": "Str", "c": TBD_OPEN},
+                *words,
+                {"t": "Str", "c": TBD_CLOSE},
+            ]
+    return tree
+
+
 def markdown(deck: Deck, only: str | None = None) -> str:
     """Plain Markdown for reading in a chat: figures, notes in order, detours."""
     beats = [b for b in deck.beats if only in (None, b.id)]
@@ -147,15 +171,18 @@ def markdown(deck: Deck, only: str | None = None) -> str:
         for g in (*([x] for x in b.stage_blocks()), *(n.blocks for n in b.notes))
     ]
     form = "markdown_strict+pipe_tables+grid_tables+tex_math_single_backslash-raw_html"
-    made = iter(fragments(groups, "-t", form, "--wrap=none"))
+    made = iter(fragments(spell_tbds(groups), "-t", form, "--wrap=none"))
     out = [f"# {deck.title}", ""] if only is None else []
     if only is None and deck.subtitle:
         out += [deck.subtitle, ""]
     for beat in beats:
-        out += [f"{'### Down:' if beat.down else '##'} {beat.title_text}", ""]
+        out += [
+            f"{'### Down:' if beat.down else '##'} {plain(spell_tbds(beat.title))}",
+            "",
+        ]
         for item in beat.stage:
             shown = (
-                (f"[Chart: {item.alt}]" if item.drawn else f"![{item.alt}]({item.src})")
+                (f"[Chart: {item.alt}]" if item.chart else f"![{item.alt}]({item.src})")
                 if isinstance(item, Figure)
                 else next(made)
             )
@@ -165,7 +192,7 @@ def markdown(deck: Deck, only: str | None = None) -> str:
             words = next(made).strip().replace("\n", "\n   ").replace(r"\[?\]", "[?]")
             out.append(f"{number}. {words}{look}")
         out.append("")
-    return "\n".join(out)
+    return "\n".join(out).replace(TBD_OPEN, "TBD[").replace(TBD_CLOSE, "]")
 
 
 def link_words(title: str) -> str:

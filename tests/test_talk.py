@@ -420,7 +420,7 @@ def test_a_chart_that_would_mislead_is_refused(talk, old, new, complaint):
 
 def test_bars_start_at_zero_and_grow_with_their_values():
     rows = "form: bars\nalt: A.\nrows: [{name: A, value: 10}, {name: B, value: 5}]"
-    svg, _ = chart.draw(rows)
+    svg = chart.draw(rows).svg
     found = re.findall(r'<path d="M\d+ [\d.]+h([\d.]+)q', svg)
     long, short = (float(x) for x in found)
     assert long / short == pytest.approx(2, rel=0.03)
@@ -454,6 +454,12 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     # Forward ends a detour where the talk left off.
     assert seen["down"] == ["slides", "?view=slides#how"]
     assert seen["after_detour"] == ["slides", "?view=slides#fades.3"]
+    # Following a link is one step to go back over.
+    assert seen["followed"] == ["slides", "?view=slides#fades"]
+    assert seen["entries"] == 1
+    assert seen["went_back"] == ["slides", "?view=slides#how"]
+    # Paper cannot be opened, so it has the details that the screen keeps closed.
+    assert seen["printed"] and seen["closed"]
     assert seen["clicks"] == ["clicks", "?view=clicks#fades.3"]
     assert (
         seen["frames"] == 1 + 5 + 2
@@ -553,7 +559,7 @@ def test_series_are_told_apart_without_color():
         )
         if form == "dots":
             spec = spec.replace("y: {", "scale: {")
-        return re.sub(r"var\(--[a-z]+\)", "", chart.draw(spec)[0])
+        return re.sub(r"var\(--[a-z]+\)", "", chart.draw(spec).svg)
 
     for form in ("dots", "lines"):
         assert len({bare(form, role) for role in chart.ROLES}) == len(chart.ROLES)
@@ -573,7 +579,7 @@ unit: "%"
 scale: {min: 0, max: 100}
 series: [{id: a, name: A}, {id: b, name: B, role: rival}, {id: c, name: C, role: focus}]
 rows: [{name: R, values: {a: 87, b: 87, c: 99}}]"""
-    svg, _ = chart.draw(spec)
+    svg = chart.draw(spec).svg
     row = svg[svg.index(">R<") :]
     small, large = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)"', row)
     diamond = re.search(r'<path d="M([\d.]+) ([\d.]+)l', row)
@@ -608,7 +614,7 @@ def test_dots_need_a_value_inside_its_range():
     spec = (
         "form: dots\nalt: A.\nrows: [{name: A, value: [5, 4, 6]}, {name: B, value: 9}]"
     )
-    assert chart.draw(spec)[0].count("<circle") == 2
+    assert chart.draw(spec).svg.count("<circle") == 2
     with pytest.raises(chart.ChartError, match="low, high"):
         chart.draw(spec.replace("5, 4, 6", "5, 6, 7"))
 
@@ -618,11 +624,11 @@ def test_lines_can_have_a_band_and_equal_ratios_equally_apart():
         "form: lines\nalt: A.\nlog: true\n"
         "series: [{name: A, points: {1: 5, 2: [6, 5, 7], 4: 7}}]"
     )
-    svg, _ = chart.draw(spec)
+    svg = chart.draw(spec).svg
     assert svg.count('opacity="0.14"') == 1
     one, two, four = (float(x) for x in re.findall(r'<circle cx="([\d.]+)"', svg))
     assert two - one == pytest.approx(four - two, abs=0.2)
-    named, _ = chart.draw(spec.replace("4: 7}", "4: 7}, labels: [2]"))
+    named = chart.draw(spec.replace("4: 7}", "4: 7}, labels: [2]")).svg
     assert named.count(">6<") == svg.count(">6<") + 1
     with pytest.raises(chart.ChartError, match="no point"):
         chart.draw(spec.replace("4: 7}", "4: 7}, labels: [3]"))
@@ -698,6 +704,121 @@ def test_a_row_set_apart_keeps_its_name_and_role(talk):
         '- [Both.]{at="a b"}\n'
     )
     page = render.page(deck)
-    assert re.search(r'<tr[^>]*id="t-b"[^>]*class="[^"]*focus apart|<tr[^>]*class="[^"]*focus apart[^>]*id="t-b"', page)
+    assert re.search(
+        r'<tr[^>]*id="t-b"[^>]*class="[^"]*focus apart|<tr[^>]*class="[^"]*focus apart[^>]*id="t-b"',
+        page,
+    )
     assert len(re.findall(r'<tr[^>]*class="[^"]*apart', page)) == 2
     assert not re.search(r'<span[^>]*class="[^"]*apart', page)
+
+
+@pytest.mark.parametrize(
+    "cell",
+    ["12–15%", "12 to 15%", "1.5k", "3.9 GB", "3 ± 1%"],
+)
+def test_a_bar_column_refuses_what_it_would_draw_wrong(talk, cell):
+    source = TABLE.replace("20.0% [worst]{.outline .wrong}", cell)
+    with pytest.raises(deck.DeckError, match="unit|range"):
+        render.page(talk(source))
+
+
+def test_a_mark_after_a_number_is_not_its_unit_and_a_small_line_has_no_bar(talk):
+    for cell in ("20.0%\\*", "20.0%,", "20.0% [12–15%]{.sub}"):
+        html = render.page(talk(TABLE.replace("20.0% [worst]{.outline .wrong}", cell)))
+        lengths = re.findall(r'class="bar" style="width:([\d.]+)em"', html)
+        assert [float(x) for x in lengths] == [9, 9, 4.5, 4.5, 2.25]
+
+
+def test_a_part_of_a_named_column_lights_with_it(talk):
+    source = TABLE.replace("20.0% [", "[20.0%]{#worst} [")
+    for first, second in (("worst", "clean"), ("clean", "worst")):
+        deck_ = talk(
+            source.replace(
+                '- [Clean.]{at="clean"}',
+                f'- [One.]{{at="{first}"}}\n- [Two.]{{at="{second}"}}',
+            )
+        )
+        states = deck.lighting(deck_.beats[0])
+        assert states[1]["worst"] == states[1]["clean"] == "current"
+        assert "past" not in (states[2]["worst"], states[2]["clean"])
+
+
+def test_a_row_whose_cells_all_belong_to_columns_is_an_error(talk):
+    source = TABLE.replace("[Size]{.bars}", "[Size]{#size .col .bars}")
+    found = check.problems(talk(source))
+    assert "no-cells" in codes(found)
+    with pytest.raises(deck.DeckError, match="not in the page"):
+        render.page(talk(source))
+
+
+def test_chat_review_keeps_the_mark_of_missing_evidence(talk):
+    source = TALK.replace("Nothing to point", "TBD[five] things to point")
+    text = render.markdown(talk(source))
+    assert "TBD[Repeat over seeds.]" in text and "TBD[five] things" in text
+
+
+LINES = """form: lines
+alt: a
+unit: "%"
+series:
+  - {id: a, name: A, role: focus, points: {1: 27.6, 2: 0.4, 3: 18}, labels: [1, 2]}
+"""
+
+
+def test_a_labeled_point_keeps_its_decimals():
+    svg = chart.draw(LINES).svg
+    assert "27.6%" in svg and "0.4%" in svg
+
+
+def test_yaml_of_another_type_is_read_or_refused():
+    rows = "form: bars\nalt: a\nunit:\nrows:\n  - {id: 7, name: 2023, note: 2024, value: 5}\n"
+    drawn = chart.draw(rows)
+    assert "2024" in drawn.svg and drawn.rows == {"7"}
+    with pytest.raises(chart.ChartError, match="labels"):
+        chart.draw(LINES.replace("[1, 2]", "1000"))
+
+
+def test_nothing_is_drawn_off_the_slide():
+    rows = "form: bars\nalt: a\nmax: 10\nrows:\n  - {name: A, value: 5}\nreference: {name: R, value: 20}\n"
+    chart.draw(rows.replace("20", "8"))
+    for value in ("20", "-20"):
+        with pytest.raises(chart.ChartError, match="reference"):
+            chart.draw(rows.replace("20", value))
+    with pytest.raises(chart.ChartError, match="shorten"):
+        chart.draw(LINES.replace("name: A", "name: " + "Long name " * 6))
+
+
+def test_notes_may_point_at_rows_of_several_series(talk):
+    source = """# Dots {#d}
+
+```{#c .chart}
+form: dots
+alt: a
+series:
+  - {id: x, name: X, role: focus}
+  - {id: y, name: Y, role: rival}
+rows:
+  - {id: one, name: One, values: {x: 1, y: 2}}
+  - {id: two, name: Two, values: {x: 2, y: 3}}
+```
+
+- [One.]{at="c.one"}
+- [Two.]{at="c.two"}
+
+<!-- ref: x -->
+"""
+    assert not check.problems(talk(source))
+    found = check.problems(talk(source.replace("c.two", "c.one")))
+    assert [p["message"] for p in found if "c.two" in p["message"]]
+
+
+def test_every_figure_is_checked_and_either_quote_names_a_part(talk, tmp_path):
+    two = TALK.replace(
+        "![Loss falls.](curve.svg){#curve}",
+        "![](curve.svg)\n\n![Loss falls.](curve.svg)\n\n![Loss falls.](curve.svg){#curve}",
+    )
+    assert "no-alt" in codes(check.problems(talk(two)))
+    deck_ = talk()
+    (tmp_path / "curve.svg").write_text(SVG.replace('id="low"', "id='low'"))
+    assert not codes(check.problems(deck_))
+    render.page(deck_)

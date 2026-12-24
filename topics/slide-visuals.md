@@ -106,7 +106,8 @@ On a table, from inside a cell:
   The head itself stays readable. In a table with both, a row is its cells
   outside those columns, and its name stays readable too.
 - `[Noisy]{.bars}` in the head draws each number below as a bar from zero. Bars of
-  the same unit share one scale across columns. A cell with no number has none.
+  the same unit share one scale across columns. A cell with no number has none. Give one number per
+  cell and one unit per column; a range goes in a `.sub` line, which has no bar.
 
 - `[Synthetic]{#syn .row .apart}` starts a new group: a thick rule and space
   above its row. See `#set-apart` in the specimen.

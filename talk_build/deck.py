@@ -10,6 +10,7 @@ import json
 import re
 import subprocess
 import urllib.parse
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -48,14 +49,14 @@ class Figure:
     id: str
     src: Path
     alt: str
-    drawn: str = ""  # the SVG itself, for a chart given by its numbers
+    chart: chart.Chart | None = None  # drawn here, from its numbers
     by_hand: bool = False  # the author says this has to be a drawing
 
     def is_svg(self) -> bool:
-        return bool(self.drawn) or self.src.suffix.lower() == ".svg"
+        return bool(self.chart) or self.src.suffix.lower() == ".svg"
 
     def svg(self) -> str:
-        return self.drawn or self.src.read_text()
+        return self.chart.svg if self.chart else self.src.read_text()
 
 
 @dataclass
@@ -240,10 +241,10 @@ def figure(block: dict, base: Path, where: str) -> Figure | None:
     if block["t"] == "CodeBlock" and "chart" in block["c"][0][1]:
         ident = block["c"][0][0]
         try:
-            drawn, alt = chart.draw(block["c"][1])
+            drawn = chart.draw(block["c"][1])
         except chart.ChartError as error:
             raise DeckError(f"“{where}”: chart #{ident}: {error}") from error
-        return Figure(ident, base / f"chart #{ident}", alt, drawn)
+        return Figure(ident, base / f"chart #{ident}", drawn.alt, drawn)
     if block["t"] != "Para" or [i["t"] for i in block["c"]] != ["Image"]:
         return None
     (ident, classes, _), alt, (src, _) = block["c"][0]["c"]
@@ -309,8 +310,44 @@ def load(path: Path) -> Deck:
     )
 
 
+def marked(cells: list, name: str) -> Iterator[tuple[int, dict]]:
+    """The (column, span) of every span of this class in a row's cells."""
+    for column, cell in enumerate(cells):
+        for item in walk(cell[4]):
+            if item["t"] == "Span" and name in attributes(item)[1]:
+                yield column, item
+
+
+def body_rows(table: dict) -> list:
+    return [row for body in table["c"][4] for row in body[3]]
+
+
+def owners(table: dict) -> list[list[list[str]]]:
+    """For each body row and column, the names of the row and columns the cell is part of.
+
+    A named column has the cells under its head. A row has its other cells; where a
+    table names both, the row's own name belongs to neither and stays readable.
+    """
+    columns: dict[int, list[str]] = {}
+    for row in table["c"][3][1]:
+        for column, span in marked(row[1], "col"):
+            columns[column] = list(filter(None, [attributes(span)[0]]))
+    found = []
+    for row in body_rows(table):
+        names = [(at, attributes(span)[0]) for at, span in marked(row[1], "row")]
+        found.append(
+            [
+                columns[column]
+                if column in columns
+                else [n for at, n in names if n and not (columns and at == column)]
+                for column in range(len(row[1]))
+            ]
+        )
+    return found
+
+
 def around(beat: Beat) -> dict[str, list[str]]:
-    """For each name on stage, the names it is inside: a figure, card, table or row."""
+    """For each name on stage, the names it is inside: a figure, card, table, row or column."""
     found: dict[str, list[str]] = {}
 
     def visit(node, outer: list[str]) -> None:
@@ -321,15 +358,10 @@ def around(beat: Beat) -> dict[str, list[str]]:
             if node.get("t") == "Table":
                 name = attributes(node)[0]
                 outer = [*outer, name] if name else outer
-                _, _, _, head, bodies, _ = node["c"]
-                visit(head[1], outer)
-                for row in (row for body in bodies for row in body[3]):
-                    names = [
-                        attributes(i)[0]
-                        for i in walk(row[1])
-                        if i["t"] == "Span" and "row" in attributes(i)[1]
-                    ]
-                    visit(row[1], [*outer, *names])
+                visit(node["c"][3][1], outer)
+                for row, names in zip(body_rows(node), owners(node), strict=True):
+                    for cell, own in zip(row[1], names, strict=True):
+                        visit(cell, [*outer, *own])
                 return
             if node.get("t") in ("Span", "Div"):
                 name = attributes(node)[0]

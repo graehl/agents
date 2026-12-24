@@ -113,6 +113,7 @@
     const place = at.beat && at.beat + (view !== "read" && at.click ? `.${at.click}` : "");
     try {
       history[step](null, "", location.pathname + (query && `?${query}`) + (place && `#${place}`));
+      step = "replaceState"; // one link, one entry, however many events it causes
     } catch {} // a page shown without an address of its own cannot record one
   };
   const setParam = (name, value) => {
@@ -483,6 +484,15 @@
   addEventListener("hashchange", () => {
     Object.assign(at, parse(location.hash));
     show(view);
+  });
+  // On paper nothing can be opened, so print every detail, in any browser.
+  let closed = [];
+  addEventListener("beforeprint", () => {
+    closed = [...document.querySelectorAll("#ui-read details:not(.contents):not([open])")];
+    for (const detail of closed) detail.open = true;
+  });
+  addEventListener("afterprint", () => {
+    for (const detail of closed) detail.open = false;
   });
   let idle;
   document.addEventListener("pointermove", () => {

@@ -108,5 +108,8 @@ details .pair { margin-top: 1rem; }
 @media print {
   #ui-views, #ui-views-show, #ui-slides, #ui-clicks, #ui-hint, #ui-exit, .contents { display: none !important; }
   #ui-read { display: block !important; max-width: none; padding: 0; }
-  section.talk { break-inside: avoid; }
+  /* Without scripts, too. A detail starts where its beat stops fitting. */
+  #ui-read details::details-content { content-visibility: visible; height: auto; }
+  .pair { break-inside: avoid; }
+  :is(h2, summary) { break-after: avoid; }
 }

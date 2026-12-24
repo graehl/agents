@@ -71,7 +71,7 @@ def out_dir(talk: deck.Deck) -> Path:
 
 def inputs(talk: deck.Deck) -> list[Path]:
     shown = (i for b in talk.beats for i in b.stage if isinstance(i, deck.Figure))
-    figures = [i.src for i in shown if not i.drawn]
+    figures = [i.src for i in shown if not i.chart]
     return [talk.path, *dict.fromkeys(figures)]
 
 

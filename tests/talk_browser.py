@@ -72,6 +72,14 @@ async def views(context, address: str, seen: dict) -> None:
     await look("third_note")
     await page.keyboard.press("ArrowDown")
     await look("down")
+    entries = await page.evaluate("history.length")
+    await page.evaluate(
+        "document.querySelector('#ui-panel-body a[href=\"#fades\"]').click()"
+    )
+    await look("followed")
+    seen["entries"] = await page.evaluate("history.length") - entries
+    await page.go_back()
+    await look("went_back")
     await page.keyboard.press("ArrowRight")
     await page.keyboard.press("ArrowRight")
     await look("after_detour")
@@ -80,6 +88,11 @@ async def views(context, address: str, seen: dict) -> None:
     seen["frames"] = await page.locator("#ui-clicks .frame").count()
     await page.click('[data-view="read"]')
     await look("reading")
+    await page.emulate_media(media="print")
+    detail = page.locator("#ui-read details .picture").first
+    seen["printed"] = await detail.is_visible()
+    await page.emulate_media(media="screen")
+    seen["closed"] = not await detail.is_visible()
     await page.click("#ui-views .dismiss")
     seen["bar_hidden"] = await page.is_hidden("#ui-views")
     await page.reload()

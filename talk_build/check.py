@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from html import unescape
 
 from talk_build.deck import (
     CLASSES,
@@ -14,6 +13,7 @@ from talk_build.deck import (
     Deck,
     Figure,
     attributes,
+    owners,
     plain,
     walk,
 )
@@ -23,14 +23,17 @@ PICTURES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
 def svg_ids(figure: Figure) -> set[str]:
+    """The parts of a figure that a note can point at."""
+    if figure.chart:
+        return {*figure.chart.series, *figure.chart.rows}
     svg = figure.svg()
-    ids = re.findall(r'<g\b[^>]*?\bid="([^"]+)"', svg)
-    return {*ids, *re.findall(r'\bdata-part="([^"]+)"', svg)}
+    found = re.findall(r"""<g\b[^>]*?\bid=(["'])(.+?)\1""", svg)
+    return {name for _, name in found}
 
 
 def could_be_written(figure: Figure) -> str:
     """What to write instead of a drawing that only sets words, bars or dots."""
-    if figure.drawn or figure.by_hand or not figure.is_svg():
+    if figure.chart or figure.by_hand or not figure.is_svg():
         return ""
     svg = figure.svg()
     count = {t: len(re.findall(rf"<{t}\b", svg)) for t in ("text", "rect", "circle")}
@@ -57,7 +60,7 @@ def visible(beat: Beat) -> str:
     """Every word the audience can read. A photo's text is unknown, so its alt text stands in."""
     words = [plain(beat.title), plain(beat.stage_blocks())]
     for figure in (item for item in beat.stage if isinstance(item, Figure)):
-        if figure.drawn or (figure.is_svg() and figure.src.is_file()):
+        if figure.chart or (figure.is_svg() and figure.src.is_file()):
             shown = re.sub(
                 r"<(style|defs|desc|title|metadata)\b.*?</\1>",
                 "",
@@ -117,10 +120,10 @@ def problems(deck: Deck) -> list[dict]:
                     f"chart #{attributes(block)[0]} must not be inside a ::: block"
                 )
                 report("error", beat, "nested-chart", message)
-        figures = {s.id or str(s.src): s for s in beat.stage if isinstance(s, Figure)}
+        figures = [s for s in beat.stage if isinstance(s, Figure)]
         parts: dict[str, set[str]] = {}
-        for figure in figures.values():
-            if figure.drawn:
+        for figure in figures:
+            if figure.chart:
                 parts[figure.id] = svg_ids(figure)
             elif figure.src.suffix.lower() not in PICTURES:
                 report(
@@ -130,7 +133,7 @@ def problems(deck: Deck) -> list[dict]:
                 report("error", beat, "missing-figure", f"no file {figure.src}")
             elif figure.is_svg():
                 parts[figure.id] = svg_ids(figure)
-            if figure.is_svg() and (figure.drawn or figure.src.is_file()):
+            if figure.is_svg() and (figure.chart or figure.src.is_file()):
                 instead = could_be_written(figure)
                 if instead:
                     report(
@@ -154,24 +157,36 @@ def problems(deck: Deck) -> list[dict]:
                 report(
                     "error", beat, "unknown-part", f"{name} has no part id “{piece}”"
                 )
+        for table in (b for b in walk(beat.stage_blocks()) if b["t"] == "Table"):
+            owned = {name for row in owners(table) for cell in row for name in cell}
+            marks = [i for i in walk(table) if i["t"] == "Span"]
+            for name, classes, _ in map(attributes, marks):
+                if name in targets - owned and {"row", "col"} & set(classes):
+                    message = (
+                        f"#{name} has no cells of its own to light: a named column has "
+                        "every cell under it, so leave one column unnamed"
+                    )
+                    report("error", beat, "no-cells", message)
         spoken_of = {t.split(".")[0] for t in targets}
         for name in beat.names:
             if name and name not in spoken_of and not beat.is_tbd(name):
                 report("warning", beat, "unmentioned", f"no note points at #{name}")
-        for figure in figures.values():
+        for figure in figures:
             named = {t.split(".")[1] for t in targets if t.startswith(figure.id + ".")}
             # Parts that notes name stay hidden until named, so the others would lead.
-            crowded = figure.drawn and re.search(
-                r'data-crowded="([^"]*)"', figure.svg()
-            )
-            if crowded:
+            if not figure.chart:
+                continue
+            if figure.chart.crowded:
                 message = (
-                    f"{figure.id}: too many dots to follow in {unescape(crowded[1])}; "
+                    f"{figure.id}: too many dots to follow in {', '.join(figure.chart.crowded)}; "
                     "split the slide, or write a table with the best value marked"
                 )
                 report("warning", beat, "crowded-chart", message)
-            if figure.drawn and named:
-                for part in sorted(parts[figure.id] - named):
+            if named:
+                # A row that is named shows its series with it.
+                by_row = not named & figure.chart.series
+                rest = figure.chart.rows if by_row else svg_ids(figure)
+                for part in sorted(rest - named):
                     message = (
                         f"no note points at {figure.id}.{part}, so it shows "
                         "before the parts notes name"

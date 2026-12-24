@@ -9,6 +9,7 @@ id, so a note can point at it. Any other picture is an SVG file drawn by hand.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from decimal import Decimal
 from html import escape
 
@@ -33,6 +34,17 @@ HALO = (
 
 class ChartError(ValueError):
     """The block does not describe a chart; the message says what is wrong."""
+
+
+@dataclass(frozen=True)
+class Chart:
+    """A drawn chart, and what a check needs to know about it."""
+
+    svg: str
+    alt: str
+    series: frozenset[str]  # the ids a note can point at
+    rows: frozenset[str]  # the same for rows, and for a reference
+    crowded: tuple[str, ...]  # rows with too many dots to follow
 
 
 def width(text: str, size: float) -> float:
@@ -159,7 +171,7 @@ def fitting(rows: list[dict], most: float, pitch: float) -> None:
         raise ChartError(f"{len(rows)} rows do not fit on a slide; split it")
 
 
-def bars(spec: dict) -> tuple[list[str], int]:
+def bars(spec: dict) -> tuple[list[str], int, list[str]]:
     """One bar per row, its name at the left and its value at its end."""
     unit, rows = spec.get("unit", ""), spec["rows"]
     values = reals((r.get("value") for r in rows), "rows")
@@ -170,6 +182,8 @@ def bars(spec: dict) -> tuple[list[str], int]:
         raise ChartError("rows: a bar starts at zero, so no value may be below it")
     if max(values) > top:
         raise ChartError(f"max: {top} is below the largest value")
+    if extra and not 0 <= extra[0] <= top:
+        raise ChartError(f"reference: {extra[0]} is outside 0 to {top}")
     names = max(
         max(width(str(r["name"]), NAME), width(r.get("note", ""), SMALL)) for r in rows
     )
@@ -223,7 +237,7 @@ def bars(spec: dict) -> tuple[list[str], int]:
         0,
         f'<path d="M{left:.0f} {start}V{y:.0f}" stroke-width="2" style="stroke:var(--rule)"/>',
     )
-    return out, math.ceil(y + 8)
+    return out, math.ceil(y + 8), []
 
 
 def spread(wanted: list[float], gap: float, low: float, high: float) -> list[float]:
@@ -239,7 +253,7 @@ def spread(wanted: list[float], gap: float, low: float, high: float) -> list[flo
     return placed
 
 
-def lines(spec: dict) -> tuple[list[str], int]:
+def lines(spec: dict) -> tuple[list[str], int, list[str]]:
     """Up to four lines, each named at its right end with its last value."""
     unit, series, axis = spec.get("unit", ""), spec["series"], spec.get("y") or {}
     if len(series) > 4:
@@ -262,7 +276,13 @@ def lines(spec: dict) -> tuple[list[str], int]:
     every = [y for band in bands for _, *ends in band for y in ends]
     last_ones = [line[-1][1] for line in points]
     every += reals([reference.get("value")], "reference") if reference else []
-    places = decimals(last_ones + ([reference["value"]] if reference else []))
+    labeled = [
+        y
+        for item, line in zip(series, points, strict=True)
+        for x, y in line
+        if x in item.get("labels", [])
+    ]
+    places = decimals(last_ones + labeled + ([reference["value"]] if reference else []))
     low, high = axis.get("min", min(0, *every)), axis.get("max", max(every))
     if low > min(every) or high < max(every) or low >= high:
         raise ChartError(f"y: {low} to {high} does not hold every value")
@@ -396,6 +416,9 @@ def lines(spec: dict) -> tuple[list[str], int]:
         [py(reference["value"])] if reference else []
     )
     outer = [i for i in range(len(ends)) if i >= len(points) or not inside[i]]
+    for name in (ends[i][0] for i in outer):
+        if right + 44 + width(name, SMALL) > WIDTH:
+            raise ChartError(f"{name}: shorten the name, or say part of it in a note")
     heights = dict(
         zip(
             outer,
@@ -463,10 +486,10 @@ def lines(spec: dict) -> tuple[list[str], int]:
                 ],
             )
         )
-    return out, height
+    return out, height, []
 
 
-def dots(spec: dict) -> tuple[list[str], int]:
+def dots(spec: dict) -> tuple[list[str], int, list[str]]:
     """Rows of dots on one scale, each with the range it was seen in when given."""
     unit, rows, scale = spec.get("unit", ""), spec["rows"], spec.get("scale") or {}
     series = spec.get("series")
@@ -643,13 +666,11 @@ def dots(spec: dict) -> tuple[list[str], int]:
                 mark += text(right + 40, y + 13, words[k], VALUE, weight=700)
             marks.append(mark)
         out.append(group(row, marks))
-    if crowded:
-        out.append(f'<g data-crowded="{escape(", ".join(dict.fromkeys(crowded)))}"/>')
-    return out, math.ceil(bottom + 56)
+    return out, math.ceil(bottom + 56), crowded
 
 
-def draw(source: str) -> tuple[str, str]:
-    """The SVG and the alt text of one `.chart` block."""
+def draw(source: str) -> Chart:
+    """Draw one `.chart` block."""
     try:
         import yaml
     except ImportError as error:
@@ -679,6 +700,7 @@ def draw(source: str) -> tuple[str, str]:
             or not all(isinstance(end, (int, float)) for end in ends)
         ):
             raise ChartError(f"{key}: give {words}")
+    spec["unit"] = str(spec.get("unit") or "")
     items = spec.get("series" if form == "lines" else "rows")
     if not isinstance(items, list) or not items:
         raise ChartError(
@@ -698,7 +720,14 @@ def draw(source: str) -> tuple[str, str]:
                 f"{item['name']}: {', '.join(map(str, stray))} is not a key; "
                 "quote a name that has a comma"
             )
-    body, height = {"bars": bars, "lines": lines, "dots": dots}[form](spec)
+        for key in {"id", "note"} & set(item):
+            item[key] = "" if item[key] is None else str(item[key])
+        if not isinstance(item.get("labels", []), list):
+            raise ChartError(f"{item['name']}: labels: give a list, as [1, 5]")
+    for row in items if beside else []:
+        if isinstance(row.get("values"), dict):
+            row["values"] = {str(k): v for k, v in row["values"].items()}
+    body, height, crowded = {"bars": bars, "lines": lines, "dots": dots}[form](spec)
     head = 0
     if spec.get("title"):
         head = 74
@@ -712,4 +741,16 @@ def draw(source: str) -> tuple[str, str]:
         f'<svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 {WIDTH} {height + head}" '
         f'style="font-family:var(--sans)">{"".join(body)}</svg>'
     )
-    return svg, str(spec.get("alt", ""))
+
+    def ids(of: list[dict]) -> frozenset[str]:
+        return frozenset(item["id"] for item in of if item.get("id"))
+
+    lines_or_beside = items if form == "lines" else beside or []
+    rows = [] if form == "lines" else items
+    return Chart(
+        svg,
+        str(spec.get("alt") or ""),
+        ids(lines_or_beside),
+        ids([*rows, *reference]),
+        tuple(dict.fromkeys(crowded)),
+    )
