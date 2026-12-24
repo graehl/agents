@@ -319,6 +319,8 @@ class ProgramViewTest(unittest.TestCase):
         talk.mkdir()
         (talk / "talk.md").write_text('---\ntitle: "Two curves"\n---\n\n# Loss\n')
         (talk / "talk-short.md").write_text('---\ntitle: "Short"\n---\n\n# Loss\n')
+        for other in ("talk-review.md", "talking-points.md"):
+            (talk / other).write_text("# Not a talk\n")
         (self.repo / "research/mt/topics").mkdir()
         (self.repo / "research/mt/topics/talking.md").write_text("# Not a talk\n")
         records = self.records()

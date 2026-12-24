@@ -25,7 +25,7 @@ SIZE = {"width": 1280, "height": 720}
 # Text and pictures on the slide now showing that fall outside it, or outside the
 # drawing that holds them, and how far its picture was shrunk to fit.
 OUTSIDE = """() => {
-  const host = document.querySelector('#slides section.present:not(.stack) .slide');
+  const host = document.querySelector('#ui-slides section.present:not(.stack) .slide');
   const beat = host.shadowRoot;
   const out = [];
   const seen = (e) => (e.getAttribute('aria-label') || e.textContent).trim().replace(/\\s+/g, ' ').slice(0, 60);

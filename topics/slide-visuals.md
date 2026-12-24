@@ -87,7 +87,8 @@ On a table, from inside a cell:
 
 - `[One merged model]{#one .row .focus}` names its row as a target and tints it.
 - `[Averaged]{#averaged .col}` in the head names the cells below as a target.
-  The head itself stays readable.
+  The head itself stays readable. In a table with both, a row is its cells
+  outside those columns, and its name stays readable too.
 - `[Noisy]{.bars}` in the head draws each number below as a bar from zero. Bars of
   the same unit share one scale across columns. A cell with no number has none.
 
@@ -119,15 +120,17 @@ A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
 | `alt` | what the chart shows, with its numbers |
 | `unit` | `"%"`, `×`, or a word set after each value |
 | `rows` (bars, dots) | `{id, name, note, role, value}`; `note` is a small second line |
-| `series` (lines) | `{id, name, role, points: {x: y}}` |
+| `series` (lines) | `{id, name, role, points: {x: y}, labels: [x]}`; the last value is always shown, and `labels` names others to show |
 | `series` (dots, optional) | `{id, name, role}`; then a row has `values: {series-id: value}` |
 | `reference` | `{id, name, value}`: the line that gives the rest meaning |
 | `max` (bars); `scale: {min, max}` (dots); `x`, `y: {min, max}` (lines) | the scale, when the default does not suit |
 
 - `bars` compares separate things and always starts at zero. `lines` and `dots`
   need not, so say so when a gap looks larger than it is.
-- In `dots`, `[11.9, 11.3, 12.6]` in place of a value is the value, then the
-  lowest and highest seen. Say in the title what the range is.
+- In `dots` and `lines`, `[11.9, 11.3, 12.6]` in place of a value is the value,
+  then the lowest and highest seen. Say in the title what the range is.
+- `log: true` spaces a line chart's x by ratio, for 1, 2, 4, 8 or a sweep from
+  1% to 100%.
 - With several series in `dots`, point at series or at rows, not at both.
 - Quote a name that contains a comma or a colon.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import urllib.request
 from pathlib import Path
@@ -20,7 +21,7 @@ def download(url: str, sha256: str) -> bytes:
     try:
         with urllib.request.urlopen(url, timeout=120) as reply:
             data = reply.read()
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         raise PinnedFileError(f"cannot download {url}: {error}") from error
     digest = hashlib.sha256(data).hexdigest()
     if digest != sha256:

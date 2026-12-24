@@ -57,7 +57,13 @@ def visible(beat: Beat) -> str:
     words = [plain(beat.title), plain(beat.stage_blocks())]
     for figure in (item for item in beat.stage if isinstance(item, Figure)):
         if figure.drawn or (figure.is_svg() and figure.src.is_file()):
-            words += re.findall(r">([^<>]+)<", figure.svg())
+            shown = re.sub(
+                r"<(style|defs|desc|title|metadata)\b.*?</\1>",
+                "",
+                figure.svg(),
+                flags=re.S,
+            )
+            words += re.findall(r">([^<>]+)<", shown)
         else:
             words.append(figure.alt)
     return " ".join(words)
@@ -65,7 +71,7 @@ def visible(beat: Beat) -> str:
 
 def unseen_percentages(beat: Beat) -> list[tuple[int, str]]:
     """Percentages a note says that its slide does not show, with the note's number."""
-    percentage = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?=\s?%)")
+    percentage = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?=\s?\\?%)")
     shown = set(re.findall(r"(?<![\d.])\d+(?:\.\d+)?", visible(beat)))
     return [
         (index, number)
@@ -101,6 +107,12 @@ def problems(deck: Deck) -> list[dict]:
                     "inline-image",
                     f"{source} must be a paragraph of its own",
                 )
+        for block in walk(beat.stage_blocks()):
+            if block["t"] == "CodeBlock" and "chart" in attributes(block)[1]:
+                message = (
+                    f"chart #{attributes(block)[0]} must not be inside a ::: block"
+                )
+                report("error", beat, "nested-chart", message)
         figures = {s.id or str(s.src): s for s in beat.stage if isinstance(s, Figure)}
         parts: dict[str, set[str]] = {}
         for figure in figures.values():

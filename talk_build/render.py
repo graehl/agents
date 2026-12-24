@@ -48,10 +48,11 @@ def themed(svg: str) -> str:
 
 def inline_svg(figure: Figure, ident: str) -> str:
     """The SVG itself, with its ids prefixed so figures cannot collide."""
-    svg = themed(figure.svg())
-    svg = re.sub(
-        r"^\s*(<\?xml.*?\?>|<!DOCTYPE.*?>|<!--.*?-->|\s)*", "", svg, flags=re.S
-    )
+    # A drawing tool may leave local paths where no reader sees them.
+    hidden = r"<!--.*?-->|<metadata\b.*?</metadata>"
+    svg = themed(re.sub(hidden, "", figure.svg(), flags=re.S))
+    root = re.match(r"[^>]*<svg\b[^>]*?\bid=[\"']([^\"']+)", svg)
+    svg = re.sub(r"^\s*(<\?xml.*?\?>|<!DOCTYPE.*?>|\s)*", "", svg, flags=re.S)
     prefix = ident + "--"
     ids = sorted(re.findall(r"""\bid=["']([^"']+)["']""", svg), key=len, reverse=True)
     svg = re.sub(r"""\bid=(["'])([^"']+)\1""", rf'id="{prefix}\2"', svg)
@@ -64,7 +65,11 @@ def inline_svg(figure: Figure, ident: str) -> str:
         css = re.sub(r"<!\[CDATA\[|\]\]>", "", found[2])
         if ids:
             any_id = "|".join(map(re.escape, ids))
-            css = re.sub(rf"(?<!url\()#({any_id})(?![\w-])", rf"#{prefix}\1", css)
+            css = re.sub(
+                rf"(?<!url\()#({any_id})(?![\w-])",
+                lambda i: ":scope" if root and i[1] == root[1] else f"#{prefix}{i[1]}",
+                css,
+            )
         return f"{found[1]}@scope (#{ident}) {{{css}}}</style>"
 
     svg = re.sub(r"(<style\b[^>]*>)(.*?)</style>", own_style, svg, flags=re.S)
@@ -242,26 +247,26 @@ def slide_data(deck: Deck, html: Html) -> str:
 
 
 CHROME = """
-<nav id="views" aria-label="Views">
+<nav id="ui-views" aria-label="Views">
 <span class="title">{title}</span>
 <button type="button" data-view="read">Reading</button>
 <button type="button" data-view="slides">Slides + notes</button>
 <button type="button" data-view="clicks">Every click</button>
-<button type="button" id="present" title="Notes here, slides on the other screen (S)">Present</button>
+<button type="button" id="ui-present" title="Notes here, slides on the other screen (S)">Present</button>
 <button type="button" class="dismiss" aria-label="Hide this bar" title="Hide this bar">×</button>
 </nav>
-<button type="button" id="views-show" aria-label="Show the view bar" title="Show the view bar" hidden>☰</button>
+<button type="button" id="ui-views-show" aria-label="Show the view bar" title="Show the view bar" hidden>☰</button>
 """
 PLAYER = """
-<div id="slides" hidden><div class="player">
+<div id="ui-slides" hidden><div class="player">
 <div class="reveal"><div class="slides"></div></div>
-<aside class="panel" aria-label="Speaker notes"><div class="panel-body" id="panel-body"></div>
-<div class="steps"><button type="button" id="back">← Back</button><span id="step"></span>
-<button type="button" id="forward">Next →</button></div></aside>
+<aside class="panel" aria-label="Speaker notes"><div class="panel-body" id="ui-panel-body"></div>
+<div class="steps"><button type="button" id="ui-back">← Back</button><span id="ui-step"></span>
+<button type="button" id="ui-forward">Next →</button></div></aside>
 </div></div>
-<div id="clicks" hidden></div>
-<button type="button" id="exit" hidden>Exit audience screen (Esc)</button>
-<div id="hint" role="status" hidden></div>
+<div id="ui-clicks" hidden></div>
+<button type="button" id="ui-exit" hidden>Exit audience screen (Esc)</button>
+<div id="ui-hint" role="status" hidden></div>
 """
 
 
@@ -282,7 +287,7 @@ def page(deck: Deck, html: Html | None = None) -> str:
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(deck.title)}</title><style>{styles}</style></head><body>"
-        f'{CHROME.format(title=escape(deck.title))}<main id="read">{body}</main>{PLAYER}'
+        f'{CHROME.format(title=escape(deck.title))}<main id="ui-read">{body}</main>{PLAYER}'
         f'<script type="application/json" id="talk-data">{slide_data(deck, html)}</script>'
         f"{reveal.scripts()}<script>{(ASSETS / 'talk.js').read_text()}</script>"
         "</body></html>\n"

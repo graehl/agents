@@ -9,6 +9,7 @@ id, so a note can point at it. Any other picture is an SVG file drawn by hand.
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 from html import escape
 
 WIDTH = 1700
@@ -17,11 +18,11 @@ ROLES = ("focus", "rival", "good", "wrong", "context")
 NAME, VALUE, SMALL = 36, 38, 30  # type sizes: a name, a value, an axis
 KEYS = {
     "bars": {"form", "title", "alt", "unit", "max", "rows", "reference"},
-    "lines": {"form", "title", "alt", "unit", "x", "y", "series", "reference"},
+    "lines": {"form", "title", "alt", "unit", "x", "y", "log", "series", "reference"},
     "dots": {"form", "title", "alt", "unit", "scale", "series", "rows", "reference"},
 }
 
-ITEM_KEYS = {"id", "name", "role", "note", "value", "values", "points"}
+ITEM_KEYS = {"id", "name", "role", "note", "value", "values", "points", "labels"}
 
 
 class ChartError(ValueError):
@@ -37,13 +38,13 @@ def width(text: str, size: float) -> float:
 
 def number(value: float, unit: str, places: int | None = None) -> str:
     """The value as the audience reads it, with `places` decimals when given."""
-    text = f"{value:,.10g}" if places is None else f"{value:,.{places}f}"
+    text = f"{Decimal(str(value)):,f}" if places is None else f"{value:,.{places}f}"
     return f"{text}{unit if unit in ('%', '×', '') else ' ' + unit}"
 
 
 def decimals(values: list[float]) -> int:
     """The decimals of the most exact value, so that 18.0 stands beside 20.5."""
-    return max(len(f"{v:.10g}".partition(".")[2]) for v in values)
+    return max(0, *(-Decimal(str(v)).normalize().as_tuple().exponent for v in values))
 
 
 def text(x, y, words, size, *, weight=400, tone="ink", anchor="start") -> str:
@@ -75,6 +76,15 @@ def reals(values, where: str) -> list[float]:
     return values
 
 
+def spanned(value, where: str) -> list[float]:
+    """A value with the lowest and highest seen, which are itself unless given."""
+    three = value if isinstance(value, list) else [value] * 3
+    reals(three, where)
+    if len(three) != 3 or not three[1] <= three[0] <= three[2]:
+        raise ChartError(f"{where}: give a value, or [value, low, high]")
+    return three
+
+
 def ticks(low: float, high: float) -> list[float]:
     """Four to six round numbers across the range."""
     rough = (high - low) / 4
@@ -87,13 +97,24 @@ def ticks(low: float, high: float) -> list[float]:
     return [int(t) if float(t).is_integer() else t for t in found]
 
 
+def fitting(rows: list[dict], most: float, pitch: float) -> None:
+    """Refuse rows whose words would run into each other or into the marks."""
+    for row in rows:
+        if width(str(row["name"]), NAME) > most:
+            raise ChartError(f"{row['name']}: shorten the name, or move part to a note")
+        if width(str(row.get("note", "")), SMALL) > most:
+            raise ChartError(f"{row['name']}: shorten its note")
+    if pitch < (76 if any(r.get("note") for r in rows) else 44):
+        raise ChartError(f"{len(rows)} rows do not fit on a slide; split it")
+
+
 def bars(spec: dict) -> tuple[list[str], int]:
     """One bar per row, its name at the left and its value at its end."""
     unit, rows = spec.get("unit", ""), spec["rows"]
     values = reals((r.get("value") for r in rows), "rows")
     reference = spec.get("reference")
     extra = reals([reference.get("value")], "reference") if reference else []
-    top = spec.get("max") or max(values + extra)
+    top = spec.get("max") or max(values + extra) or 1
     if min(values) < 0:
         raise ChartError("rows: a bar starts at zero, so no value may be below it")
     if max(values) > top:
@@ -107,6 +128,7 @@ def bars(spec: dict) -> tuple[list[str], int]:
     room = WIDTH - left - max(width(s, VALUE) for s in shown) - 30
     has_note = any(r.get("note") for r in rows)
     pitch = min(130 if has_note else 104, 660 / len(rows))
+    fitting(rows, left, pitch)
     thick = min(44, pitch * 0.45)
     out, y = [], 62 if reference else 8
     start = y
@@ -173,15 +195,19 @@ def lines(spec: dict) -> tuple[list[str], int]:
         raise ChartError(
             "series: at most four lines can be told apart; split the slide"
         )
-    points = []
+    points, bands = [], []
     for item in series:
         given = item.get("points")
         if not isinstance(given, dict) or len(given) < 2:
             raise ChartError("points: give at least two, as {x: y, x: y}")
-        xs, ys = reals(given, "points"), reals(given.values(), "points")
-        points.append(sorted(zip(xs, ys, strict=True)))
+        xs = reals(given, "points")
+        if spec.get("log") and min(xs) <= 0:
+            raise ChartError("log: every x must be above zero")
+        seen = {x: spanned(given[x], f"{item['name']} at {x}") for x in xs}
+        points.append(sorted((x, three[0]) for x, three in seen.items()))
+        bands.append(sorted((x, *three[1:]) for x, three in seen.items()))
     reference = spec.get("reference")
-    every = [y for line in points for _, y in line]
+    every = [y for band in bands for _, *ends in band for y in ends]
     last_ones = [line[-1][1] for line in points]
     every += reals([reference.get("value")], "reference") if reference else []
     places = decimals(last_ones + ([reference["value"]] if reference else []))
@@ -203,8 +229,11 @@ def lines(spec: dict) -> tuple[list[str], int]:
     right, top, bottom = WIDTH - min(aside + 44, 620), 24, 600
     height = bottom + (112 if spec.get("x") else 60)
 
+    along = math.log if spec.get("log") else float
+
     def px(x: float) -> float:
-        return left + (x - left_x) / (right_x - left_x) * (right - left)
+        share = (along(x) - along(left_x)) / (along(right_x) - along(left_x))
+        return left + share * (right - left)
 
     def py(y: float) -> float:
         return bottom - (y - low) / (high - low) * (bottom - top)
@@ -223,10 +252,10 @@ def lines(spec: dict) -> tuple[list[str], int]:
             )
         )
     seen = sorted({x for line in points for x, _ in line})
-    marks_x = seen if len(seen) <= 6 else ticks(left_x, right_x)
+    marks_x = seen if len(seen) <= 6 or spec.get("log") else ticks(left_x, right_x)
     last = -math.inf
     for x in marks_x:
-        words = number(x, "")
+        words = number(x, "") if x >= 10_000 else number(x, "").replace(",", "")
         if px(x) - width(words, SMALL) / 2 > last + 18:
             out.append(
                 text(px(x), bottom + 44, words, SMALL, tone="muted", anchor="middle")
@@ -276,7 +305,32 @@ def lines(spec: dict) -> tuple[list[str], int]:
                 return True
         return False
 
-    inside = [beside(i) for i in range(len(points))]
+    inside: list[tuple[float, float] | None] = []
+    for i in range(len(points)):
+        spot = beside(i)
+        for k, other in enumerate(inside):  # two lines may end at one place
+            if spot and other and abs(spot[1] - other[1]) < 40:
+                across = width("  ".join(reversed(ends[k])), VALUE)
+                if other[0] - across < spot[0] < other[0] + across:
+                    spot = None
+        inside.append(spot)
+
+    def labels(i: int) -> str:
+        """The values of the points a series asks to have named, clear of its neighbors."""
+        out = []
+        for x in series[i].get("labels", []):
+            at_x = [dict(line).get(x) for line in points]
+            if at_x[i] is None:
+                raise ChartError(f"{series[i]['name']}: labels: no point at {x}")
+            higher = any(v is not None and v > at_x[i] for v in at_x)
+            base = py(at_x[i]) + (46 if higher else -24)
+            words = number(at_x[i], unit, places)
+            anchor = "start" if x == left_x else "middle"
+            out.append(
+                text(px(x) + 18 * (x == left_x), base, words, SMALL, 600, anchor=anchor)
+            )
+        return "".join(out)
+
     at = [py(line[-1][1]) for line in points] + (
         [py(reference["value"])] if reference else []
     )
@@ -329,6 +383,12 @@ def lines(spec: dict) -> tuple[list[str], int]:
     for i, (item, line) in enumerate(zip(series, points, strict=True)):
         path = "L".join(f"{px(x):.1f} {py(y):.1f}" for x, y in line)
         ink = color(item)
+        band = ""
+        if any(least < most for _, least, most in bands[i]):
+            edge = [(x, most) for x, _, most in bands[i]]
+            edge += [(x, least) for x, least, _ in reversed(bands[i])]
+            outline = "L".join(f"{px(x):.1f} {py(y):.1f}" for x, y in edge)
+            band = f'<path d="M{outline}z" opacity="0.14" style="fill:{ink}"/>'
         dots = "".join(
             f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="9" stroke-width="4" style="fill:{ink};stroke:#fff"/>'
             for x, y in line
@@ -337,9 +397,11 @@ def lines(spec: dict) -> tuple[list[str], int]:
             group(
                 item,
                 [
+                    band,
                     f'<path d="M{path}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" '
                     f'style="fill:none;stroke:{ink}"/>',
                     dots,
+                    labels(i),
                     *end(i, px(line[-1][0])),
                 ],
             )
@@ -367,14 +429,7 @@ def dots(spec: dict) -> tuple[list[str], int]:
                     f"{row['name']}: values must be {{{', '.join(known)}}}"
                 )
             given = [(known[k], v) for k, v in values.items()]
-        found = []
-        for item, value in given:
-            three = value if isinstance(value, list) else [value] * 3
-            reals(three, row["name"])
-            if len(three) != 3 or not three[1] <= three[0] <= three[2]:
-                raise ChartError(f"{row['name']}: give a value, or [value, low, high]")
-            found.append((item, three))
-        return found
+        return [(item, spanned(value, row["name"])) for item, value in given]
 
     shown = [seen(row) for row in rows]
     reference = spec.get("reference")
@@ -390,7 +445,8 @@ def dots(spec: dict) -> tuple[list[str], int]:
     left = min(names + 60, WIDTH * 0.5)
     widest = max(width(number(v, unit, places), VALUE) for v in every)
     right = WIDTH - (widest / 2 if series else widest + 56)
-    pitch = max(min(116, 640 / len(rows)), 92 if series else 56)
+    pitch = min(116, (820 if series else 700) / len(rows))
+    fitting(rows, left, pitch - (28 if series else 0))
     out, top = [], 0.0
 
     def px(value: float) -> float:
@@ -482,6 +538,21 @@ def draw(source: str) -> tuple[str, str]:
     unknown = set(spec) - KEYS[form]
     if unknown:
         raise ChartError(f"{', '.join(sorted(unknown))}: not a key of {form}")
+    for key, kind, words in (
+        ("max", (int, float), "a number"),
+        ("scale", dict, "{min: ..., max: ...}"),
+        ("y", dict, "{min: ..., max: ...}; name the measure in the title"),
+    ):
+        given = spec.get(key)
+        if given is None:
+            continue
+        ends = given.values() if isinstance(given, dict) else []
+        if (
+            not isinstance(given, kind)
+            or (isinstance(given, dict) and set(given) - {"min", "max"})
+            or not all(isinstance(end, (int, float)) for end in ends)
+        ):
+            raise ChartError(f"{key}: give {words}")
     items = spec.get("series" if form == "lines" else "rows")
     if not isinstance(items, list) or not items:
         raise ChartError(
@@ -494,6 +565,7 @@ def draw(source: str) -> tuple[str, str]:
     for item in [*items, *(beside or []), *reference]:
         if not isinstance(item, dict) or not item.get("name"):
             raise ChartError("every series, row and reference needs a name")
+        item["name"] = str(item["name"])
         stray = set(item) - ITEM_KEYS
         if stray:  # an unquoted comma in a name ends the name and starts a key
             raise ChartError(

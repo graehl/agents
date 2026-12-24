@@ -26,7 +26,7 @@ POLICY = (
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; "
     "style-src 'self' 'unsafe-inline' data: blob:; frame-src 'none'; object-src 'none'"
 )
-WHERE = """() => [document.querySelector('#views [aria-pressed="true"]').dataset.view,
+WHERE = """() => [document.querySelector('#ui-views [aria-pressed="true"]').dataset.view,
   location.search + location.hash]"""
 PLACE = "() => talk.at.beat + '.' + talk.at.click"
 
@@ -67,7 +67,7 @@ async def views(context, address: str, seen: dict) -> None:
     await look("opened")
     await page.click('[data-view="slides"]')
     await page.evaluate("talk.ready")
-    for _ in range(3):
+    for _ in range(4):  # the first beat, then three notes
         await page.keyboard.press("ArrowRight")
     await look("third_note")
     await page.keyboard.press("ArrowDown")
@@ -77,17 +77,17 @@ async def views(context, address: str, seen: dict) -> None:
     await look("after_detour")
     await page.click('[data-view="clicks"]')
     await look("clicks")
-    seen["frames"] = await page.locator("#clicks .frame").count()
+    seen["frames"] = await page.locator("#ui-clicks .frame").count()
     await page.click('[data-view="read"]')
     await look("reading")
-    await page.click("#views .dismiss")
-    seen["bar_hidden"] = await page.is_hidden("#views")
+    await page.click("#ui-views .dismiss")
+    seen["bar_hidden"] = await page.is_hidden("#ui-views")
     await page.reload()
-    seen["bar_hidden_after_reload"] = await page.is_hidden("#views")
-    await page.click("#views-show")
-    await page.click("#present")
+    seen["bar_hidden_after_reload"] = await page.is_hidden("#ui-views")
+    await page.click("#ui-views-show")
+    await page.click("#ui-present")
     await page.wait_for_timeout(300)
-    seen["refused"] = await page.inner_text("#hint")
+    seen["refused"] = await page.inner_text("#ui-hint")
 
 
 async def presenting(context, address: str, seen: dict) -> None:
@@ -96,7 +96,7 @@ async def presenting(context, address: str, seen: dict) -> None:
     await page.goto(address + "?view=slides#fades.2")
     await page.evaluate("talk.ready")
     async with context.expect_page() as opened:
-        await page.click("#present")
+        await page.click("#ui-present")
     speaker = await opened.value
     await speaker.wait_for_timeout(4000)  # two frames load, connect and settle
 
@@ -108,7 +108,7 @@ async def presenting(context, address: str, seen: dict) -> None:
         "audience": await page.evaluate(PLACE),
         "speaker": await frames(),
         "notes": "Nothing to point at" in notes,
-        "bare": await page.is_hidden("#views") and await page.is_hidden(".panel"),
+        "bare": await page.is_hidden("#ui-views") and await page.is_hidden(".panel"),
     }
     await page.keyboard.press("PageDown")
     await speaker.wait_for_timeout(1000)

@@ -573,11 +573,11 @@ def paper_outputs(paper: Path, names: list[str]) -> list[Path]:
 
 
 def is_talk(rel: str) -> bool:
-    """A talk's source by name: `talk*.md`, outside the program's own collections."""
+    """A talk's source by name: `talk.md` or `talk-<which>.md`, outside the program's
+    own collections. A review of a talk is an ordinary document."""
     path = Path(rel)
     return (
-        path.name.startswith("talk")
-        and path.suffix == ".md"
+        re.fullmatch(r"talk([-_.](?!review).+)?\.md", path.name) is not None
         and not {"topics", "gaps", "handoffs"} & set(path.parts[:-1])
         and not NOT_DOCUMENTS.search(path.name)
     )

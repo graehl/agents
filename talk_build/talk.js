@@ -89,19 +89,20 @@
   // ---- address ------------------------------------------------------------
 
   const parse = (hash) => {
-    const [id, click] = decodeURIComponent(hash.replace(/^#/, "")).split(".");
+    const [id, click] = hash.replace(/^#/, "").split(".");
     const beat = byId.get(id);
     return beat
       ? { beat: id, click: Math.min(Number(click) || 0, beat.notes) }
       : { beat: "", click: 0 };
   };
   let view = "";
+  let step = "replaceState"; // following a link adds to the history; moving does not
   const record = () => {
     if (receiver) return;
     const query = params.toString().replace(/=(?=&|$)/g, "");
     const place = at.beat && at.beat + (view !== "read" && at.click ? `.${at.click}` : "");
     try {
-      history.replaceState(null, "", location.pathname + (query && `?${query}`) + (place && `#${place}`));
+      history[step](null, "", location.pathname + (query && `?${query}`) + (place && `#${place}`));
     } catch {} // a page shown without an address of its own cannot record one
   };
   const setParam = (name, value) => {
@@ -150,7 +151,7 @@
 
   const panel = () => {
     const { beat, h } = here();
-    const body = $("panel-body");
+    const body = $("ui-panel-body");
     body.replaceChildren(make("h2", { innerHTML: beat ? beat.title : "" }));
     if (!beat) body.firstChild.textContent = title;
     else {
@@ -170,9 +171,9 @@
       notes.querySelector(".now")?.scrollIntoView({ block: "nearest" });
     }
     const mains = slides.filter((s) => !s.v).length;
-    $("step").textContent = beat?.parent ? "detail" : `${h + 1} / ${mains}`;
-    $("back").disabled = !h && !at.click;
-    $("forward").disabled = !beat?.parent && h === mains - 1 && at.click === beat.notes;
+    $("ui-step").textContent = beat?.parent ? "detail" : `${h + 1} / ${mains}`;
+    $("ui-back").disabled = !h && !at.click;
+    $("ui-forward").disabled = !beat?.parent && h === mains - 1 && at.click === beat.notes;
   };
   const sync = () => {
     const { h, v, f } = deck.getIndices();
@@ -189,6 +190,7 @@
     slides = [];
     const section = (beat, h, v) => {
       const made = slide(beat);
+      if (beat) made.show(0); // or the arriving slide fades from fully shown
       const node = make("section", {}, made.host);
       // reveal steps through these; the speaker window shows the notes inside them.
       const notes = beat ? notesOf(beat) : [];
@@ -201,23 +203,24 @@
       slides.push({ beat, h, v, slide: made });
       return node;
     };
-    const holder = document.querySelector("#slides .slides");
+    const holder = document.querySelector("#ui-slides .slides");
     holder.append(section(null, 0, 0));
     beats.filter((b) => !b.parent).forEach((beat, i) => {
       const main = section(beat, i + 1, 0);
       const downs = beat.downs.map((d, j) => section(byId.get(d), i + 1, j + 1));
       holder.append(downs.length ? make("section", {}, main, ...downs) : main);
     });
-    deck = new Reveal(document.querySelector("#slides .reveal"), {
+    deck = new Reveal(document.querySelector("#ui-slides .reveal"), {
       embedded: true, width: 1920, height: 1080, margin: 0, minScale: 0.02, maxScale: 4,
       center: false, controls: false, progress: false, transition: "none",
       // A frame in the speaker window starts where its address says, since moving there
       // later would be reported to the main window as a step.
       hash: receiver, respondToHashChanges: false, scrollActivationWidth: null,
+      touch: false, // its swipes would leave a detour sideways; see below
       backgroundTransition: "none", viewDistance: 2, plugins: [RevealNotes],
       keyboardCondition: () => view === "slides",
       keyboard: {
-        32: forward, 34: forward, 39: forward, 78: null, 76: null,
+        32: (event) => (event.shiftKey ? back() : forward()), 34: forward, 39: forward, 78: null, 76: null,
         33: back, 37: back, 80: null, 72: null,
         40: down, 38: up, 74: null, 75: null,
         27: () => (document.body.classList.contains("bare") ? bare(false) : deck.toggleOverview()),
@@ -225,9 +228,20 @@
       },
     });
     await deck.initialize();
+    let from;
+    const surface = document.querySelector("#ui-slides .reveal");
+    surface.addEventListener("touchstart", (e) => (from = e.touches.length === 1 && e.touches[0]), { passive: true });
+    surface.addEventListener("touchend", (e) => {
+      if (!from) return;
+      const x = e.changedTouches[0].clientX - from.clientX;
+      const y = e.changedTouches[0].clientY - from.clientY;
+      if (Math.max(Math.abs(x), Math.abs(y)) < 40) return;
+      if (Math.abs(x) > Math.abs(y)) (x < 0 ? forward : back)();
+      else (y < 0 ? down : up)();
+    });
     deck.next = forward; // the speaker window asks a frame for this, to show what comes next
     for (const name of ["slidechanged", "fragmentshown", "fragmenthidden"]) deck.on(name, sync);
-    new ResizeObserver(() => deck.layout()).observe(document.querySelector("#slides .reveal"));
+    new ResizeObserver(() => deck.layout()).observe(document.querySelector("#ui-slides .reveal"));
   };
 
   // ---- presenting ---------------------------------------------------------
@@ -243,23 +257,25 @@
 
   let hiding;
   const hint = (text) => {
-    $("hint").textContent = text;
-    $("hint").hidden = false;
+    $("ui-hint").textContent = text;
+    $("ui-hint").hidden = false;
     clearTimeout(hiding);
-    hiding = setTimeout(() => ($("hint").hidden = true), 9000);
+    hiding = setTimeout(() => ($("ui-hint").hidden = true), 9000);
   };
   const bare = (on) => {
     document.body.classList.toggle("bare", on);
-    $("views").hidden = on || params.get("nav") === "off";
-    $("views-show").hidden = on || params.get("nav") !== "off";
-    $("exit").hidden = !on || receiver;
+    $("ui-views").hidden = on || params.get("nav") === "off";
+    $("ui-views-show").hidden = on || params.get("nav") !== "off";
+    $("ui-exit").hidden = !on || receiver;
     document.body.classList.toggle("notes-off", on || params.get("notes") === "off");
     if (!on && document.fullscreenElement) document.exitFullscreen();
     deck?.layout();
   };
   async function present() {
     await show("slides");
-    settling = true;
+    // An open speaker window is only brought forward, and has nothing to settle.
+    const open = window.open;
+    window.open = (...args) => ((settling = true), open.apply(window, args));
     try {
       deck.getPlugin("notes").open();
     } catch {
@@ -268,6 +284,8 @@
         "This viewer does not allow a second window. Open the talk's file, or its page in the " +
           "project browser, in a browser tab of its own to present with notes on another screen.",
       );
+    } finally {
+      window.open = open;
     }
     bare(true);
     hint("Audience screen: move this window to the projector and press F. Your notes are in the other window.");
@@ -306,13 +324,13 @@
       near.observe(frame);
       return make("div", { className: "click" }, frame, make("div", { innerHTML: said }));
     };
-    $("clicks").append(row("", 0, "<em>Title slide</em>"));
+    $("ui-clicks").append(row("", 0, "<em>Title slide</em>"));
     for (const beat of beats) {
       const head = make("h2", { innerHTML: beat.title, className: beat.parent ? "down" : "" });
       if (beat.parent) head.prepend(make("small", { textContent: "Detail: " }));
       head.dataset.at = beat.id;
       const notes = notesOf(beat);
-      $("clicks").append(
+      $("ui-clicks").append(
         head,
         row(beat.id, 0, "<em>Before the first note</em>"),
         ...notes.map((li, i) => row(beat.id, i + 1, li.innerHTML)),
@@ -323,7 +341,7 @@
   // ---- reading ------------------------------------------------------------
 
   // Point at (or tap) a note to dim everything it is not about. Nothing moves.
-  for (const pair of document.querySelectorAll("#read .pair")) {
+  for (const pair of document.querySelectorAll("#ui-read .pair")) {
     const notes = [...pair.querySelectorAll(".notes > li")];
     const targets = (note) => note.dataset.at.split(" ").filter(Boolean).flatMap((t) => [...parts(document, t)]);
     const all = [...new Set(notes.flatMap(targets))];
@@ -351,11 +369,13 @@
     target?.scrollIntoView();
   };
   // The beat a scrolled view is at: the last one whose heading has passed the top.
+  let settledAt; // where opening a view scrolled it to
   const scrolledTo = () => {
+    if (Math.abs(scrollY - settledAt) < 8) return at;
     const marks =
       view === "read"
         ? beats.map((b) => [b.id, 0, $(b.id)])
-        : [...document.querySelectorAll("#clicks .frame")].map((f) => [
+        : [...document.querySelectorAll("#ui-clicks .frame")].map((f) => [
             f.dataset.beat, Number(f.dataset.click), f,
           ]);
     const passed = marks.filter(
@@ -371,8 +391,8 @@
   async function show(to) {
     view = to;
     for (const name of views) {
-      $(name).hidden = name !== to;
-      document.querySelector(`#views [data-view="${name}"]`).setAttribute("aria-pressed", name === to);
+      $(`ui-${name}`).hidden = name !== to;
+      document.querySelector(`#ui-views [data-view="${name}"]`).setAttribute("aria-pressed", name === to);
     }
     if (to !== "slides" && document.body.classList.contains("bare")) bare(false);
     if (to === "slides") {
@@ -383,18 +403,19 @@
       sync();
       scrollTo(0, 0);
     } else if (to === "clicks") {
-      if (!$("clicks").childElementCount) buildClicks();
+      if (!$("ui-clicks").childElementCount) buildClicks();
       const row = document.querySelector(
-        `#clicks .frame[data-beat="${at.beat}"][data-click="${at.click}"]`,
+        `#ui-clicks .frame[data-beat="${at.beat}"][data-click="${at.click}"]`,
       );
       if (at.beat) (at.click ? row : row.parentNode.previousSibling).scrollIntoView();
       else scrollTo(0, 0);
     } else if (at.beat) reveal(at.beat);
     else scrollTo(0, 0);
+    settledAt = scrollY;
     setParam("view", to === "read" ? null : to);
   }
 
-  for (const button of document.querySelectorAll("#views [data-view]"))
+  for (const button of document.querySelectorAll("#ui-views [data-view]"))
     button.addEventListener("click", () => {
       if (button.dataset.view === view) return;
       if (view !== "slides") Object.assign(at, scrolledTo());
@@ -405,15 +426,15 @@
     document.body.classList.toggle("nav-off", !on);
     bare(false);
   };
-  document.querySelector("#views .dismiss").addEventListener("click", () => nav(false));
-  $("views-show").addEventListener("click", () => nav(true));
-  $("present").addEventListener("click", () => {
+  document.querySelector("#ui-views .dismiss").addEventListener("click", () => nav(false));
+  $("ui-views-show").addEventListener("click", () => nav(true));
+  $("ui-present").addEventListener("click", () => {
     if (view !== "slides") Object.assign(at, scrolledTo());
     present();
   });
-  $("exit").addEventListener("click", () => bare(false));
-  $("back").addEventListener("click", back);
-  $("forward").addEventListener("click", forward);
+  $("ui-exit").addEventListener("click", () => bare(false));
+  $("ui-back").addEventListener("click", back);
+  $("ui-forward").addEventListener("click", forward);
 
   // A link to a beat opens it in the view it was followed in.
   document.addEventListener("click", (event) => {
@@ -422,9 +443,11 @@
     const to = parse(a.getAttribute("href"));
     if (!to.beat) return;
     event.preventDefault();
-    if (view === "slides") return go(to.beat);
-    Object.assign(at, to);
-    show(view);
+    step = "pushState";
+    if (view !== "slides") Object.assign(at, to);
+    if (view === "slides") go(to.beat);
+    else show(view);
+    step = "replaceState";
   });
   document.addEventListener("keydown", (event) => {
     if (view !== "slides" || event.ctrlKey || event.metaKey || event.altKey) return;

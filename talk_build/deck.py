@@ -127,14 +127,28 @@ def walk(node):
             yield from walk(value)
 
 
+BLOCKS = {"Para", "Plain", "Div", "Table", "BulletList", "OrderedList", "BlockQuote"}
+BLOCKS |= {"CodeBlock", "Header", "LineBlock", "DefinitionList"}
+
+
 def plain(node) -> str:
+    """The words of a piece of the document, as they would be read."""
+    if isinstance(node, dict) and node.get("t") == "Table":
+        _, caption, _, head, bodies, foot = node["c"]
+        rows = [*head[1], *(r for b in bodies for r in [*b[2], *b[3]]), *foot[1]]
+        cells = [cell[4] for row in rows for cell in row[1]]
+        return " ".join(map(plain, [caption, *cells]))
+    if isinstance(node, list) and any(
+        isinstance(i, dict) and i.get("t") in BLOCKS for i in node
+    ):
+        return " ".join(map(plain, node))
     out = []
     for item in walk(node):
         if item["t"] in ("Str",):
             out.append(item["c"])
         elif item["t"] in ("Space", "SoftBreak", "LineBreak"):
             out.append(" ")
-        elif item["t"] in ("Code", "Math"):
+        elif item["t"] in ("Code", "CodeBlock", "Math"):
             out.append(item["c"][1])
     return "".join(out)
 
@@ -147,7 +161,7 @@ def attributes(node: dict) -> tuple[str, list[str], dict[str, str]]:
 
 
 CODE = r"""
-    ^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n .*? ^[ \t]*(?P=fence)
+    ^[ \t]*(?P<fence>`{3,}(?=[^`\n]*\n)|~{3,})[^\n]*\n .*? ^[ \t]*(?P=fence)
   | (?<!`)(?P<ticks>`+)(?!`) (?:(?!\n\s*\n).)*? (?<!`)(?P=ticks)(?!`)
 """
 CODE_OR_TBD = re.compile(rf"(?P<code>{CODE})|(?<!\w)TBD\[", re.M | re.S | re.X)
@@ -290,37 +304,87 @@ def load(path: Path) -> Deck:
     )
 
 
+def around(beat: Beat) -> dict[str, list[str]]:
+    """For each name on stage, the names it is inside: a figure, card, table or row."""
+    found: dict[str, list[str]] = {}
+
+    def visit(node, outer: list[str]) -> None:
+        if isinstance(node, list):
+            for item in node:
+                visit(item, outer)
+        elif isinstance(node, dict):
+            if node.get("t") == "Table":
+                name = attributes(node)[0]
+                outer = [*outer, name] if name else outer
+                _, _, _, head, bodies, _ = node["c"]
+                visit(head[1], outer)
+                for row in (row for body in bodies for row in body[3]):
+                    names = [
+                        attributes(i)[0]
+                        for i in walk(row[1])
+                        if i["t"] == "Span" and "row" in attributes(i)[1]
+                    ]
+                    visit(row[1], [*outer, *names])
+                return
+            if node.get("t") in ("Span", "Div"):
+                name = attributes(node)[0]
+                if name:
+                    found[name] = [n for n in outer if n != name]
+                    outer = [*found[name], name]
+            visit(node.get("c"), outer)
+
+    visit(beat.stage_blocks(), [])
+    for target in {t for note in beat.notes for t in note.targets if "." in t}:
+        found[target] = [target.split(".")[0]]
+    return found
+
+
 def lighting(beat: Beat) -> list[dict[str, str]]:
     """For arrival and then each note, the state of every target the beat names.
 
     A state is computed from the notes so far, never from the previous state, so
-    jumping to a click gives the same picture as stepping there. A target on a
-    whole figure lights all of its named parts.
+    jumping to a click gives the same picture as stepping there. A target lights
+    all that is inside it. What holds other targets is hidden only until it or one
+    of them is named, and not at all when a part is named first: its axes and
+    headings are then there to be read from the start.
     """
-    named = [t for n in beat.notes for t in n.targets]
-    parts = {t for t in named if "." in t}
-    split = {t.split(".")[0] for t in parts}
-    lit = [t for t in dict.fromkeys(named) if t not in split]
+    holders = around(beat)
+    lit = list(dict.fromkeys(t for n in beat.notes for t in n.targets))
 
     def covers(note: Note, target: str) -> bool:
-        return target in note.targets or target.split(".")[0] in note.targets
+        return bool({target, *holders.get(target, [])} & set(note.targets))
 
-    states = [dict.fromkeys(lit, "future")]
+    def within(note: Note, target: str) -> bool:
+        return any(target in holders.get(t, []) for t in note.targets)
+
+    def part_first(target: str) -> bool:
+        for note in beat.notes:
+            if covers(note, target):
+                return False
+            if within(note, target):
+                return True
+        return False
+
+    def state(target: str, now: Note | None, seen: list[Note]) -> str:
+        if now and (covers(now, target) or within(now, target)):
+            return "current"
+        if any(covers(note, target) for note in seen):
+            return "past"
+        return "current" if part_first(target) else "future"
+
+    states = [{t: state(t, None, []) for t in lit}]
     for click, now in enumerate(beat.notes):
-        seen = beat.notes[: click + 1]
-        states.append(
-            {
-                t: "current"
-                if covers(now, t)
-                else "past"
-                if any(covers(n, t) for n in seen)
-                else "future"
-                for t in lit
-            }
-        )
         # A note that points at nothing leaves the picture as it was.
         if not now.targets:
-            states[-1] = dict(states[-2])
+            states.append(dict(states[-1]))
+            continue
+        lights = {t: state(t, now, beat.notes[: click + 1]) for t in lit}
+        # Dimming a part again inside something dimmed would all but hide it.
+        dimmed = {t for t in lit if lights[t] == "past"}
+        for target in dimmed:
+            if dimmed & set(holders.get(target, [])):
+                lights[target] = "current"
+        states.append(lights)
     return states
 
 

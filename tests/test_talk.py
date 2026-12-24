@@ -86,7 +86,10 @@ def test_beats_notes_and_evidence(talk):
 
 
 def test_lighting_depends_only_on_the_notes_so_far(talk):
-    arrive, high, silent, low, both = deck.lighting(talk().beats[0])
+    states = deck.lighting(talk().beats[0])
+    # The figure itself, named last, never dims: its axes are there from the start.
+    assert {state.pop("curve") for state in states} == {"current"}
+    arrive, high, silent, low, both = states
     assert arrive == {"curve.high": "future", "curve.low": "future"}
     assert high == {"curve.high": "current", "curve.low": "future"}
     assert silent == high  # a note that points at nothing leaves the picture alone
@@ -499,11 +502,10 @@ def test_a_table_draws_its_numbers_and_lights_rows_and_columns(talk):
     # Each unit has its own scale, and the longest bar is the same length in each.
     lengths = re.findall(r'class="bar" style="width:([\d.]+)em"', html)
     assert [float(x) for x in lengths] == [9, 9, 4.5, 4.5, 2.25]
-    assert re.search(
-        r'<tr[^>]*id="t-merged"[^>]*class="[^"]*focus|'
-        r'<tr[^>]*class="[^"]*focus[^"]*"[^>]*id="t-merged"',
-        html,
-    )
+    # A row leaves its name and the named columns alone: here, only its last cell.
+    assert html.count('data-part="t-merged"') == 1
+    alone = render.page(talk(TABLE.replace("{#clean .col .bars}", "{#clean .bars}")))
+    assert re.search(r'<tr id="t-merged" class="[^"]*focus', alone)
     assert html.count("<td") and html.count('data-part="t-clean"') == 3
     assert "bar" not in render.markdown(deck_)
     with pytest.raises(deck.DeckError, match="zero"):
@@ -536,3 +538,77 @@ def test_dots_need_a_value_inside_its_range():
     assert chart.draw(spec)[0].count("<circle") == 2
     with pytest.raises(chart.ChartError, match="low, high"):
         chart.draw(spec.replace("5, 4, 6", "5, 6, 7"))
+
+
+def test_lines_can_have_a_band_and_equal_ratios_equally_apart():
+    spec = (
+        "form: lines\nalt: A.\nlog: true\n"
+        "series: [{name: A, points: {1: 5, 2: [6, 5, 7], 4: 7}}]"
+    )
+    svg, _ = chart.draw(spec)
+    assert svg.count('opacity="0.14"') == 1
+    one, two, four = (float(x) for x in re.findall(r'<circle cx="([\d.]+)"', svg))
+    assert two - one == pytest.approx(four - two, abs=0.2)
+    with pytest.raises(chart.ChartError, match="above zero"):
+        chart.draw(spec.replace("1: 5", "0: 5"))
+
+
+def test_a_part_is_lit_inside_what_holds_it(talk):
+    whole_first = talk(TALK.replace('{at="curve.high"}', '{at="curve"}', 1))
+    states = deck.lighting(whole_first.beats[0])
+    # Nothing of a figure shows before the note that names all of it, and it stays
+    # lit while a later note is about one of its parts.
+    assert set(states[0].values()) == {"future"}
+    assert states[3]["curve"] == states[3]["curve.low"] == "current"
+
+    rows = TABLE.replace("{#clean .col .bars}", "{#clean}")
+    rows = rows.replace("[worst]{", "[worst]{#worst ")
+    rows = rows.replace('at="clean"', 'at="stock"').replace(
+        "stock merged none", "worst"
+    )
+    states = deck.lighting(talk(rows).beats[0])
+    assert states[0] == {"stock": "future", "worst": "future"}
+    assert states[2] == {"stock": "current", "worst": "current"}
+
+
+def test_no_beat_can_take_the_name_of_a_control(talk):
+    html = render.page(talk(TALK.replace("{#fades}", "{#step}")))
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    assert "step" in ids and len(ids) == len(set(ids))
+
+
+def test_a_drawing_does_not_carry_its_tools_notes(talk, tmp_path):
+    talk_ = talk()
+    hidden = "<!-- /secret/run --><metadata>/secret/run</metadata>"
+    (tmp_path / "curve.svg").write_text(SVG.replace("<g", hidden + "<g", 1))
+    assert "/secret" not in render.page(talk_)
+
+
+@pytest.mark.parametrize(
+    ("change", "complaint"),
+    [
+        (("max: 9", 'max: "9"'), "max"),
+        (("name: A", f"name: {'long ' * 20}"), "shorten"),
+        (("value: 5}", "value: 5}" + ", {name: C, value: 1}" * 30), "split"),
+    ],
+)
+def test_a_chart_that_cannot_be_read_is_refused(change, complaint):
+    good = "form: bars\nalt: A.\nmax: 9\nrows: [{name: A, value: 5}]"
+    chart.draw(good)
+    with pytest.raises(chart.ChartError, match=complaint):
+        chart.draw(good.replace(*change))
+
+
+def test_a_chart_in_a_block_is_reported(talk):
+    nested = (
+        with_chart()
+        .replace("```{", "::: {.card}\n```{")
+        .replace("```\n\n-", "```\n:::\n\n-")
+    )
+    assert "nested-chart" in codes(check.problems(talk(nested)))
+
+
+def test_numbers_are_shown_as_given():
+    assert chart.number(0.00004, "") == "0.00004"
+    assert chart.decimals([0.00004, 0.00001]) == 5
+    assert chart.decimals([18.0, 20.5]) == 1
