@@ -95,8 +95,7 @@ async def photograph(talk: Path, out: Path, plan: list[tuple[str, int]]) -> dict
             page.on("pageerror", lambda e: result["errors"].append(str(e)[:300]))
             page.on("console", on_console)
             page.on("request", on_request)
-            # ?receiver is the bare slide, as reveal's speaker window frames it.
-            await page.goto(f"{talk.resolve().as_uri()}?view=slides&receiver")
+            await page.goto(f"{talk.resolve().as_uri()}?view=slides&bare")
             await page.evaluate("talk.ready")
             for number in range(first, len(steps), PAGES):
                 beat, clicks = steps[number]

@@ -121,3 +121,26 @@ Contributing-model: opus-5.6
 - **Checked:** 74 and 95 slide images of the two talks without an error, a
   network request or overflowing text; Inter's extra width made two
   hand-placed labels collide until hand-drawn text was set tighter.
+
+## 2026-12-24 — a speaker's window of our own, priorities, keyed reading, tooltips
+
+Contributing-model: opus-5.6
+
+- **Directives (graehl, 2026-12-24):** a clock counting up beside the notes is
+  distracting; a target time, with an advised default, and a subtle pace;
+  priorities on main and detail slides; future notes visible and dimmed, with
+  the mouse wheel on them. In reading: the bar must not take the keyboard,
+  arrows step through notes as pointing does, Tab goes to the next detail from
+  the current place without the standard focus ring, and an opened detail
+  scrolls into view. Table labels, columns first, take tooltips, prompted by a
+  column head "Weak recognizer" (a source of errors) above a row "Whisper on
+  silence" (a detector), neither explained.
+- **Why not reveal's window:** its template is fixed, shows one note at a time,
+  and drives two copies of the page by messages, which needed a workaround to
+  keep them from undoing clicks. The page now draws the window itself, so there
+  is one state and no message.
+- **Wheel, a choice:** it scrolls the notes and never moves the talk, since a
+  trackpad would show the audience several clicks at once.
+- **Pace, a choice:** it is off only beyond half a minute or 8% of the target,
+  and suggests cutting only what the author marked.
+- **Not tested:** a real projector, a clicker, Firefox, Safari, or an audience.

@@ -1028,7 +1028,8 @@ the SHA-256 differs, and embeds it (about 0.7 MB).
 
 **Examples**:
 1. `talk check --text research/x/talk` → `8 beats, 6 detours, about 3.5 of
-   5.0 minutes`, then one line per problem.
+   5.0 minutes`, then one line per problem. It adds the time that is left once
+   every beat with priority 2 or 3 is cut.
 2. `talk md research/x/talk --beat how --text` → that beat's Markdown.
 3. `at="curve.nope"` with no such SVG group → `error: #fades unknown-part`,
    exit 1.

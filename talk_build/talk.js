@@ -2,14 +2,13 @@
 // click-by-click list are copies of its pictures, so each picture is stored once.
 // The address says what is shown: ?view=slides#beat-id.3 is that beat's third note.
 (() => {
-  const { title, subtitle, beats, light, css } = JSON.parse(
+  const { title, subtitle, beats, light, css, minutes } = JSON.parse(
     document.getElementById("talk-data").textContent,
   );
   const byId = new Map(beats.map((b) => [b.id, b]));
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
-  // reveal's speaker window shows this page in frames, marked ?receiver.
-  const receiver = params.has("receiver");
+  const alone = params.has("bare"); // the slide and nothing else, for pictures of it
   const at = { beat: "", click: 0 }; // "" is the opening slide
 
   const make = (tag, props = {}, ...children) => {
@@ -27,6 +26,25 @@
 
   // A detour sits inside its parent's section, so only the first list is the beat's own.
   const notesOf = (beat) => [...$(beat.id).querySelector(".notes").children];
+
+  // The notes of a beat, for the panel and the speaker's window: a click goes to one.
+  const noteList = (beat) => {
+    const list = $(beat.id).querySelector(".notes").cloneNode(true);
+    [...list.children].forEach((li, i) => li.addEventListener("click", () => go(beat.id, i + 1)));
+    return list;
+  };
+  const markNotes = (list, click) =>
+    [...list.children].forEach((li, i) => {
+      li.className = i + 1 < click ? "said" : i + 1 === click ? "now" : "later";
+    });
+  const detailList = (beat) =>
+    beat.downs.length > 0 &&
+    make(
+      "div",
+      { className: "downs" },
+      make("h3", { textContent: "Details" }),
+      make("ul", {}, ...beat.downs.map((d) => make("li", {}, beatLink(byId.get(d))))),
+    );
 
   // A target is one element, or every element that says it is part of it.
   const parts = (root, target) => root.querySelectorAll(`[id="${target}"], [data-part="${target}"]`);
@@ -108,7 +126,6 @@
   let view = "";
   let step = "replaceState"; // following a link adds to the history; moving does not
   const record = () => {
-    if (receiver) return;
     const query = params.toString().replace(/=(?=&|$)/g, "");
     const place = at.beat && at.beat + (view !== "read" && at.click ? `.${at.click}` : "");
     try {
@@ -133,9 +150,14 @@
     if (to.beat?.parent && at.beat === to.beat.parent) left.set(at.beat, at.click);
     deck.slide(to.h, to.v, click - 1);
   };
+  const above = (beat) => ({
+    beat: beat.parent,
+    click: left.get(beat.parent) ?? byId.get(beat.parent).notes,
+  });
+  const visit = (place) => place && go(place.beat, place.click);
   const up = () => {
-    const parent = here().beat?.parent;
-    if (parent) go(parent, left.get(parent) ?? byId.get(parent).notes);
+    const { beat } = here();
+    if (beat?.parent) visit(above(beat));
   };
   const down = () => {
     const { beat } = here();
@@ -145,11 +167,18 @@
     if (next) go(next);
   };
   // Forward stays on the main talk: a detour is entered on purpose, and ends where it began.
-  const forward = () => {
+  const following = () => {
     const { beat, h } = here();
-    if (beat && at.click < beat.notes) return go(beat.id, at.click + 1);
-    if (beat?.parent) return up();
+    if (beat && at.click < beat.notes) return { beat: beat.id, click: at.click + 1 };
+    if (beat?.parent) return above(beat);
     const next = slides.find((s) => s.h === h + 1 && !s.v);
+    return next ? { beat: next.beat.id, click: 0 } : null;
+  };
+  const forward = () => visit(following());
+  // The next slide, whatever is left unsaid here, passing those the speaker is told to skip.
+  const skip = () => {
+    const { h } = here();
+    const next = slides.find((s) => s.h > h && !s.v && !speaker?.isCut(s.beat));
     if (next) go(next.beat.id);
   };
   const back = () => {
@@ -168,17 +197,11 @@
     else {
       if (beat.parent)
         body.prepend(line("detour", "Detail of: ", [beatLink(byId.get(beat.parent))]));
-      const notes = $(beat.id).querySelector(".notes").cloneNode(true);
-      [...notes.children].forEach((li, i) => {
-        li.className = i + 1 < at.click ? "said" : i + 1 === at.click ? "now" : "";
-        li.addEventListener("click", () => go(beat.id, i + 1));
-      });
+      const notes = noteList(beat);
+      markNotes(notes, at.click);
       body.append(notes);
-      if (beat.downs.length)
-        body.append(
-          make("h3", { textContent: "Details" }),
-          make("ul", {}, ...beat.downs.map((d) => make("li", {}, beatLink(byId.get(d))))),
-        );
+      const details = detailList(beat);
+      if (details) body.append(details);
       notes.querySelector(".now")?.scrollIntoView({ block: "nearest" });
     }
     const mains = slides.filter((s) => !s.v).length;
@@ -194,7 +217,22 @@
     now.slide.show(at.click);
     now.slide.fit();
     panel();
+    speaker?.update();
     record();
+  };
+
+  const moves = {
+    32: (event) => (event.shiftKey ? back() : forward()), 34: forward,
+    39: (event) => (event.shiftKey ? skip() : forward()),
+    33: back, 37: back, 40: down, 38: up,
+  };
+  // The speaker's window has the keys that move, and B, but none that would change
+  // what else the audience's window shows.
+  const press = ({ keyCode, shiftKey }) => {
+    if (keyCode === 66 || keyCode === 190) deck.togglePause();
+    else if (moves[keyCode]) moves[keyCode]({ shiftKey });
+    else return false;
+    return true;
   };
 
   const buildSlides = async () => {
@@ -203,14 +241,11 @@
       const made = slide(beat);
       if (beat) made.show(0); // or the arriving slide fades from fully shown
       const node = make("section", {}, made.host);
-      // reveal steps through these; the speaker window shows the notes inside them.
-      const notes = beat ? notesOf(beat) : [];
-      notes.forEach((li, i) => {
+      for (let i = 0; i < (beat?.notes ?? 0); i++) { // reveal steps through these
         const step = make("span", { className: "fragment" });
         step.dataset.fragmentIndex = i;
-        step.append(make("aside", { className: "notes", innerHTML: li.innerHTML }));
         node.append(step);
-      });
+      }
       slides.push({ beat, h, v, slide: made });
       return node;
     };
@@ -224,16 +259,12 @@
     deck = new Reveal(document.querySelector("#ui-slides .reveal"), {
       embedded: true, width: 1920, height: 1080, margin: 0, minScale: 0.02, maxScale: 4,
       center: false, controls: false, progress: false, transition: "none",
-      // A frame in the speaker window starts where its address says, since moving there
-      // later would be reported to the main window as a step.
-      hash: receiver, respondToHashChanges: false, scrollActivationWidth: null,
+      hash: false, respondToHashChanges: false, scrollActivationWidth: null,
       touch: false, // its swipes would leave a detour sideways; see below
-      backgroundTransition: "none", viewDistance: 2, plugins: [RevealNotes],
+      backgroundTransition: "none", viewDistance: 2,
       keyboardCondition: () => view === "slides",
       keyboard: {
-        32: (event) => (event.shiftKey ? back() : forward()), 34: forward, 39: forward, 78: null, 76: null,
-        33: back, 37: back, 80: null, 72: null,
-        40: down, 38: up, 74: null, 75: null,
+        ...moves, 78: null, 76: null, 80: null, 72: null, 74: null, 75: null,
         27: () => (document.body.classList.contains("bare") ? bare(false) : deck.toggleOverview()),
         83: present,
       },
@@ -250,22 +281,14 @@
       if (Math.abs(x) > Math.abs(y)) (x < 0 ? forward : back)();
       else (y < 0 ? down : up)();
     });
-    deck.next = forward; // the speaker window asks a frame for this, to show what comes next
     for (const name of ["slidechanged", "fragmentshown", "fragmenthidden"]) deck.on(name, sync);
+    for (const name of ["paused", "resumed"]) deck.on(name, () => speaker?.update());
     new ResizeObserver(() => deck.layout()).observe(document.querySelector("#ui-slides .reveal"));
   };
 
   // ---- presenting ---------------------------------------------------------
 
-  // The speaker window's frame announces the start of its slide while it loads, which
-  // would undo the clicks made here. Listen to that window only once it has settled.
-  let settling = false;
-  addEventListener("message", (event) => {
-    if (!settling || typeof event.data !== "string") return;
-    if (event.data.includes('"method":"setState"')) event.stopImmediatePropagation();
-    if (event.data.includes('"type":"connected"')) setTimeout(() => (settling = false), 700);
-  });
-
+  let speaker = null;
   let hiding;
   const hint = (text) => {
     $("ui-hint").textContent = text;
@@ -277,27 +300,27 @@
     document.body.classList.toggle("bare", on);
     $("ui-views").hidden = on || params.get("nav") === "off";
     $("ui-views-show").hidden = on || params.get("nav") !== "off";
-    $("ui-exit").hidden = !on || receiver;
+    $("ui-exit").hidden = !on || alone;
     document.body.classList.toggle("notes-off", on || params.get("notes") === "off");
     if (!on && document.fullscreenElement) document.exitFullscreen();
     deck?.layout();
   };
   async function present() {
     await show("slides");
-    // An open speaker window is only brought forward, and has nothing to settle.
-    const open = window.open;
-    window.open = (...args) => ((settling = true), open.apply(window, args));
-    try {
-      deck.getPlugin("notes").open();
-    } catch {
-      settling = false;
+    if (speaker && !speaker.win.closed) speaker.win.focus();
+    else
+      speaker = openSpeaker({
+        title, beats, css, at, slide: (id) => slide(byId.get(id)), beatLink, noteList, markNotes,
+        detailList, following, go, press, followLink,
+        isBlack: () => deck.isPaused(),
+        minutes: () => Number(params.get("minutes")) || minutes,
+        setMinutes: (value) => setParam("minutes", value === minutes ? null : value),
+      });
+    if (!speaker)
       return hint(
         "This viewer does not allow a second window. Open the talk's file, or its page in the " +
           "project browser, in a browser tab of its own to present with notes on another screen.",
       );
-    } finally {
-      window.open = open;
-    }
     bare(true);
     hint("Audience screen: move this window to the projector and press F. Your notes are in the other window.");
   }
@@ -339,6 +362,7 @@
     for (const beat of beats) {
       const head = make("h2", { innerHTML: beat.title, className: beat.parent ? "down" : "" });
       if (beat.parent) head.prepend(make("small", { textContent: "Detail: " }));
+      if (priorityLabel(beat)) head.append(make("small", { textContent: ` (${priorityLabel(beat)})` }));
       head.dataset.at = beat.id;
       const notes = notesOf(beat);
       $("ui-clicks").append(
@@ -354,41 +378,118 @@
   // A picture keeps the width it needs: words that would run under the notes, or
   // a drawing too small to read, put the notes below it instead of beside it.
   const READABLE = 560; // px; a chart's smallest words are then about 10 px
-  const fit = new ResizeObserver((entries) => {
-    for (const { target: pair } of entries) {
-      const picture = pair.querySelector(".picture");
-      if (!picture || !pair.clientWidth) continue; // in a closed detail
-      pair.classList.remove("stack");
-      const drawn = picture.querySelector("svg, img");
-      const cramped = picture.scrollWidth > picture.clientWidth + 1 || (drawn && picture.clientWidth < READABLE);
-      pair.classList.toggle("stack", Boolean(cramped));
-    }
-  });
-  for (const pair of document.querySelectorAll("#ui-read .pair")) fit.observe(pair);
+  const settle = (pair) => {
+    const picture = pair.querySelector(".picture");
+    if (!picture || !pair.clientWidth) return; // in a closed detail
+    pair.classList.remove("stack");
+    const drawn = picture.querySelector("svg, img");
+    const cramped = picture.scrollWidth > picture.clientWidth + 1 || (drawn && picture.clientWidth < READABLE);
+    pair.classList.toggle("stack", Boolean(cramped));
+  };
+  const pairs = [...document.querySelectorAll("#ui-read .pair")];
+  const fit = new ResizeObserver((entries) => entries.forEach((entry) => settle(entry.target)));
+  for (const pair of pairs) fit.observe(pair);
 
-  // Point at (or tap) a note to dim everything it is not about. Nothing moves.
-  for (const pair of document.querySelectorAll("#ui-read .pair")) {
+  // Point at (or tap, or step to) a note to dim everything it is not about. Nothing moves.
+  let pinned = null; // {note, clear, tapped}: a tapped note stays lit; a stepped one until the mouse points
+  let place = null; // the note or detail last pointed at or stepped to, where the keys go on from
+  let stepped = false; // a key moved the page under the mouse, which points at nothing by that
+  const pin = (next) => {
+    pinned?.clear();
+    pinned = next;
+  };
+  const pointAt = new Map(); // each note's own way to be pinned
+  for (const pair of pairs) {
     const notes = [...pair.querySelectorAll(".notes > li")];
     const targets = (note) => note.dataset.at.split(" ").filter(Boolean).flatMap((t) => [...parts(document, t)]);
     const all = [...new Set(notes.flatMap(targets))];
-    let pinned = null;
     const point = (note) => {
       const lit = note ? targets(note) : [];
-      for (const other of notes) other.classList.toggle("lit", other === note && lit.length > 0);
+      for (const other of notes) other.classList.toggle("lit", other === note);
       for (const item of all) {
         const on = lit.some((x) => x === item || x.contains(item) || item.contains(x));
         item.classList.toggle("dim", lit.length > 0 && !on);
       }
     };
     for (const note of notes) {
-      note.addEventListener("pointerenter", () => pinned || point(note));
-      note.addEventListener("pointerleave", () => pinned || point(null));
-      note.addEventListener("click", () => {
-        pinned = pinned === note || !targets(note).length ? null : note;
-        point(pinned);
+      note.tabIndex = -1; // so that a screen reader follows the steps
+      pointAt.set(note, (tapped) => {
+        pin({ note, tapped, clear: () => point(null) });
+        point(note);
+        place = note;
       });
+      const hover = () => {
+        if (stepped || pinned?.tapped) return;
+        pin(null);
+        point(note);
+        place = note;
+      };
+      note.addEventListener("pointerenter", hover);
+      note.addEventListener("pointermove", (event) => {
+        if (!stepped || !(event.movementX || event.movementY)) return;
+        stepped = false; // the mouse itself moved, so it points again
+        hover();
+      });
+      note.addEventListener("pointerleave", () => pinned || stepped || point(null));
+      note.addEventListener("click", () => (pinned?.tapped && pinned.note === note ? pin(null) : pointAt.get(note)(true)));
     }
   }
+  document.addEventListener("pointermove", (event) => {
+    if (event.movementX || event.movementY) stepped = false;
+  });
+  document.addEventListener("wheel", () => (stepped = false), { passive: true });
+
+  // The next of these on the page, from the place the reader is at. A place that was
+  // scrolled away is forgotten: what is on screen then says where the reader is.
+  const barBottom = () => Math.max(0, $("ui-views").getBoundingClientRect().bottom);
+  const nextOf = (nodes, by) => {
+    const shown = nodes.filter((node) => node.checkVisibility());
+    const top = barBottom();
+    const at = place?.checkVisibility() && place.getBoundingClientRect();
+    if (at && at.bottom > top && at.top < innerHeight) {
+      const side = by > 0 ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
+      const beyond = shown.filter((node) => place.compareDocumentPosition(node) & side);
+      return by > 0 ? beyond[0] : beyond.at(-1);
+    }
+    const below = (node) => node.getBoundingClientRect().top >= top;
+    return by > 0 ? shown.find(below) : shown.findLast((node) => !below(node));
+  };
+  const stepNote = (by) => {
+    const to = nextOf([...pointAt.keys()], by);
+    if (!to) return;
+    stepped = true;
+    pointAt.get(to)(false);
+    to.focus({ preventScroll: true });
+    const block = to.closest("details, section");
+    const pair = to.closest(".pair").getBoundingClientRect();
+    if (pair.bottom > innerHeight || block.getBoundingClientRect().top < barBottom()) block.scrollIntoView();
+    to.scrollIntoView({ block: "nearest" }); // where picture and notes do not fit at once
+  };
+  const summaries = [...document.querySelectorAll("#ui-read summary")];
+  const stepDetail = (by) => {
+    const to = nextOf(summaries, by);
+    if (!to) return false; // past the last one, Tab is the browser's again
+    stepped = true;
+    pin(null);
+    to.focus({ preventScroll: true });
+    to.scrollIntoView({ block: "nearest" });
+    return true;
+  };
+  for (const summary of summaries) summary.addEventListener("focus", () => (place = summary));
+  // An opened detail is brought into view, as much of it as fits.
+  for (const detail of document.querySelectorAll("#ui-read details"))
+    detail.querySelector("summary").addEventListener("click", () => {
+      detail.addEventListener(
+        "toggle",
+        () => {
+          if (!detail.open) return;
+          const pair = detail.querySelector(".pair");
+          if (pair) settle(pair);
+          detail.scrollIntoView({ block: "nearest" });
+        },
+        { once: true },
+      );
+    });
   const reveal = (id) => {
     const target = $(id);
     if (target?.tagName === "DETAILS") target.open = true;
@@ -425,7 +526,7 @@
       const { beat, click } = at; // building the player starts it at the opening slide
       if (!deck) await buildSlides();
       deck.layout();
-      if (!receiver) go(beat, click);
+      go(beat, click);
       sync();
       scrollTo(0, 0);
     } else if (to === "clicks") {
@@ -462,8 +563,12 @@
   $("ui-back").addEventListener("click", back);
   $("ui-forward").addEventListener("click", forward);
 
+  // The bar is for the mouse: taking the keyboard's place would leave the arrows and
+  // Space with a button instead of the talk. Tab still reaches it.
+  $("ui-views").addEventListener("mousedown", (event) => event.preventDefault());
+
   // A link to a beat opens it in the view it was followed in.
-  document.addEventListener("click", (event) => {
+  function followLink(event) {
     const a = event.composedPath()[0].closest?.('a[href^="#"]');
     if (!a || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const to = parse(a.getAttribute("href"));
@@ -474,6 +579,20 @@
     if (view === "slides") go(to.beat);
     else show(view);
     step = "replaceState";
+  }
+  document.addEventListener("click", followLink);
+  document.addEventListener("keydown", (event) => {
+    if (view !== "read" || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "Tab") {
+      // Someone tabbing through the bar or the links goes on as in any page.
+      if (!document.activeElement.matches("body, #ui-read .notes > li, #ui-read summary")) return;
+      if (!stepDetail(event.shiftKey ? -1 : 1)) return;
+    } else if (event.shiftKey) return;
+    else if (event.key === "ArrowRight") stepNote(1);
+    else if (event.key === "ArrowLeft") stepNote(-1);
+    else if (event.key === "Escape") pin(null);
+    else return (stepped = false); // it may scroll, and the mouse then points again
+    event.preventDefault();
   });
   document.addEventListener("keydown", (event) => {
     if (view !== "slides" || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -501,9 +620,16 @@
     idle = setTimeout(() => document.body.classList.remove("mouse-moving"), 1500);
   });
 
+  // The browser's own tooltip is slow, small and never shown by a finger.
+  for (const words of document.querySelectorAll("#ui-read [data-tip]")) {
+    words.removeAttribute("title");
+    words.ariaDescription = words.dataset.tip;
+  }
+  watchTips(document);
+
   Object.assign(at, parse(location.hash));
   document.body.classList.toggle("nav-off", params.get("nav") === "off");
-  bare(receiver);
-  const ready = show(receiver ? "slides" : views.includes(params.get("view")) ? params.get("view") : "read");
-  window.talk = { ready, go, at }; // for `talk shots` and tests
+  bare(alone);
+  const ready = show(views.includes(params.get("view")) ? params.get("view") : "read");
+  window.talk = { ready, go, at, speaker: () => speaker }; // for `talk shots` and tests
 })();

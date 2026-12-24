@@ -19,7 +19,7 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from talk_build.shots import installed_browser  # noqa: E402
+from talk_build.shots import installed_browser
 
 POLICY = (
     "sandbox allow-scripts allow-same-origin allow-downloads; default-src 'self' data: blob:; "
@@ -66,7 +66,7 @@ async def views(context, address: str, seen: dict) -> None:
     await page.goto(address)
     await look("opened")
     await page.click('[data-view="slides"]')
-    await page.evaluate("talk.ready")
+    await page.wait_for_function("document.querySelector('#ui-step').textContent")
     for _ in range(4):  # the first beat, then three notes
         await page.keyboard.press("ArrowRight")
     await look("third_note")
@@ -98,9 +98,53 @@ async def views(context, address: str, seen: dict) -> None:
     await page.reload()
     seen["bar_hidden_after_reload"] = await page.is_hidden("#ui-views")
     await page.click("#ui-views-show")
+    await reading(page, seen)
     await page.click("#ui-present")
     await page.wait_for_timeout(300)
     seen["refused"] = await page.inner_text("#ui-hint")
+
+
+async def reading(page, seen: dict) -> None:
+    """The keyboard steps through the notes, opens a detail and brings it into view."""
+    lit = (
+        "() => document.querySelector('#ui-read .notes .lit')?.textContent.trim() ?? ''"
+    )
+    await page.set_viewport_size({"width": 1400, "height": 420})
+    await page.goto(page.url.split("?")[0].split("#")[0])
+    await page.click('[data-view="read"]')
+    seen["focus_after_bar"] = await page.evaluate("document.activeElement.tagName")
+    seen["stepped_to"] = []
+    for key in ("ArrowRight", "ArrowRight", "ArrowLeft"):
+        await page.keyboard.press(key)
+        seen["stepped_to"].append(await page.evaluate(lit))
+    seen["dimmed"] = await page.locator("#ui-read .dim").count()
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Enter")
+    await page.wait_for_timeout(200)
+    seen["detail"] = await page.evaluate("""() => {
+      const box = document.querySelector('#how').getBoundingClientRect();
+      const top = document.querySelector('#ui-views').getBoundingClientRect().bottom;
+      return {open: document.querySelector('#how').open, summary: box.top >= top,
+              seen: box.bottom <= innerHeight + 1 || box.top <= top + 20};
+    }""")
+    await page.keyboard.press("ArrowRight")
+    seen["stepped_to"].append(await page.evaluate(lit))
+    await page.keyboard.press("Escape")
+    seen["stepped_to"].append(await page.evaluate(lit))
+    # Tab goes on from what the reader last pointed at or scrolled to.
+    tab = "() => document.activeElement.closest('details')?.id || document.activeElement.tagName"
+    seen["tabbed_to"] = []
+    for selector in ("#fades > .pair li:last-child", "#three li"):
+        await page.hover(selector)
+        await page.keyboard.press("Tab")
+        seen["tabbed_to"].append(await page.evaluate(tab))
+    await page.evaluate("scrollTo(0, 0)")
+    await page.mouse.move(5, 200)
+    await page.keyboard.press("Tab")
+    seen["tabbed_to"].append(await page.evaluate(tab))
+    await page.hover("#how [data-tip]")
+    seen["tip"] = await page.inner_text(".tip")
+    await page.set_viewport_size({"width": 1400, "height": 900})
 
 
 async def presenting(context, address: str, seen: dict) -> None:
@@ -111,21 +155,52 @@ async def presenting(context, address: str, seen: dict) -> None:
     async with context.expect_page() as opened:
         await page.click("#ui-present")
     speaker = await opened.value
-    await speaker.wait_for_timeout(4000)  # two frames load, connect and settle
-
-    async def frames() -> list[str]:
-        return [await f.evaluate(PLACE) for f in speaker.frames[1:]]
-
-    notes = await speaker.inner_text(".speaker-controls-notes")
+    await page.evaluate("talk.speaker().ready")
+    speaker.on("pageerror", lambda e: seen["errors"].append(str(e)[:600]))
+    place = """(id) => {
+      const root = document.querySelector(id + ' .slide').shadowRoot;
+      return [root.querySelector('h1').textContent,
+        ['t-curve--high', 't-curve--low'].map((part) => root.getElementById(part).style.opacity)];
+    }"""
+    notes = """() => [...document.querySelectorAll('.script .here .notes li')].map((li) => li.className)"""
+    drift = "() => document.querySelector('#drift').textContent"
     seen["presenting"] = {
         "audience": await page.evaluate(PLACE),
-        "speaker": await frames(),
-        "notes": "Nothing to point at" in notes,
+        "now": await speaker.evaluate(place, "#on-screen"),
+        "next": await speaker.evaluate(place, "#up-next"),
+        "notes": await speaker.evaluate(notes),
+        "minutes": await speaker.input_value("#minutes"),
+        "drift": await speaker.evaluate(drift),
         "bare": await page.is_hidden("#ui-views") and await page.is_hidden(".panel"),
     }
-    await page.keyboard.press("PageDown")
-    await speaker.wait_for_timeout(1000)
-    seen["stepped"] = [await page.evaluate(PLACE), (await frames())[0]]
+    seen["stepped"] = []
+    for window in (page, speaker):  # either window moves both
+        await window.keyboard.press("PageDown")
+        seen["stepped"].append(
+            [await page.evaluate(PLACE), await speaker.evaluate(notes)]
+        )
+    seen["pace"] = []
+    for minutes in (4.4, 30, 0):  # the note being said is due from 4.3 to 4.6
+        await page.evaluate(
+            "(m) => talk.speaker().startedAt(Date.now() - m * 60000)", minutes
+        )
+        seen["pace"].append(await speaker.evaluate(drift))
+    await page.evaluate("talk.speaker().startedAt(Date.now() - 30 * 60000)")
+    seen["cut"] = await speaker.evaluate(
+        "() => [...document.querySelectorAll('.script .cut h2 a')].map((a) => a.textContent)"
+    )
+    await speaker.fill("#minutes", "45")
+    await speaker.keyboard.press("Enter")
+    seen["target"] = await page.evaluate("location.search")
+    await speaker.keyboard.press("Shift+ArrowRight")
+    seen["skipped_to"] = await page.evaluate(PLACE)
+    before = await speaker.evaluate("document.querySelector('.script').scrollTop")
+    await speaker.set_viewport_size({"width": 1100, "height": 300})
+    await speaker.hover(".script")
+    await speaker.mouse.wheel(0, 120)
+    await speaker.wait_for_timeout(300)
+    after = await speaker.evaluate("document.querySelector('.script').scrollTop")
+    seen["wheel"] = [after != before, await page.evaluate(PLACE)]
 
 
 async def drive(directory: str) -> dict:

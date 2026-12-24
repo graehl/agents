@@ -112,6 +112,9 @@ On a table, from inside a cell:
 - `[Synthetic]{#syn .row .apart}` starts a new group: a thick rule and space
   above its row. See `#set-apart` in the specimen.
 
+- `[Weak recognizer]{tip="..."}` explains a label on pointing. Every label the
+  notes do not explain gets one: [Tooltips](paper-talk.md#tooltips).
+
 A card takes a role for its edge, and `.outline` for a box around it.
 Text on a slide grows a little when there is room and shrinks when there is
 not, so do not set sizes.

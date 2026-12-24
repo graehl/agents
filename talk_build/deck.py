@@ -22,6 +22,8 @@ READER = (
 )
 REF = re.compile(r"<!--\s*(?:refs?|runs?):\s*(.*?)\s*-->", re.S)
 SPOKEN_WORDS_PER_MINUTE = 140
+SPEAKING_SHARE = 0.7  # of a slot; the rest is pauses and looking at the picture
+PRIORITIES = {"1": 1, "2": 2, "3": 3}  # always said, can be cut, is cut first
 # A target becomes an HTML id, a CSS selector and a script string, and "." splits
 # a figure from its part, so names keep to characters that are safe in all four.
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
@@ -74,6 +76,7 @@ class Beat:
     title: list
     title_text: str
     down: bool
+    priority: int | None = 1  # None for a detail that is outside the planned talk
     stage: list = field(default_factory=list)  # Figure or a Pandoc block
     notes: list[Note] = field(default_factory=list)
     refs: list[str] = field(default_factory=list)
@@ -95,6 +98,16 @@ class Deck:
     subtitle: str
     minutes: float | None
     beats: list[Beat]
+
+    def spoken_minutes(self, lowest: int = 3) -> float:
+        """How long the words of the planned beats take, down to this priority."""
+        planned = [b for b in self.beats if b.priority and b.priority <= lowest]
+        words = sum(n.words for b in planned for n in b.notes)
+        return words / SPOKEN_WORDS_PER_MINUTE
+
+    def target_minutes(self) -> float:
+        """The time to speak for: the author's, or a slot the words would fill."""
+        return self.minutes or max(1, round(self.spoken_minutes() / SPEAKING_SHARE))
 
     def parent(self, beat: Beat) -> Beat | None:
         """The main beat a detour hangs from; None for a main beat."""
@@ -260,7 +273,7 @@ def load(path: Path) -> Deck:
         if block["t"] == "Header":
             refs: list[str] = []
             block = take_refs(block, refs, plain(block["c"][2]))
-            level, (ident, classes, _), inlines = block["c"]
+            level, (ident, classes, pairs), inlines = block["c"]
             title = plain(inlines).strip()
             down = "down" in classes
             if level > 2 or (level == 2) != down:
@@ -269,7 +282,11 @@ def load(path: Path) -> Deck:
                 )
             if down and not beats:
                 raise DeckError(f"“{title}”: a detour needs a main beat before it")
-            beats.append(Beat(ident, inlines, title, down, refs=refs))
+            given = dict(pairs).get("priority")
+            if given is not None and given not in PRIORITIES:
+                raise DeckError(f"“{title}”: priority={given} is not 1, 2 or 3")
+            priority = PRIORITIES[given] if given else None if down else 1
+            beats.append(Beat(ident, inlines, title, down, priority, refs=refs))
             continue
         if not beats:
             raise DeckError("content before the first # heading")
@@ -300,6 +317,8 @@ def load(path: Path) -> Deck:
         minutes = float(meta["minutes"]) if "minutes" in meta else None
     except ValueError as error:
         raise DeckError(f"minutes: {meta['minutes']!r} is not a number") from error
+    if minutes is not None and not 0 < minutes < float("inf"):
+        raise DeckError(f"minutes: {meta['minutes']!r} is not a length of time")
     return Deck(
         path,
         text,

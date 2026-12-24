@@ -2,6 +2,7 @@
 :root {
   --ink: #191919;
   --muted: #5b6169;
+  --quiet: #6f7680; /* notes not being said; 4.5 to 1 on white */
   --rule: #d5d8dc;
   --todo: #9a5b00;
   --todo-fill: #fff6e5;
@@ -46,6 +47,7 @@ td:has(.focus) .bar { background: var(--focus); }
 td:has(.rival) .bar { background: var(--rival); }
 td:has(.good) .bar { background: var(--good); }
 td:has(.wrong) .bar { background: var(--wrong); }
+[data-tip] { cursor: help; text-decoration: underline dotted 0.06em var(--tip-line, var(--context)); text-underline-offset: 0.22em; }
 .picture blockquote { margin: 0 0 0.7em; padding-left: 0.8em; border-left: 0.14em solid var(--rule); }
 .picture blockquote p, .picture > p { margin: 0 0 0.5em; }
 .picture :is(ol, ul) { margin: 0 0 0.7em; padding-left: 1.3em; }

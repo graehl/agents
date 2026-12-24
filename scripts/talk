@@ -28,7 +28,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from acli import (  # noqa: E402
+from acli import (
     ExitCode,
     add_standard_args,
     argument_parser,
@@ -38,9 +38,9 @@ from acli import (  # noqa: E402
     maybe_complete,
     resolve_format,
 )
-from talk_build import check, deck, render  # noqa: E402
-from talk_build.pinned import PinnedFileError  # noqa: E402
-from talk_build.reveal import RevealError  # noqa: E402
+from talk_build import check, deck, render
+from talk_build.pinned import PinnedFileError
+from talk_build.reveal import RevealError
 
 EXIT_CODES = {
     1: "check found an error, or shots found one on a slide",
@@ -88,18 +88,26 @@ def lines(found: list[dict]) -> str:
 def verb_check(args) -> int:
     talk = load(args)
     found = check.problems(talk)
-    spoken = round(check.spoken_minutes(talk), 1)
+    spoken = round(talk.spoken_minutes(), 1)
+    kept = round(talk.spoken_minutes(lowest=1), 1)
     result = {
         "source": str(talk.path),
         "main_beats": sum(not b.down for b in talk.beats),
         "detours": sum(b.down for b in talk.beats),
         "spoken_minutes": spoken,
+        "spoken_minutes_after_cuts": kept,
         "minutes": talk.minutes,
         "problems": found,
     }
+    target = (
+        f"{talk.minutes} minutes"
+        if talk.minutes
+        else f"{talk.target_minutes()} minutes, a guess until minutes: is set"
+    )
+    cut = f"; {kept} once everything that can be cut is" if kept < spoken else ""
     text = (
         f"{result['main_beats']} beats, {result['detours']} detours, "
-        f"about {spoken} of {talk.minutes or '?'} minutes\n{lines(found)}"
+        f"about {spoken} of {target}{cut}\n{lines(found)}"
     ).rstrip()
     emit(result, resolve_format(args), text=text)
     return 1 if errors(found) else 0

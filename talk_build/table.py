@@ -14,7 +14,6 @@ import re
 from talk_build.chart import ROLES
 from talk_build.deck import (
     DeckError,
-    attributes,
     body_rows,
     dom_id,
     marked,

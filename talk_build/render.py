@@ -78,7 +78,11 @@ def inline_svg(figure: Figure, ident: str) -> str:
 
     svg = re.sub(r"(<style\b[^>]*>)(.*?)</style>", own_style, svg, flags=re.S)
     svg = re.sub(
-        r"^(<svg\b[^>]*?)\s+\bid=[\"'][^\"']*[\"']", r"\1", svg, count=1, flags=re.S
+        r"^(<svg\b[^>]*?)\s+\bid=[\"'][^\"']*[\"']",
+        r"\1",
+        svg,
+        count=1,
+        flags=re.S,
     )
     opening = f'<svg id="{ident}" role="img" aria-label="{escape(figure.alt)}"'
     return svg.replace("<svg", opening, 1)
@@ -105,6 +109,10 @@ class Html:
             groups += [[block] for block in table.dress(beat.stage_blocks())]
             groups += [n.blocks for n in beat.notes]
         parts = fragments(groups, "-t", "html", "--mathml", "--wrap=none")
+        # Pandoc writes tip="..." as data-tip. A title shows it where no script runs.
+        parts = [
+            re.sub(r' data-tip=("[^"]*")', r" data-tip=\1 title=\1", p) for p in parts
+        ]
         # A range such as 3–6x stays on one line.
         made = (re.sub(r"(?<=\d)–(?=\d)", "–\u2060", part) for part in parts)
         self.unnamed = 0
@@ -162,6 +170,12 @@ def spell_tbds(tree):
     return tree
 
 
+def tips(block: dict) -> list[str]:
+    """What a block says only on pointing, so that a review of the talk sees it too."""
+    spans = [i for i in walk(block) if i["t"] == "Span" and "tip" in attributes(i)[2]]
+    return [f"- *{plain(s['c'][1])}:* {attributes(s)[2]['tip']}" for s in spans]
+
+
 def markdown(deck: Deck, only: str | None = None) -> str:
     """Plain Markdown for reading in a chat: figures, notes in order, detours."""
     beats = [b for b in deck.beats if only in (None, b.id)]
@@ -176,8 +190,10 @@ def markdown(deck: Deck, only: str | None = None) -> str:
     if only is None and deck.subtitle:
         out += [deck.subtitle, ""]
     for beat in beats:
+        ranked = beat.priority and (beat.down or beat.priority > 1)
         out += [
-            f"{'### Down:' if beat.down else '##'} {plain(spell_tbds(beat.title))}",
+            f"{'### Down:' if beat.down else '##'} {plain(spell_tbds(beat.title))}"
+            + (f" *(priority {beat.priority})*" if ranked else ""),
             "",
         ]
         for item in beat.stage:
@@ -187,6 +203,8 @@ def markdown(deck: Deck, only: str | None = None) -> str:
                 else next(made)
             )
             out += [shown.strip("\n"), ""]
+            if not isinstance(item, Figure) and (said := tips(item)):
+                out += [*said, ""]
         for number, spoken in enumerate(beat.notes, 1):
             look = f" *(look: {', '.join(spoken.targets)})*" if spoken.targets else ""
             words = next(made).strip().replace("\n", "\n   ").replace(r"\[?\]", "[?]")
@@ -261,6 +279,8 @@ def slide_data(deck: Deck, html: Html) -> str:
                 "parent": parent.id if parent else None,
                 "downs": [d.id for d in deck.detours(beat)],
                 "notes": len(beat.notes),
+                "words": [n.words for n in beat.notes],
+                "priority": beat.priority,
                 "states": states,
             }
         )
@@ -268,6 +288,7 @@ def slide_data(deck: Deck, html: Html) -> str:
     data = {
         "title": deck.title,
         "subtitle": deck.subtitle,
+        "minutes": deck.target_minutes(),
         "beats": beats,
         "light": LIGHT,
         "css": "\n".join(css),
@@ -278,10 +299,10 @@ def slide_data(deck: Deck, html: Html) -> str:
 CHROME = """
 <nav id="ui-views" aria-label="Views">
 <span class="title">{title}</span>
-<button type="button" data-view="read">Reading</button>
+<button type="button" data-view="read" title="→ and ← step through the notes; Tab and Enter open a detail">Reading</button>
 <button type="button" data-view="slides">Slides + notes</button>
 <button type="button" data-view="clicks">Every click</button>
-<button type="button" id="ui-present" title="Notes here, slides on the other screen (S)">Present</button>
+<button type="button" id="ui-present" title="Slides here, your notes and the pace in a second window (S in the slides)">Present</button>
 <button type="button" class="dismiss" aria-label="Hide this bar" title="Hide this bar">×</button>
 </nav>
 <button type="button" id="ui-views-show" aria-label="Show the view bar" title="Show the view bar" hidden>☰</button>
@@ -312,12 +333,16 @@ def page(deck: Deck, html: Html | None = None) -> str:
             mathfont.css(body),
         ]
     )
+    scripts = "".join(
+        f"<script>{(ASSETS / name).read_text()}</script>"
+        for name in ("tips.js", "speaker.js", "talk.js")
+    )
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(deck.title)}</title><style>{styles}</style></head><body>"
         f'{CHROME.format(title=escape(deck.title))}<main id="ui-read">{body}</main>{PLAYER}'
         f'<script type="application/json" id="talk-data">{slide_data(deck, html)}</script>'
-        f"{reveal.scripts()}<script>{(ASSETS / 'talk.js').read_text()}</script>"
+        f"{reveal.script()}{scripts}"
         "</body></html>\n"
     )

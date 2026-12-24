@@ -36,11 +36,19 @@ section.talk > h2 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 1.25; }
 .notes li { margin-bottom: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; }
 .notes li > p { margin: 0; }
 .notes li.lit { background: #eff2fa; }
+.notes li:focus { outline: none; } /* .lit shows it */
 .dim { opacity: 0.25; }
+/* Words with a tooltip. The audience is not told of one it cannot point at. */
+.bare { --tip-line: transparent; }
+.tip { position: fixed; z-index: 60; box-sizing: border-box; width: max-content; max-width: min(24rem, calc(100vw - 16px)); padding: 0.5rem 0.7rem; border-radius: 6px; background: #1f2937; color: #fff; font: 0.9375rem/1.4 var(--sans); pointer-events: none; }
 #ui-read .picture [id] { transition: opacity 0.15s; }
 #ui-read .tbd { font-size: 0.95rem; }
 #ui-read details { margin: 1.2rem 0; padding: 0.7rem 1rem; border: 1px solid var(--rule); border-radius: 6px; }
 summary { cursor: pointer; font-weight: 600; }
+/* Where Tab has got to, in the tint of a note that is pointed at. */
+#ui-read summary:focus { outline: none; }
+#ui-read details:has(> summary:focus-visible) { border-color: var(--focus); box-shadow: inset 3px 0 var(--focus); }
+#ui-read summary:focus-visible { color: var(--focus); }
 details .pair { margin-top: 1rem; }
 
 .frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
@@ -63,8 +71,11 @@ details .pair { margin-top: 1rem; }
 .player .panel-body ul { margin: 0; padding-left: 1.4rem; }
 .player .notes li { cursor: pointer; }
 .player .notes li:hover { background: #f3f5f8; }
-.player .notes li.said { color: var(--muted); }
-.player .notes li.now { background: #e6ebf7; }
+/* What is said, and what is still to come, stay readable but quieter than the note
+   being said. A color, not an opacity, so that every one keeps its contrast. */
+.player .notes li:is(.said, .later), .speaker .notes li:is(.said, .later) { color: var(--quiet); }
+.player .notes li:is(.said, .later) *, .speaker .notes li:is(.said, .later) * { color: inherit; }
+.player .notes li.now, .speaker .notes li.now { background: #e6ebf7; }
 .player .steps { display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0.6rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.875rem; }
 .player .steps button { padding: 0.5rem 0.9rem; }
 .player button:disabled { opacity: 0.35; cursor: default; }
@@ -79,6 +90,49 @@ details .pair { margin-top: 1rem; }
 .mouse-moving #ui-exit, #ui-exit:focus-visible { opacity: 0.85; }
 #ui-hint { left: 50%; bottom: 1.5rem; box-sizing: border-box; width: max-content; max-width: 92vw; padding: 0.7rem 1rem; transform: translateX(-50%); border-radius: 8px; background: #1f2937; color: #fff; }
 
+/* The speaker's window. The pace sits under the slides, away from the notes. */
+body.speaker { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); height: 100dvh; overflow: hidden; }
+.speaker .screens { display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; padding: 0.9rem; background: #e9ecf0; }
+.speaker .frame { cursor: default; background: #fff; }
+.speaker #on-screen { flex: none; width: min(100%, calc((100dvh - 15rem) * 16 / 9)); box-sizing: border-box; }
+.speaker .frame.over { background: #d5d8dc; }
+.speaker #black { margin: 0; color: var(--wrong); font-weight: 600; }
+.speaker .under { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
+.speaker .next { max-width: calc((100dvh - 9rem) * 0.5); }
+.speaker .next h2 { margin: 0 0 0.3rem; color: var(--muted); font-size: 0.875rem; font-weight: 400; }
+.speaker .pace { color: var(--muted); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.speaker .pace p { margin: 0.5rem 0 0; }
+.speaker .pace input { appearance: textfield; field-sizing: content; width: auto; padding: 0.1rem 0.15rem; text-align: center; border: 1px solid transparent; border-radius: 4px; background: none; color: inherit; font: inherit; }
+.speaker .pace input::-webkit-inner-spin-button { display: none; }
+.speaker .pace input:is(:hover, :focus) { border-color: var(--context); background: #fff; }
+.speaker #drift { min-height: 2.9em; }
+.speaker #drift.behind { color: var(--todo); }
+.speaker .foot { display: flex; justify-content: space-between; align-items: baseline; }
+.speaker .foot button { margin-left: -0.5rem; padding: 0.25rem 0.5rem; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.speaker .foot button:hover { background: #fff; color: var(--ink); }
+.track { position: relative; height: 4px; margin-top: 1.9rem; border-radius: 2px; background: #cfd4da; }
+#said { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--context); transition: width 0.4s; }
+#due { position: absolute; top: -4px; width: 2px; height: 12px; margin-left: -1px; background: var(--muted); transition: left 0.4s; }
+.speaker .script { position: relative; overflow: auto; overscroll-behavior: contain; padding: 1rem 1.4rem 60vh; outline: none; font-size: 1.25rem; line-height: 1.45; }
+.speaker .script section { margin-bottom: 1.6rem; }
+.speaker .script h2 { margin: 0 0 0.5rem; font-size: 1rem; line-height: 1.3; }
+.speaker .script h2 a { color: var(--quiet); text-decoration: none; }
+.speaker .script h2 a:hover { text-decoration: underline; }
+.speaker .script h2 small { margin-left: 0.4em; color: var(--muted); font-weight: 400; }
+.speaker .script .here h2 a { color: var(--ink); }
+.speaker .script .down { margin-left: 1.4rem; }
+.speaker .script .cut { padding-left: 0.8rem; border-left: 3px solid var(--todo); }
+.speaker .script .cut h2 small { color: var(--todo); }
+.speaker .script .notes li { cursor: pointer; }
+.speaker .script .notes li:hover { background: #f3f5f8; }
+.speaker .script :is(h3, .downs ul) { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.9375rem; font-weight: 400; }
+.speaker .downs ul { padding-left: 1.4rem; }
+@media (max-width: 760px) {
+  body.speaker { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .speaker .next { display: none; }
+  .speaker .under { grid-template-columns: minmax(0, 1fr); }
+  .track { margin-top: 0.4rem; }
+}
 @media (max-width: 760px) {
   #ui-read, #ui-clicks { padding: 1.2rem 1rem 4rem; }
   header h1 { font-size: 1.7rem; }
@@ -106,7 +160,7 @@ details .pair { margin-top: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { #ui-read .picture [id] { transition: none; } }
 @media print {
-  #ui-views, #ui-views-show, #ui-slides, #ui-clicks, #ui-hint, #ui-exit, .contents { display: none !important; }
+  #ui-views, #ui-views-show, #ui-slides, #ui-clicks, #ui-hint, #ui-exit, .tip, .contents { display: none !important; }
   #ui-read { display: block !important; max-width: none; padding: 0; }
   /* Without scripts, too. A detail starts where its beat stops fitting. */
   #ui-read details::details-content { content-visibility: visible; height: auto; }

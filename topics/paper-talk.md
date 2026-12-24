@@ -89,6 +89,8 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
 
 - `#` is a main beat. `##` with `.down` is a detour from the beat above it.
   Give both an id, and keep ids when you reword or reorder.
+- `minutes:` is the time you mean to speak, without questions. See
+  [Time and priorities](#time-and-priorities).
 - Images, charts, tables, cards, formulas and paragraphs are **on stage**. Bullets are
   **spoken**: the audience never sees them, and each one is one click.
 - `[words]{at="target"}` lights a target while those words are said. Several
@@ -117,6 +119,44 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
   write `fig-loss`, not `fig:loss`.
 - An image is a paragraph of its own, in SVG, PNG, JPEG, GIF or WebP. Raw
   HTML and footnotes are refused. A detour is the place for a footnote.
+
+### Time and priorities
+
+Set `minutes:` to the slot less its questions, or, with no slot, to the words
+at 140 a minute divided by 0.7: the rest goes to pauses and to looking at the
+picture. Left out, the page uses that figure and `check` prints it. The speaker
+can type another in the speaker's window, which adds `&minutes=10` to the address.
+
+`{#id priority=2}` on a heading says what to give up when time is short:
+
+| Priority | On a main beat | On a detour |
+|---|---|---|
+| none | always said, the same as 1 | shown only when somebody asks, and not in the time |
+| 1 | always said | planned: it counts in the time |
+| 2 | can be cut | planned, can be cut |
+| 3 | is cut first | planned, is cut first |
+
+- Give 2 or 3 to every beat that the one sentence survives without, and check
+  that the beats left still make the argument. `check` states the time with
+  every cut taken. That version should fit when a session runs late.
+- A cut beat takes its detours with it.
+- `→` never enters a detour by itself, planned or not; ↓ does. A detour you
+  always show is a main beat.
+
+### Tooltips
+
+`[Weak recognizer]{tip="Transcripts we replaced with a small model's output."}`
+explains the words on pointing or tapping, on any slide and in the reading
+page; it sits beside other marks, as in `{#weak .col .bars tip="..."}`. It works
+in any table cell, and on any words in brackets.
+
+- **Give one to every column and row label that the notes do not explain**, column
+  heads first. Say what the thing is and how it was made or labeled.
+- Where rows and columns could be taken for the same kind of thing, such as a
+  recognizer that made the errors and one that finds them, the tips say which
+  is which.
+- A listener in the room never sees a tip. What they need goes in a note.
+- `talk md` lists the tips under the table. Paper does not show them.
 
 ### Charts
 
@@ -173,9 +213,9 @@ scripts/talk watch TALK_DIR    # rebuild on every change
 4. Rebuild figures from their data script whenever the data changes, then
    search the notes and alt text for the old numbers.
 
-Speaking time assumes 140 words a minute over the main beats. Detours are not
-counted. Leave room for pauses: the pilot's 3.5 minutes of words fill a
-5-minute slot.
+Speaking time assumes 140 words a minute over the main beats and the detours
+that have a priority. Leave room for pauses: the pilot's 3.5 minutes of words
+fill a 5-minute slot.
 
 ## The page
 
@@ -190,12 +230,28 @@ the place, so one link can open any of them:
 | Every click | `talk.html?view=clicks` | authors checking what shows at each note |
 
 Add `&nav=off` to hide the bar and `&notes=off` to hide the notes. In the
-slides, → or Space goes on, ← goes back, ↓ opens a detour, `n` toggles the
-notes. Going on from the last note of a detour returns to where the talk was.
+slides, → or Space goes on, ← goes back, ↓ opens a detour, Shift → goes to the
+next slide, `n` toggles the notes. Going on from the last note of a detour
+returns to where the talk was.
 
-**Present** (or `S`) opens a second window with the current slide, the next
-click, the notes and a clock, and leaves this window bare for the projector;
-either window moves both. It needs popups, which a YA artifact refuses, so
+In the reading page, → and ← step through the notes and light what each is
+about, as pointing does. Tab goes to the next detail and Enter opens it. Both
+go on from the last note pointed at or stepped to, or from what is on screen
+once that has scrolled away.
+
+**Present** (or `S`) opens the speaker's window, and leaves this one bare for the
+projector; either window moves both. The speaker sees:
+
+- the slide on screen and the next click;
+- every note in order, with those said and those to come dimmed. The wheel
+  scrolls ahead without moving the talk, and a click on a note goes there;
+- the pace, under the slides and with no seconds: a bar for how much is said, a
+  mark for where the clock is, and "On pace" or about how many minutes off. The
+  target time is spread over the planned notes by their words, and the clock
+  starts at the first step;
+- when behind, which beats to skip, by priority. Shift → passes them.
+
+It needs popups, which a YA artifact refuses, so
 open the file itself or its entry in the project browser. Presenting is still
 a sketch: it has been tested in a browser and never in front of an audience.
 

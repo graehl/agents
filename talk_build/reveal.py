@@ -1,7 +1,7 @@
 """The slide player: reveal.js as Quarto ships it, embedded in the page.
 
-reveal.js (https://revealjs.com, MIT) gives the slides their keys, touch,
-overview and the speaker window. Quarto is already needed for its Pandoc, so
+reveal.js (https://revealjs.com, MIT) gives the slides their keys, touch and
+overview; the speaker's window is speaker.js. Quarto is already needed for its Pandoc, so
 this downloads nothing and takes whatever release that Quarto carries.
 """
 
@@ -33,11 +33,7 @@ def css() -> str:
     return (home() / "dist/reveal.css").read_text()
 
 
-def scripts() -> str:
-    """Encoded, because the speaker window's own HTML would end an inline script."""
-    files = (home() / "dist/reveal.js", home() / "plugin/notes/notes.js")
-    return "".join(
-        '<script src="data:text/javascript;base64,'
-        f'{base64.b64encode(path.read_bytes()).decode()}"></script>'
-        for path in files
-    )
+def script() -> str:
+    """Encoded, so that no text in it can end an inline script."""
+    code = base64.b64encode((home() / "dist/reveal.js").read_bytes()).decode()
+    return f'<script src="data:text/javascript;base64,{code}"></script>'

@@ -8,7 +8,6 @@ from collections import Counter
 from talk_build.deck import (
     CLASSES,
     NAME,
-    SPOKEN_WORDS_PER_MINUTE,
     Beat,
     Deck,
     Figure,
@@ -214,8 +213,3 @@ def problems(deck: Deck) -> list[dict]:
         for text in tbds(beat):
             report("tbd", beat, "tbd", text)
     return found
-
-
-def spoken_minutes(deck: Deck) -> float:
-    words = sum(n.words for b in deck.beats if not b.down for n in b.notes)
-    return words / SPOKEN_WORDS_PER_MINUTE

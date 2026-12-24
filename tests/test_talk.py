@@ -18,7 +18,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from talk_build import chart, check, deck, mathfont, pinned, render  # noqa: E402
+from talk_build import chart, check, deck, mathfont, pinned, render
 
 BROWSERS = list(Path.home().glob(".cache/ms-playwright/chromium_headless_shell-*"))
 pytestmark = pytest.mark.skipif(shutil.which("quarto") is None, reason="needs quarto")
@@ -439,7 +439,15 @@ def test_hand_drawn_figures_follow_the_theme(talk, tmp_path):
     not (shutil.which("uv") and BROWSERS), reason="needs uv and an installed Chromium"
 )
 def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
-    (tmp_path / "talk.html").write_text(render.page(talk()))
+    source = TALK.replace("minutes: 2", "minutes: 10").replace(
+        "[Shrink]{#shrink .row}", '[Shrink]{#shrink .row tip="Pull it to zero."}'
+    )
+    source += "\n".join(
+        f"\n# Beat {name} {{#{name} priority={rank}}}\n\nWords.\n\n- Some words to say here.\n"
+        for name, rank in (("two", 2), ("three", 3), ("four", 1))
+    )
+    source += "\n## Last {#last .down}\n\nWords.\n\n- The last words.\n"
+    (tmp_path / "talk.html").write_text(render.page(talk(source)))
     driver = REPO / "tests/talk_browser.py"
     done = subprocess.run(
         ["uv", "run", "-q", "--script", driver, tmp_path],
@@ -462,20 +470,71 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert seen["printed"] and seen["closed"]
     assert seen["clicks"] == ["clicks", "?view=clicks#fades.3"]
     assert (
-        seen["frames"] == 1 + 5 + 2
+        seen["frames"] == 1 + 5 + 2 + 3 * 2 + 2
     )  # the title, then each beat before and at its notes
     assert seen["reading"] == ["read", "#fades"]
     assert seen["bar_hidden"] and seen["bar_hidden_after_reload"]
     # Under YA's artifact policy a second window is refused, and the page says so.
     assert "second window" in seen["refused"]
-    # The audience window kept its click; the speaker's frames show it and the next one.
+    # A click on the bar leaves the keyboard with the page, which steps by note.
+    assert seen["focus_after_bar"] == "BODY"
+    first, second = "It starts high.", "Nothing to point at here."
+    assert seen["stepped_to"] == [first, second, first, "Shrink it.", ""]
+    assert seen["dimmed"]
+    assert seen["detail"] == {"open": True, "summary": True, "seen": True}
+    assert seen["tabbed_to"][:2] == ["how", "last"]
+    assert seen["tip"] == "Pull it to zero."
+    # The audience window kept its click; the speaker sees it and the next one.
     assert seen["presenting"] == {
         "audience": "fades.2",
-        "speaker": ["fades.2", "fades.3"],
-        "notes": True,
+        "now": ["Loss fades", ["1", "0.18"]],
+        "next": ["Loss fades", ["0.5", "1"]],
+        "notes": ["said", "now", "later", "later"],
+        "minutes": "10",
+        "drift": "The clock starts at your first step",
         "bare": True,
     }
-    assert seen["stepped"] == ["fades.3", "fades.3"]
+    assert seen["stepped"] == [
+        ["fades.3", ["said", "said", "now", "later"]],
+        ["fades.4", ["said", "said", "said", "now"]],
+    ]
+    on_pace, behind, ahead = seen["pace"]
+    assert on_pace == "On pace"
+    assert "min behind" in behind and "min ahead" in ahead
+    # Far behind, everything that can be cut is, and a skip passes it.
+    assert seen["cut"] == ["Beat two", "Beat three"]
+    assert "minutes=45" in seen["target"]
+    # The longer target puts the talk back on pace, so nothing is passed over.
+    assert seen["skipped_to"] in ("two.0", "four.0")
+    assert seen["wheel"] == [True, seen["skipped_to"]]
+
+
+def test_priorities_plan_the_time(talk):
+    planned = TALK.replace("{#how .down}", "{#how .down priority=3}")
+    assert [b.priority for b in talk().beats] == [1, None]
+    deck_ = talk(planned)
+    assert [b.priority for b in deck_.beats] == [1, 3]
+    assert deck_.spoken_minutes() > deck_.spoken_minutes(lowest=1)
+    assert talk().spoken_minutes() == deck_.spoken_minutes(lowest=1)
+    with pytest.raises(deck.DeckError, match="not 1, 2 or 3"):
+        talk(TALK.replace("{#how .down}", "{#how .down priority=high}"))
+
+
+def test_a_talk_without_minutes_gets_a_target(talk):
+    assert talk().target_minutes() == 2
+    assert talk(TALK.replace("minutes: 2\n", "")).target_minutes() == 1
+    with pytest.raises(deck.DeckError, match="length of time"):
+        talk(TALK.replace("minutes: 2", "minutes: 0"))
+
+
+def test_a_tip_is_on_the_page_and_in_the_review(talk):
+    source = TALK.replace(
+        "| Rule |", '| [Rule]{tip="What is done to \\"every\\" weight."} |'
+    )
+    page = render.page(talk(source))
+    words = "What is done to &quot;every&quot; weight."
+    assert f'data-tip="{words}" title="{words}"' in page
+    assert '*Rule:* What is done to "every" weight.' in render.markdown(talk(source))
 
 
 def test_the_specimen_shows_every_mark_and_has_no_problems():
