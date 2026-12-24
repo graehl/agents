@@ -113,7 +113,10 @@
   let beforeSearch;
   const collapsedKinds = new Set();
   const hiddenKinds = new Set();
+  // Each program's description, links, last change, sessions and count chips.
+  const statusKind = "Status";
   const kinds = [
+    statusKind,
     ...new Set(programs.flatMap((p) => p.groups.map((g) => g.kind))),
   ];
   for (const kind of kinds) {
@@ -212,6 +215,8 @@
       for (const p of programs) p.node.open = beforeSearch.get(p.id);
       beforeSearch = undefined;
     }
+    const showStatus = !hiddenKinds.has(statusKind);
+    main.classList.toggle("status-hidden", !showStatus);
     const visible = new Set();
     let fileCount = 0;
     for (const p of programs) {
@@ -224,7 +229,8 @@
         (sum, g) => sum + renderGroup(g, ownMatch),
         0,
       );
-      if (!query || ownMatch || matchingRows) visible.add(p.id);
+      // Without its status, a program holding none of the shown kinds is empty.
+      if (matchingRows || (query ? ownMatch : showStatus)) visible.add(p.id);
       if (query) fileCount += matchingRows;
       p.node.querySelector(":scope > .breadcrumbs")?.remove();
       p.node.querySelector(":scope > .child-programs")?.remove();
@@ -408,6 +414,10 @@
     if (!host.contains(p.node)) {
       query = "";
       search.value = "";
+      render();
+    }
+    if (!host.contains(p.node)) {
+      hiddenKinds.delete(statusKind);
       render();
     }
     for (let node = p.node; node; node = node.parentElement)

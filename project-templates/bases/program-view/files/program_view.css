@@ -382,6 +382,10 @@ table.files td.d {
   border-top: 1px solid #cfd3c7;
   padding-top: 1rem;
 }
+.status-hidden .program > .body,
+.status-hidden .program > summary .chip {
+  display: none;
+}
 .kind-panel {
   border: 0;
   padding: 0;

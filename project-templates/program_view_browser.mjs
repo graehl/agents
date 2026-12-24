@@ -72,6 +72,32 @@ try {
 			.count(),
 		0,
 	);
+	// Alone, a kind leaves program names and its rows; Status brings the rest back.
+	const status = page.getByRole("checkbox", { name: "Status", exact: true });
+	const statusParts = page.locator(
+		".program > .body:visible, .program > summary .chip:visible",
+	);
+	const shownPrograms = page.locator("details.program");
+	assert.equal(await statusParts.count(), 0);
+	const withDocuments = await shownPrograms.count();
+	assert.ok(await page.locator('[data-kind="Documents"] a:visible').count());
+	assert.equal(
+		await page.locator("#program-toc .tree a").count(),
+		withDocuments,
+	);
+	await status.check();
+	assert.ok((await statusParts.count()) > 0);
+	await status.uncheck();
+	// A link to a program left out for being empty brings Status back.
+	await solo.uncheck();
+	assert.equal(await shownPrograms.count(), 0);
+	await page.evaluate(() => {
+		location.hash = "#program-research-mt";
+	});
+	await page.locator("#program-research-mt").waitFor();
+	assert.ok(await status.isChecked());
+	await status.uncheck();
+	await solo.check();
 	await page.getByRole("checkbox", { name: "Sketches", exact: true }).check();
 	assert.equal(await page.locator(".kind-controls :checked").count(), 2);
 	assert.ok(await projectList.getByText("third", { exact: true }).isVisible());

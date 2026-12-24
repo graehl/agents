@@ -50,8 +50,14 @@ time for uncommitted and private files.
 The initial age cutoff is seven days. Enter a duration (`7`, `7d`, `12h`,
 `2w`) or a UTC date (`MM-DD` in the current year, or `YYYY-MM-DD`), or use the
 days slider. Older items and programs stay available behind counted folds.
-The **Show these kinds** checkboxes choose which file lists appear across programs.
-Right-click a kind to select it alone. **Expand all
+The **Show these kinds** checkboxes choose what appears across programs: each
+kind of file list, and **Status**, which is a program's description, links,
+last change, newest handoff, recent sessions and count chips. With Status off,
+programs with nothing of the shown kinds are left out too. Right-click a kind
+to select it alone: on Talks, that leaves program names with their talks.
+A talk is listed under the nearest program whose directory contains it, so one
+in a directory without its own `PROGRAM.md` belongs to the enclosing program;
+a program's Papers list also includes the papers of programs below it. **Expand all
 items** opens older content and every "N more" list for the selected kinds; **Reapply age cutoff**
 restores the selected age and kind settings. All documents remain searchable
 and expandable, including those beyond the initial preview limit.
