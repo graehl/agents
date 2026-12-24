@@ -28,6 +28,9 @@
   // A detour sits inside its parent's section, so only the first list is the beat's own.
   const notesOf = (beat) => [...$(beat.id).querySelector(".notes").children];
 
+  // A target is one element, or every element that says it is part of it.
+  const parts = (root, target) => root.querySelectorAll(`[id="${target}"], [data-part="${target}"]`);
+
   // ---- one slide ----------------------------------------------------------
 
   const sheet = new CSSStyleSheet();
@@ -57,13 +60,23 @@
       host,
       show(click) {
         for (const [target, state] of Object.entries(beat.states[click]))
-          Object.assign(root.getElementById(target).style, light[state]);
+          for (const part of parts(root, target)) Object.assign(part.style, light[state]);
       },
-      // Shrink a picture that is too tall for the slide. It can be measured only once shown.
+      // Shrink a picture that is too tall for the slide, and let words that leave it half
+      // empty grow. It can be measured only once shown.
       fit() {
         if (fitted || !host.offsetWidth) return;
         fitted = true;
         let scale = 1;
+        const height = () => picture.getBoundingClientRect().height;
+        const before = height();
+        // Taller than the zoom explains means that a line has broken anew.
+        const fits = () =>
+          body.scrollHeight <= 1080 && picture.scrollWidth <= picture.clientWidth &&
+          height() <= before * scale * 1.02;
+        if (!picture.querySelector("figure"))
+          while (scale < 1.35 && fits()) picture.style.zoom = scale += 0.05;
+        if (scale > 1 && !fits()) picture.style.zoom = scale -= 0.05;
         while (body.scrollHeight > 1080 && scale > 0.5) {
           scale -= 0.04;
           picture.style.zoom = scale;
@@ -312,7 +325,7 @@
   // Point at (or tap) a note to dim everything it is not about. Nothing moves.
   for (const pair of document.querySelectorAll("#read .pair")) {
     const notes = [...pair.querySelectorAll(".notes > li")];
-    const targets = (note) => note.dataset.at.split(" ").filter(Boolean).map($);
+    const targets = (note) => note.dataset.at.split(" ").filter(Boolean).flatMap((t) => [...parts(document, t)]);
     const all = [...new Set(notes.flatMap(targets))];
     let pinned = null;
     const point = (note) => {

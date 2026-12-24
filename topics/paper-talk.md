@@ -2,7 +2,7 @@
 
 > A talk is one `talk.md` beside its paper: headings are beats, pictures and
 > tables are on stage, bullets are what the speaker says, and `scripts/talk`
-> turns it into a click-through stage, a reading page and chat Markdown.
+> turns it into one HTML page, to read or to present, and chat Markdown.
 
 Topic: `paper-talk`
 Governs: writing, revising, building or reviewing a talk or slide deck about research
@@ -16,8 +16,7 @@ Build and troubleshoot a short slide+notes talk **before** drafting a venue
 manuscript or spending a long time iterating in outline prose
 ([`paper-outline`](paper-outline.md), [`paper-writing`](paper-writing.md)).
 When rescuing an over-packed or hard-to-follow draft, leave the manuscript
-stale and troubleshoot in `talk.md` + its unrolled review view (`steps.html` /
-`talk.html`) first. The talk format's bias toward one-comparison visuals,
+stale and troubleshoot in `talk.md` + its built page (`talk.html`) first. The talk format's bias toward one-comparison visuals,
 concrete specimens, and audience roleplay ("imagine saying this bullet while
 showing this slide") surfaces misprioritized claims, buried practical baselines,
 and missing controls much faster than prose or outline tables. Use the outline
@@ -90,28 +89,53 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
 
 - `#` is a main beat. `##` with `.down` is a detour from the beat above it.
   Give both an id, and keep ids when you reword or reorder.
-- Images, tables, formulas and paragraphs are **on stage**. Bullets are
+- Images, charts, tables, cards, formulas and paragraphs are **on stage**. Bullets are
   **spoken**: the audience never sees them, and each one is one click.
 - `[words]{at="target"}` lights a target while those words are said. Several
   targets are separated by spaces. A bullet with no target leaves the picture
-  as it was.
+  as it was. A list the audience should read goes inside a `:::` block.
+- Words, tables, bars and dots are written, not drawn. Color, outline and
+  highlight come from classes; see
+  [`slide-visuals`](slide-visuals.md#write-it-before-you-draw-it) and the
+  specimen, `~/agents/talk_build/specimen/talk.md`, which uses every one.
 - A target is a figure (`fades`), a part of an SVG figure (`fades.loss`, from
-  `<g id="loss">` in the file), a span (`[80%]{#equal}`), or a whole table row
-  when the span has `.row`. A target on a whole figure lights all of its parts.
+  `<g id="loss">` in the file), a series or row of a chart (`repair.average`), a span (`[80%]{#equal}`), a card, or a whole table row
+  or column when the span has `.row` or `.col`. A target on a whole figure lights all of its parts.
 - What a bullet names is hidden until that bullet. So a result cannot be read
   before it is said, and moving the bullet moves the reveal.
 - Alt text states what the picture shows, with its numbers. It is what `talk
   md` prints and what a screen reader says.
-- Math is `\( ... \)` and `\[ ... \]`. Both pages embed a math font when there is
+- Math is `\( ... \)` and `\[ ... \]`. The page embeds a math font when there is
   a formula. Prefer a word subscript to an accent or a prime, which are hard to
   see from the back of a room: \(v_{\text{typical}}\), not \(\tilde v\). A
   formula alone is a poor slide; pair it with numbers it produces.
 - A beat lists its detours under its picture, and a detour names its beat above
-  its title. Both are links, on the stage and in the notes.
+  its title. Both are links, on the slide and beside the notes.
 - Names use letters, digits, `-` and `_`, in the talk and in SVG part ids:
   write `fig-loss`, not `fig:loss`.
 - An image is a paragraph of its own, in SVG, PNG, JPEG, GIF or WebP. Raw
   HTML and footnotes are refused. A detour is the place for a footnote.
+
+### Charts
+
+Bars, lines and dots are written as numbers, and `talk` draws them. The type,
+spacing, colors and labels are already settled, and a better look later
+reaches every talk. The keys and when to use which form are in
+[`slide-visuals`](slide-visuals.md#charts-from-numbers).
+
+````markdown
+```{#repair .chart}
+form: lines
+title: Error rate as training goes on
+alt: Averaging then repairing reaches 18.0% in 1,000 steps; joint training 20.5% in 3,000.
+unit: "%"
+x: Training steps
+series:
+  - {id: joint, name: Joint training, role: rival, points: {500: 27.6, 3000: 20.5}}
+  - {id: average, name: "Average, then repair", role: focus, points: {0: 30.6, 1000: 18.0}}
+reference: {id: separate, name: Separate models, value: 16.4}
+```
+````
 
 ### Evidence
 
@@ -129,19 +153,20 @@ contains them. Nothing checks that a locator resolves yet.
 ```bash
 scripts/talk check TALK_DIR    # errors, warnings, open TBDs, speaking time
 scripts/talk md TALK_DIR --beat loss-fades   # one beat, for review in chat
-scripts/talk build TALK_DIR    # _build/{talk,steps,stage}.html (pure HTML/SVG)
+scripts/talk build TALK_DIR    # _build/talk.html, one file with every view
 scripts/talk shots TALK_DIR    # browser overflow check + per-click QA PNGs
 scripts/talk watch TALK_DIR    # rebuild on every change
 ```
 
-1. Write the beats and notes with `check` until it reports no errors.
+1. Write the beats and notes with `check` until it reports no errors. Read the
+   warnings too: `drawn-words` names a figure to write instead of draw.
 2. Run `shots` and **look at the images**, at least the first and last click of
    each beat. `shots` reports text that leaves the slide or its figure. It
    cannot see a missing glyph, a result shown too early, or a title that
    jumps. The pilot had all three, and `check` passed.
-3. Hand the user `talk.html` (pictures beside notes), `steps.html` (the stage
-   unrolled: every click beside what is said) and `stage.html?notes`, through
-   `ya-artifact grant`. Quote changed beats with `talk md`.
+3. Show the user `_build/talk.html`: `ya-artifact grant --no-commentary` opens
+   it in YA, and `build` itself states the file's project path. In your message
+   cite that path, not the artifact URL. Quote changed beats with `talk md`.
 4. Rebuild figures from their data script whenever the data changes, then
    search the notes and alt text for the old numbers.
 
@@ -149,16 +174,29 @@ Speaking time assumes 140 words a minute over the main beats. Detours are not
 counted. Leave room for pauses: the pilot's 3.5 minutes of words fill a
 5-minute slot.
 
-Both pages are single files that work with no network. The stage is played by
-Slipshow, an unmodified pinned release downloaded once and checked against its
-SHA-256. Its limits: detours come after the last main beat, because it plays
-one line of slides; and its player is GPL-3.0, so a published `stage.html`
-carries that license for the player.
+## The page
 
-Speaker notes are off unless the address asks for them: `stage.html?notes`
-shows them below the slide, `?notes=side` at its right, and `n` toggles them.
-The pane highlights the current note. Slipshow's own `s` opens a second window
-for two screens, which needs popups, so it does not work from a YA artifact link.
+`talk.html` is one file that works with no network. A bar at the top switches
+views, `×` hides it and `☰` brings it back. The address records the view and
+the place, so one link can open any of them:
+
+| View | Address | For |
+|---|---|---|
+| Reading | `talk.html#beat` | readers: each picture beside its notes, detours folded in place; also prints, and works without scripts |
+| Slides + notes | `talk.html?view=slides#beat.3` | readers who want the talk's pace, and rehearsing |
+| Every click | `talk.html?view=clicks` | authors checking what shows at each note |
+
+Add `&nav=off` to hide the bar and `&notes=off` to hide the notes. In the
+slides, → or Space goes on, ← goes back, ↓ opens a detour, `n` toggles the
+notes. Going on from the last note of a detour returns to where the talk was.
+
+**Present** (or `S`) opens a second window with the current slide, the next
+click, the notes and a clock, and leaves this window bare for the projector;
+either window moves both. It needs popups, which a YA artifact refuses, so
+open the file itself or its entry in the project browser. Presenting is still
+a sketch: it has been tested in a browser and never in front of an audience.
+
+The slides are played by the reveal.js inside the installed Quarto (MIT).
 
 ## Writing the notes
 

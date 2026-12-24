@@ -28,7 +28,23 @@
 .picture svg.chart text { letter-spacing: -0.02em; }
 .picture table { border-collapse: collapse; width: 100%; }
 .picture th, .picture td { padding: 0.5em 0.6em; border-bottom: 1px solid var(--rule); text-align: left; }
-.picture th { color: var(--muted); font-weight: 400; }
+.picture th { color: var(--muted); font-weight: 400; vertical-align: bottom; }
+.picture td { font-variant-numeric: tabular-nums; }
+.picture tr:is(.focus, .rival, .good, .wrong) { background: color-mix(in srgb, var(--role) 9%, #fff); }
+.picture tr:is(.focus, .rival, .good, .wrong) > td:first-child { box-shadow: inset 0.14em 0 var(--role); font-weight: 600; }
+.picture tr.context { color: var(--muted); }
+.bar { display: block; height: 0.42em; margin-top: 0.2em; border-radius: 0 0.12em 0.12em 0; background: var(--role, var(--context)); }
+.picture :is(td:has(.bar), th:has(.bars)) { text-align: left !important; }
+/* A cell's own role wins over its row's. */
+td:has(.focus) .bar { background: var(--focus); }
+td:has(.rival) .bar { background: var(--rival); }
+td:has(.good) .bar { background: var(--good); }
+td:has(.wrong) .bar { background: var(--wrong); }
+.picture blockquote { margin: 0 0 0.7em; padding-left: 0.8em; border-left: 0.14em solid var(--rule); }
+.picture blockquote p, .picture > p { margin: 0 0 0.5em; }
+.picture :is(ol, ul) { margin: 0 0 0.7em; padding-left: 1.3em; }
+.picture li { margin-bottom: 0.4em; }
+.picture .columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1em; align-items: stretch; margin-bottom: 0.65em; }
 .picture p:has(> .tbd) { margin: 0.6em 0; }
 .tbd {
   display: block;
@@ -39,30 +55,44 @@
   color: var(--ink);
 }
 .tbd::before { content: "TBD "; color: var(--todo); font-weight: 700; }
-/* The same colors for words, on slides and in notes. */
+/* The same colors for words, rows and cards, on slides and in notes.
+   Pandoc writes a .mark span as a mark element. */
+.focus { --role: var(--focus); }
+.rival { --role: var(--rival); }
+.good { --role: var(--good); }
+.wrong { --role: var(--wrong); }
+.context { --role: var(--context); }
+mark { color: inherit; padding: 0.05em 0.3em; border-radius: 0.25em; background: color-mix(in srgb, var(--role, #e0b000) 16%, #fff); }
+:is(span, mark):is(.focus, .rival, .good, .wrong) { color: var(--role); font-weight: 600; }
+span.context, .quiet { color: var(--muted); }
+span.outline { padding: 0.05em 0.35em; border: 0.08em solid var(--role, var(--ink)); border-radius: 0.3em; }
+.big { font-size: 2.4em; font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; }
+.sub, .label { display: block; color: var(--muted); font-size: 0.76em; font-weight: 400; line-height: 1.3; }
+.label { margin-top: 0.5em; }
 :is(.tone-focus, .tone-shrink) { color: var(--focus); font-weight: 600; }
 :is(.tone-rival, .tone-log) { color: var(--rival); font-weight: 600; }
 :is(.tone-good, .tone-back) { color: var(--good); font-weight: 600; }
 .tone-wrong { color: var(--wrong); font-weight: 600; }
 .tone-muted { color: var(--muted); font-weight: 600; }
-/* Native reflowable specimen/callout cards (no SVG text boxes needed). */
+/* A block of words. Its role colors the edge and the first line stays in ink. */
 .picture .card {
   padding: 0.65em 0.9em;
   margin: 0 0 0.65em;
-  border: 2px solid var(--card-accent, var(--rule));
-  border-left-width: 6px;
-  border-radius: 8px;
-  background: #f8fafc;
+  border-left: 0.2em solid var(--role, var(--rule));
+  border-radius: 0.15em;
+  background: color-mix(in srgb, var(--role, #8b9199) 7%, #fff);
 }
-.picture .card:last-child { margin-bottom: 0; }
+.picture .card.outline { border: 0.08em solid var(--role, var(--ink)); border-left-width: 0.2em; background: none; }
+.picture > .card:last-child, .picture .columns > .card { margin-bottom: 0; }
 .picture .card p { margin: 0.22em 0; overflow-wrap: anywhere; }
 .picture .card p:first-child { margin-top: 0; }
 .picture .card p:last-child { margin-bottom: 0; }
 .picture .card .card-muted { color: var(--muted); }
-:is(.accent-focus, .accent-shrink) { --card-accent: var(--focus); }
-:is(.accent-rival, .accent-log) { --card-accent: var(--rival); }
-:is(.accent-good, .accent-back) { --card-accent: var(--good); }
-.accent-wrong { --card-accent: var(--wrong); }
-.accent-muted { --card-accent: var(--muted); }
+/* The roles' names in the first talks. */
+:is(.accent-focus, .accent-shrink) { --role: var(--focus); }
+:is(.accent-rival, .accent-log) { --role: var(--rival); }
+:is(.accent-good, .accent-back) { --role: var(--good); }
+.accent-wrong { --role: var(--wrong); }
+.accent-muted { --role: var(--muted); }
 /* A formula starts where the text does; browsers center it. */
 .picture math[display="block"] { width: fit-content; margin: 0.4em 0; padding: 0.25em 0; }

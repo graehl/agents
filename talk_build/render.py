@@ -9,8 +9,16 @@ import re
 from html import escape
 from pathlib import Path
 
-from talk_build import fonts, mathfont, reveal
-from talk_build.deck import Beat, Deck, DeckError, Figure, fragments, lighting
+from talk_build import fonts, mathfont, reveal, table
+from talk_build.deck import (
+    Beat,
+    Deck,
+    DeckError,
+    Figure,
+    dom_id,
+    fragments,
+    lighting,
+)
 
 ASSETS = Path(__file__).resolve().parent
 # The look of each lighting state on a slide. "future" is blurred, so the audience
@@ -32,10 +40,6 @@ TONES = {
 DRAWN_TONES = re.compile("|".join(TONES), re.I)
 
 
-def dom_id(target: str) -> str:
-    return "t-" + target.replace(".", "--")
-
-
 def themed(svg: str) -> str:
     """Let a hand-drawn figure follow the theme: these are the colors that figures
     drew the talk's tones with before the tones could change."""
@@ -51,6 +55,7 @@ def inline_svg(figure: Figure, ident: str) -> str:
     prefix = ident + "--"
     ids = sorted(re.findall(r"""\bid=["']([^"']+)["']""", svg), key=len, reverse=True)
     svg = re.sub(r"""\bid=(["'])([^"']+)\1""", rf'id="{prefix}\2"', svg)
+    svg = re.sub(r'\bdata-part="([^"]+)"', rf'data-part="{prefix}\1"', svg)
     svg = re.sub(r"""href=(["'])#([^"']+)\1""", rf'href="#{prefix}\2"', svg)
     svg = re.sub(r"""url\((["']?)#([^)"']+)\1\)""", rf"url(#{prefix}\2)", svg)
 
@@ -88,7 +93,7 @@ class Html:
         groups: list[list] = []
         for beat in deck.beats:
             groups.append([{"t": "Plain", "c": beat.title}])
-            groups += [[block] for block in beat.stage_blocks()]
+            groups += [[block] for block in table.dress(beat.stage_blocks())]
             groups += [n.blocks for n in beat.notes]
         made = iter(fragments(groups, "-t", "html", "--mathml", "--wrap=none"))
         self.unnamed = 0
@@ -106,7 +111,7 @@ class Html:
             self.stage[beat.id] = "\n".join(shown)
             self.notes[beat.id] = [next(made) for _ in beat.notes]
 
-            ids = set(re.findall(r'\bid="([^"]+)"', self.stage[beat.id]))
+            ids = set(re.findall(r'\b(?:id|data-part)="([^"]+)"', self.stage[beat.id]))
             lost = {t for n in beat.notes for t in n.targets if dom_id(t) not in ids}
             if lost:
                 raise DeckError(
@@ -120,13 +125,8 @@ class Html:
 
     @staticmethod
     def named(html: str, beat: Beat) -> str:
-        """Give targets their page ids; a .row span names the table row it is in."""
+        """Give targets their page ids."""
         for name in filter(None, beat.names):
-            row = re.compile(
-                rf'<tr([^>]*)>((?:(?!</tr>).)*?)<span id="{re.escape(name)}" class="row">',
-                re.S,
-            )
-            html = row.sub(rf'<tr id="{dom_id(name)}"\1>\2<span>', html)
             html = html.replace(f'id="{name}"', f'id="{dom_id(name)}"')
         return html
 
@@ -180,7 +180,7 @@ def outline(deck: Deck, html: Html) -> str:
     count = f"{len(main)} slide{'s' * (len(main) != 1)}"
     count += f", {down} detail{'s' * (down != 1)}" if down else ""
     return (
-        f'<details class="outline"><summary>Contents ({count})</summary>'
+        f'<details class="contents"><summary>Contents ({count})</summary>'
         f"<ol>{items}</ol></details>"
     )
 

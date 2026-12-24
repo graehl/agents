@@ -1007,21 +1007,21 @@ and how to author in it are `topics/paper-talk.md`; code is `talk_build/`.
 **CLI**: `talk check|md|build|shots|watch <talk.md or its directory>`; `md`
 takes `--beat ID`. It is acli with `complete`. It needs Quarto (for its
 Pandoc); `shots` also needs `uv` and downloads Playwright 1.58.0 if absent,
-using a Chromium already in `~/.cache/ms-playwright` when there is one. The
-first `build` downloads Slipshow 0.13.0 to `~/.local/share/slipshow` and
-refuses it if the SHA-256 differs. The first talk with a formula does the same
-for STIX Two Math 2.13b171, which both pages then embed (about 0.7 MB).
+using a Chromium already in `~/.cache/ms-playwright` when there is one.
+reveal.js comes from the installed Quarto and Inter from `talk_build/fonts/`.
+The first talk with a formula downloads STIX Two Math 2.13b171, refuses it if
+the SHA-256 differs, and embeds it (about 0.7 MB).
 
 **Post-conditions**:
 - `check` writes nothing; it exits 1 when any problem is an error, and 0 with
   only warnings or open TBD items;
-- `build` writes `_build/talk.html`, `_build/steps.html` (pure vector HTML/SVG
-  stage unrolled one click per row with expandable detours), `_build/stage.html`
-  and `_build/talk.receipt.json` (input and output hashes) beside the source.
-  Each page is complete before it replaces the old one, loads nothing from
-  the network, and contains no `ref:` comment. Any error stops it with exit 3
-  and leaves the old pages. `stage.html?notes` shows the speaker notes below
-  the slide and `?notes=side` beside it;
+- `build` writes `_build/talk.html`, holding every view, and
+  `_build/talk.receipt.json` (input and output hashes) beside the source, and
+  states the page's project path as acli commentary (`--no-commentary` stops
+  that). The page is complete before it replaces the old one, loads nothing
+  from the network, and contains no `ref:` comment. Any error stops it with
+  exit 3 and leaves the old page. It removes the `steps.html` and `stage.html`
+  of older builds;
 - `shots` builds, replaces the QA PNGs in `_build/shots/`, one per click, and
   exits 1 if a page raised an error, asked for the network, or has text outside
   the slide or its figure. It does not judge how a slide looks.

@@ -6,11 +6,13 @@ import re
 from collections import Counter
 
 from talk_build.deck import (
+    CLASSES,
     NAME,
     SPOKEN_WORDS_PER_MINUTE,
     Beat,
     Deck,
     Figure,
+    attributes,
     plain,
     walk,
 )
@@ -20,7 +22,26 @@ PICTURES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
 def svg_ids(figure: Figure) -> set[str]:
-    return set(re.findall(r'<g\b[^>]*?\bid="([^"]+)"', figure.svg()))
+    svg = figure.svg()
+    ids = re.findall(r'<g\b[^>]*?\bid="([^"]+)"', svg)
+    return {*ids, *re.findall(r'\bdata-part="([^"]+)"', svg)}
+
+
+def could_be_written(figure: Figure) -> str:
+    """What to write instead of a drawing that only sets words, bars or dots."""
+    if figure.drawn or figure.by_hand or not figure.is_svg():
+        return ""
+    svg = figure.svg()
+    count = {t: len(re.findall(rf"<{t}\b", svg)) for t in ("text", "rect", "circle")}
+    freehand = re.search(r"<(?:image|ellipse|polygon)\b", svg)
+    curves = len(re.findall(r'\bd="[^"]*[CcSsQqAa]', svg))
+    if freehand or count["text"] < 6 or curves > 2:
+        return ""
+    if count["circle"] >= 3:
+        return "a .chart block (form: dots or lines) can draw this from its numbers"
+    if len(re.findall(r"<(?:path|polyline)\b", svg)) <= 8:
+        return "this is a table or a list; write it in Markdown, with .bars for bars"
+    return ""
 
 
 def tbds(beat: Beat) -> list[str]:
@@ -93,6 +114,12 @@ def problems(deck: Deck) -> list[dict]:
                 report("error", beat, "missing-figure", f"no file {figure.src}")
             elif figure.is_svg():
                 parts[figure.id] = svg_ids(figure)
+            if figure.is_svg() and (figure.drawn or figure.src.is_file()):
+                instead = could_be_written(figure)
+                if instead:
+                    report(
+                        "warning", beat, "drawn-words", f"{figure.src.name}: {instead}"
+                    )
             if not figure.alt:
                 report("error", beat, "no-alt", f"{figure.src.name} needs alt text")
         targets = {t for n in beat.notes for t in n.targets}
@@ -115,6 +142,13 @@ def problems(deck: Deck) -> list[dict]:
         for name in beat.names:
             if name and name not in spoken_of and not beat.is_tbd(name):
                 report("warning", beat, "unmentioned", f"no note points at #{name}")
+        if not beat.stage:
+            message = "the slide is blank: bullets are only spoken, so show something"
+            report("warning", beat, "empty-slide", message)
+        for item in walk([beat.stage_blocks(), [n.blocks for n in beat.notes]]):
+            if item["t"] in ("Span", "Div"):
+                for name in set(attributes(item)[1]) - CLASSES:
+                    report("warning", beat, "unknown-class", f".{name} has no look")
         if not beat.notes:
             report("error", beat, "no-notes", "nothing is said on this beat")
         for index, note in enumerate(beat.notes, 1):

@@ -34,7 +34,111 @@ form and color, use the `dataviz` skill where it is installed.
   to about five rows. Highlight whole rows. If only one cell is highlighted,
   the rest of its row can give the answer away.
 
+## Write it before you draw it
+
+Words, numbers in rows, bars and dots are written in `talk.md`, never drawn as
+an SVG or a picture. Written, they wrap on a phone, keep one type size and one
+set of colors, can be searched, and their numbers are checked against the
+notes. Of the first 21 figures drawn by hand in two talks, 9 were tables or
+bars with every word placed by coordinates, and they looked it.
+
+Each look below is on a slide of the specimen,
+[`talk_build/specimen/talk.md`](../talk_build/specimen/talk.md). Read its
+source beside its pictures: `talk shots ~/agents/talk_build/specimen`.
+
+| You were about to draw | Write | Specimen beat |
+|---|---|---|
+| a grid of numbers with a bar under each | a table with `.bars` on the column heads | `#bars-in-a-table`, `#bars-by-row` |
+| two bar panels, such as clean and noisy | the same: one `.bars` column for each panel | `#bars-by-row` |
+| boxes of text, quoted examples, before and after | `::: {.card .good}` blocks | `#before-and-after` |
+| one to three large numbers | `[18]{.big}` in cards inside `:::: {.columns}` | `#headline-numbers` |
+| steps, or bullets the audience reads | a list inside `::: {#steps}` | `#visible-list` |
+| bars with one measure | `.chart`, `form: bars` | `#bars` |
+| a quantity that changes | `.chart`, `form: lines` | `#lines` |
+| several methods on several tasks; ranges over seeds | `.chart`, `form: dots` | `#dots`, `#ranges` |
+| a mechanism, a flow, a map | an SVG, following [Drawing it](#drawing-it) | |
+
+`talk check` reports a drawing that should have been written (`drawn-words`).
+If it is wrong about one, mark the image `.by-hand`.
+
+### Emphasis
+
+A **role** says what a thing is to the argument, and the color follows. Roles
+work the same on words, rows, cards and chart items:
+
+| Role | Is |
+|---|---|
+| `.focus` | what the talk argues for |
+| `.rival` | what it is compared with |
+| `.good`, `.wrong` | a right and a wrong outcome |
+| `.context` | everything else, in gray |
+
+Give a thing the same role on every slide, and keep to one `.focus` where you
+can. A card that ends well is `.good` even when it began with a failure: the
+role is about what is in it, and is never picked for its hue.
+
+On words, in brackets: `[29.0%]{.focus}` colors, `[worst]{.wrong .outline}` puts a
+box around, `[fifth council]{.wrong .mark}` shades behind, `[aside]{.quiet}` grays,
+`[30 hours each]{.sub}` is a small second line, and `[Said]{.label}` a small
+heading above a quotation. `**bold**` stays in ink. One or two of these on a
+slide are emphasis; six are noise.
+
+On a table, from inside a cell:
+
+- `[One merged model]{#one .row .focus}` names its row as a target and tints it.
+- `[Averaged]{#averaged .col}` in the head names the cells below as a target.
+  The head itself stays readable.
+- `[Noisy]{.bars}` in the head draws each number below as a bar from zero. Bars of
+  the same unit share one scale across columns. A cell with no number has none.
+
+A card takes a role for its edge, and `.outline` for a box around it.
+Text on a slide grows a little when there is room and shrinks when there is
+not, so do not set sizes.
+
+### Converting a talk that has drawn tables
+
+1. Run `talk check` and list the `drawn-words` and `empty-slide` warnings.
+2. Take the numbers from the data file the figure was drawn from, not from the
+   picture. Keep the beat's id, notes and `ref:`.
+3. Rewrite it by the table above. Row and part ids change, so update each
+   `at="..."`: `at="fig.part"` becomes `at="row-id"` for a table, and stays
+   `at="chart.item"` for a chart.
+4. Replace `.tone-log`, `.accent-shrink` and the like by the role that is meant.
+   The old names still work, but they say a hue of one particular talk.
+5. Run `talk shots`, look at the first and last click of each changed beat, then
+   delete drawings and scripts that nothing uses, if they are yours.
+
+## Charts from numbers
+
+A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
+
+| Key | Holds |
+|---|---|
+| `form` | `bars`, `lines` or `dots` |
+| `title` | what is measured, in the speaker's words; the claim is the slide's title |
+| `alt` | what the chart shows, with its numbers |
+| `unit` | `"%"`, `×`, or a word set after each value |
+| `rows` (bars, dots) | `{id, name, note, role, value}`; `note` is a small second line |
+| `series` (lines) | `{id, name, role, points: {x: y}}` |
+| `series` (dots, optional) | `{id, name, role}`; then a row has `values: {series-id: value}` |
+| `reference` | `{id, name, value}`: the line that gives the rest meaning |
+| `max` (bars); `scale: {min, max}` (dots); `x`, `y: {min, max}` (lines) | the scale, when the default does not suit |
+
+- `bars` compares separate things and always starts at zero. `lines` and `dots`
+  need not, so say so when a gap looks larger than it is.
+- In `dots`, `[11.9, 11.3, 12.6]` in place of a value is the value, then the
+  lowest and highest seen. Say in the title what the range is.
+- With several series in `dots`, point at series or at rows, not at both.
+- Quote a name that contains a comma or a colon.
+
 ## Drawing it
+
+- Only for what cannot be written. Use the chart's colors: `fill="var(--focus)"`, `--rival`,
+  `--good`, `--wrong`, `--context`, with `--ink` and `--muted` for words. Color
+  the marks and leave the words in ink. These are checked for color-blind
+  viewers and as text on white; a new hue is not.
+- Set no `font-family`: the page supplies Inter, about 5% wider than Arial, so
+  leave that much room beside a label placed by measurement.
 
 - Draw at the size it is shown (the stage is 1600 wide in these figures), with
   no text under 30 px and key numbers at 38 px or more.
@@ -45,9 +149,7 @@ form and color, use the `dataviz` skill where it is installed.
 - Draw the reference that gives a number meaning: a coin flip, no filter, or
   the perfect filter.
 - **Give each idea one color for the whole talk**, and repeat the distinction
-  in words or position, for color-blind viewers and bad projectors. The pilot
-  uses orange for wrong labels, blue for the method, and gray for everything
-  else.
+  in words or position, for color-blind viewers and bad projectors.
 - Show the spread over runs once there is more than one run. A shaded band
   reads better at a distance than error bars. With one run, say so.
 - Avoid symbol characters such as ✗ or ⚑ in SVG text. A machine without the

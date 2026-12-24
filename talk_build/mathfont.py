@@ -1,4 +1,4 @@
-"""The math font both pages carry, so a formula looks the same on every machine.
+"""The math font the page carries, so a formula looks the same on every machine.
 
 Browsers set MathML in whatever math font is installed, and accents, primes and
 tall parentheses go wrong without a good one. STIX Two Math is under the SIL

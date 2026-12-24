@@ -32,7 +32,7 @@ Paths are relative to the owning program's directory.
 | Current focus | `ROOT.md`; its first `## ` heading is the focus |
 | Paper proposals | `paper-proposals.md`, `paper-proposals/<form>-<focus>.md` |
 | Papers | `papers/<slug>/index.qmd` (built project), `papers/<slug>.md` (outline) |
-| Talks | `talk/talk.md` or another `talk*.md`; `talk build` writes `_build/{talk,steps,stage}.html` beside it |
+| Talks | `talk/talk.md` or another `talk*.md`; `talk build` writes `_build/talk.html` beside it |
 | Field surveys | `surveys/<field>/survey.md`, `surveys/<field>/related-work/papers.yaml` |
 | Participant dossiers | `people/<slug>.md` (repository-browsed; not surfaced separately in `program_view.py`) |
 | Intellectual fields | `fields/<slug>.md` (repository-browsed; not surfaced separately in `program_view.py`) |

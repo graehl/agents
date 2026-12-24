@@ -1,4 +1,4 @@
-"""Draw the two charts most slides need from their numbers.
+"""Draw the charts most slides need from their numbers.
 
 A `.chart` block in talk.md gives series, values and roles; type, spacing,
 label placement and color are decided here, once, so every talk gets the same
@@ -12,14 +12,16 @@ import math
 from html import escape
 
 WIDTH = 1700
+# What a thing is to the argument. Charts, words, rows and cards share these colors.
 ROLES = ("focus", "rival", "good", "wrong", "context")
 NAME, VALUE, SMALL = 36, 38, 30  # type sizes: a name, a value, an axis
 KEYS = {
     "bars": {"form", "title", "alt", "unit", "max", "rows", "reference"},
     "lines": {"form", "title", "alt", "unit", "x", "y", "series", "reference"},
+    "dots": {"form", "title", "alt", "unit", "scale", "series", "rows", "reference"},
 }
 
-ITEM_KEYS = {"id", "name", "role", "note", "value", "points"}
+ITEM_KEYS = {"id", "name", "role", "note", "value", "values", "points"}
 
 
 class ChartError(ValueError):
@@ -252,7 +254,7 @@ def lines(spec: dict) -> tuple[list[str], int]:
         if reference:
             others.append([(left_x, reference["value"]), (right_x, reference["value"])])
         for base in (y - 20, y + 48):  # above the end, else below it
-            box = (base - VALUE, base + 12)
+            box = (base - 0.75 * VALUE, base + 10)
             if (
                 box[0] > top
                 and box[1] < bottom
@@ -291,9 +293,12 @@ def lines(spec: dict) -> tuple[list[str], int]:
         name, value = ends[i]
         if i not in heights:
             x, y = inside[i]
-            return [
+            return [  # on a white edge, since a grid line may pass behind the words
+                '<g stroke-width="10" stroke-linejoin="round" '
+                'style="stroke:#fff;paint-order:stroke">',
                 text(x, y, value, VALUE, weight=700),
                 text(x + width(value, VALUE) + 16, y, name, SMALL, tone="muted"),
+                "</g>",
             ]
         lead = ""
         if (
@@ -342,6 +347,125 @@ def lines(spec: dict) -> tuple[list[str], int]:
     return out, height
 
 
+def dots(spec: dict) -> tuple[list[str], int]:
+    """Rows of dots on one scale, each with the range it was seen in when given."""
+    unit, rows, scale = spec.get("unit", ""), spec["rows"], spec.get("scale") or {}
+    series = spec.get("series")
+    if series and not all(s.get("id") for s in series):
+        raise ChartError("series: each needs an id, which the rows' values name")
+    if series and len(series) > 4:
+        raise ChartError("series: at most four can be told apart; split the slide")
+
+    def seen(row: dict) -> list[tuple[dict, list[float]]]:
+        """What to color each dot by, and its [value, low, high]."""
+        given = [(row, row.get("value"))]
+        if series:
+            values = row.get("values")
+            known = {s["id"]: s for s in series}
+            if not isinstance(values, dict) or not values or set(values) - set(known):
+                raise ChartError(
+                    f"{row['name']}: values must be {{{', '.join(known)}}}"
+                )
+            given = [(known[k], v) for k, v in values.items()]
+        found = []
+        for item, value in given:
+            three = value if isinstance(value, list) else [value] * 3
+            reals(three, row["name"])
+            if len(three) != 3 or not three[1] <= three[0] <= three[2]:
+                raise ChartError(f"{row['name']}: give a value, or [value, low, high]")
+            found.append((item, three))
+        return found
+
+    shown = [seen(row) for row in rows]
+    reference = spec.get("reference")
+    extra = reals([reference.get("value")], "reference") if reference else []
+    every = [v for row in shown for _, three in row for v in three] + extra
+    places = decimals([three[0] for row in shown for _, three in row] + extra)
+    low, high = scale.get("min", min(every)), scale.get("max", max(every))
+    if low > min(every) or high < max(every) or low >= high:
+        raise ChartError(f"scale: {low} to {high} does not hold every value")
+    names = max(
+        max(width(str(r["name"]), NAME), width(r.get("note", ""), SMALL)) for r in rows
+    )
+    left = min(names + 60, WIDTH * 0.5)
+    widest = max(width(number(v, unit, places), VALUE) for v in every)
+    right = WIDTH - (widest / 2 if series else widest + 56)
+    pitch = max(min(116, 640 / len(rows)), 92 if series else 56)
+    out, top = [], 0.0
+
+    def px(value: float) -> float:
+        return left + (value - low) / (high - low) * (right - left)
+
+    if series:
+        x = left
+        for item in series:
+            out.append(
+                f'<circle cx="{x + 11:.0f}" cy="24" r="11" style="fill:{color(item)}"/>'
+                + text(x + 32, 35, item["name"], SMALL)
+            )
+            x += width(item["name"], SMALL) + 80
+        top = 64
+    if reference:
+        words = f"{reference['name']}: {number(reference['value'], unit, places)}"
+        half = width(words, SMALL) / 2
+        at = min(max(px(extra[0]), half), WIDTH - half)
+        out.append(text(at, top + 26, words, SMALL, tone="muted", anchor="middle"))
+        top += 44
+    bottom = top + pitch * len(rows)
+    for t in ticks(low, high):
+        out.append(
+            f'<path d="M{px(t):.1f} {top:.0f}V{bottom:.0f}" stroke-width="2" style="stroke:var(--rule)"/>'
+            + text(
+                px(t),
+                bottom + 40,
+                number(t, unit),
+                SMALL,
+                tone="muted",
+                anchor="middle",
+            )
+        )
+    if reference:
+        out.append(
+            group(
+                reference,
+                [
+                    f'<path d="M{px(extra[0]):.1f} {top:.0f}V{bottom:.0f}" stroke-width="3" '
+                    'stroke-dasharray="10 7" style="stroke:var(--muted)"/>'
+                ],
+            )
+        )
+    for i, (row, found) in enumerate(zip(rows, shown, strict=True)):
+        y = top + pitch * (i + 0.5) + (14 if series else 0)
+        note = row.get("note")
+        marks = [text(0, y + (-4 if note else 12), row["name"], NAME, weight=600)]
+        if note:
+            marks.append(text(0, y + 32, note, SMALL, tone="muted"))
+        words = [number(three[0], unit, places) for _, three in found]
+        gap = max(width(w, SMALL) for w in words) + 8
+        above = spread([px(three[0]) for _, three in found], gap, left, right)
+        for (item, (value, least, most)), word, label_x in zip(
+            found, words, above, strict=True
+        ):
+            mark = ""
+            if least < most:
+                mark = (
+                    f'<path d="M{px(least):.1f} {y:.1f}H{px(most):.1f}" stroke-width="7" '
+                    f'stroke-linecap="round" opacity="0.45" style="stroke:{color(item)}"/>'
+                )
+            mark += (
+                f'<circle cx="{px(value):.1f}" cy="{y:.1f}" r="13" stroke-width="4" '
+                f'style="fill:{color(item)};stroke:#fff"/>'
+            )
+            if series:
+                mark += text(label_x, y - 24, word, SMALL, weight=600, anchor="middle")
+                mark = f'<g data-part="{escape(str(item["id"]))}">{mark}</g>'
+            else:
+                mark += text(right + 40, y + 13, word, VALUE, weight=700)
+            marks.append(mark)
+        out.append(group(row, marks))
+    return out, math.ceil(bottom + 56)
+
+
 def draw(source: str) -> tuple[str, str]:
     """The SVG and the alt text of one `.chart` block."""
     try:
@@ -358,12 +482,16 @@ def draw(source: str) -> tuple[str, str]:
     unknown = set(spec) - KEYS[form]
     if unknown:
         raise ChartError(f"{', '.join(sorted(unknown))}: not a key of {form}")
-    items = spec.get("rows" if form == "bars" else "series")
+    items = spec.get("series" if form == "lines" else "rows")
     if not isinstance(items, list) or not items:
         raise ChartError(
-            f"{form} needs a list of {'rows' if form == 'bars' else 'series'}"
+            f"{form} needs a list of {'series' if form == 'lines' else 'rows'}"
         )
-    for item in [*items, *([spec["reference"]] if spec.get("reference") else [])]:
+    beside = spec.get("series") if form == "dots" else None
+    if beside is not None and not isinstance(beside, list):
+        raise ChartError("series: give a list")
+    reference = [spec["reference"]] if spec.get("reference") else []
+    for item in [*items, *(beside or []), *reference]:
         if not isinstance(item, dict) or not item.get("name"):
             raise ChartError("every series, row and reference needs a name")
         stray = set(item) - ITEM_KEYS
@@ -372,7 +500,7 @@ def draw(source: str) -> tuple[str, str]:
                 f"{item['name']}: {', '.join(map(str, stray))} is not a key; "
                 "quote a name that has a comma"
             )
-    body, height = (bars if form == "bars" else lines)(spec)
+    body, height = {"bars": bars, "lines": lines, "dots": dots}[form](spec)
     head = 0
     if spec.get("title"):
         head = 74

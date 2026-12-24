@@ -494,10 +494,11 @@ Main focus is a workflow that yields **better-written, talk-ready conference
 papers**; auto-YouTube is the high-priority ancillary target.
 
 1. **Stage 1 — authoring and static views (main focus).** Built and piloted:
-   the source format, a Slipshow stage, a reading page with detours in place,
-   and browser photographs of every click. Remaining: our own stage player
-   (3-key `Back`/`Forward`/`Down`), comments pinned to a part of a picture,
-   and live refresh in an open pane.
+   the source format, charts from numbers, one page with a reading view,
+   slides beside notes and every click, a speaker window (reveal.js), and
+   browser photographs of every click. Remaining: comments pinned to a part
+   of a picture, live refresh in an open pane, tables with roles like the
+   charts', slide PDF export, and a real talk given from it.
 2. **Stage 2 — Bullet-first performance & auto-YouTube (high-priority
    ancillary):** bullet-first `speakerNotes` → realized/spoken narration
    (supervised out-loud human read-through with in-stream meta-asides +
@@ -534,9 +535,6 @@ still proposed.
 
 Next, in rough order of value:
 
-- **Our own stage player**, as one pinned prebuilt file, so that `Down` opens a
-  detour in place and `Back` returns, `#beat/step` links work, and the reading
-  page and stage share one runtime. Slipshow plays detours after the talk.
 - **General YA support, not specific to talks:** refresh an open artifact when
   its file changes and keep the URL fragment.
 - **Reference checking:** resolve `ref:` paths and JSON pointers, and compare

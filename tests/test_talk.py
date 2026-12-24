@@ -447,7 +447,9 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert seen["down"] == ["slides", "?view=slides#how"]
     assert seen["after_detour"] == ["slides", "?view=slides#fades.3"]
     assert seen["clicks"] == ["clicks", "?view=clicks#fades.3"]
-    assert seen["frames"] == 1 + 5 + 2  # the title, then each beat before and at its notes
+    assert (
+        seen["frames"] == 1 + 5 + 2
+    )  # the title, then each beat before and at its notes
     assert seen["reading"] == ["read", "#fades"]
     assert seen["bar_hidden"] and seen["bar_hidden_after_reload"]
     # Under YA's artifact policy a second window is refused, and the page says so.
@@ -460,3 +462,77 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
         "bare": True,
     }
     assert seen["stepped"] == ["fades.3", "fades.3"]
+
+
+def test_the_specimen_shows_every_mark_and_has_no_problems():
+    path = REPO / "talk_build/specimen/talk.md"
+    deck_ = deck.load(path)
+    assert not check.problems(deck_)
+    unseen = deck.CLASSES - deck.OLD_LOOKS - {"tbd", "context"}
+    assert not [name for name in unseen if f".{name}" not in path.read_text()]
+    assert all(f"form: {form}" in path.read_text() for form in chart.KEYS)
+
+
+TABLE = """---
+title: T
+---
+
+# Merging works {#a}
+
+| Rate | [Clean]{#clean .col .bars} | [Size]{.bars} |
+|:--|:--|--:|
+| [Stock]{#stock .row} | 20.0% [worst]{.outline .wrong} | 1,000 MB |
+| [Merged]{#merged .row .focus} | 10.0% | 500 MB |
+| [Unknown]{#none .row} | — | 250 MB |
+
+- [Clean.]{at="clean"}
+- [Rows.]{at="stock merged none"}
+
+<!-- ref: x -->
+"""
+
+
+def test_a_table_draws_its_numbers_and_lights_rows_and_columns(talk):
+    deck_ = talk(TABLE)
+    assert not check.problems(deck_)
+    html = render.page(deck_)
+    # Each unit has its own scale, and the longest bar is the same length in each.
+    lengths = re.findall(r'class="bar" style="width:([\d.]+)em"', html)
+    assert [float(x) for x in lengths] == [9, 9, 4.5, 4.5, 2.25]
+    assert re.search(
+        r'<tr[^>]*id="t-merged"[^>]*class="[^"]*focus|'
+        r'<tr[^>]*class="[^"]*focus[^"]*"[^>]*id="t-merged"',
+        html,
+    )
+    assert html.count("<td") and html.count('data-part="t-clean"') == 3
+    assert "bar" not in render.markdown(deck_)
+    with pytest.raises(deck.DeckError, match="zero"):
+        render.page(talk(TABLE.replace("10.0%", "-10.0%")))
+
+
+def test_a_drawing_of_words_or_dots_is_named_unless_meant(talk, tmp_path):
+    words = "".join(f"<text>{i}</text>" for i in range(6))
+    source = TALK.replace(".row", ".row .shiny")
+    for marks, advice in (("<rect/>" * 3, "Markdown"), ("<circle/>" * 3, "dots")):
+        talk_ = talk(source)
+        svg = SVG.replace("</svg>", words + marks + "</svg>")
+        (tmp_path / "curve.svg").write_text(svg)
+        found = {p["code"]: p["message"] for p in check.problems(talk_)}
+        assert advice in found["drawn-words"]
+        assert ".shiny" in found["unknown-class"]
+    meant = talk(TALK.replace("{#curve}", "{#curve .by-hand}"))
+    assert "drawn-words" not in codes(check.problems(meant), "warning")
+
+
+def test_a_slide_with_only_bullets_is_reported_blank(talk):
+    talk_ = talk("---\ntitle: T\n---\n\n# Said only {#a}\n\n- Words.\n")
+    assert "empty-slide" in codes(check.problems(talk_), "warning")
+
+
+def test_dots_need_a_value_inside_its_range():
+    spec = (
+        "form: dots\nalt: A.\nrows: [{name: A, value: [5, 4, 6]}, {name: B, value: 9}]"
+    )
+    assert chart.draw(spec)[0].count("<circle") == 2
+    with pytest.raises(chart.ChartError, match="low, high"):
+        chart.draw(spec.replace("5, 4, 6", "5, 6, 7"))

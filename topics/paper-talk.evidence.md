@@ -97,3 +97,27 @@ Contributing-model: 4-neon-high
   questioning autoregressive decoder vs encoder memorization spawned selective
   move-back probes). Recording `[?]` directly in notes keeps those leads
   visible so cheap confirmation/disconfirmation runs happen before paper freeze.
+
+## 2026-12-24 — one page, reveal.js in place of Slipshow, charts from numbers
+
+Contributing-model: opus-5.6
+
+- **Directives (graehl, 2026-12-24):** the reader and viewer experience comes
+  first, and presenting may stay a sketch; all views may share one static file
+  with a bar that can be dismissed, reachable from a single link; default to
+  `talk.html`, with slides beside notes as the other view advised for readers;
+  "there is no reason to use slipshow", and reveal "sounds much more plausible
+  as a technical shortcut"; the build should state the file's project path,
+  since the artifact link was not the one wanted; figures had subpar type and
+  "arbitrary and primary" colors, so common cases may carry data with a hinted
+  look.
+- **Why reveal.js:** it already ships in the Quarto the build needs, is MIT,
+  nests detours below a slide, and has a speaker window. Slipshow played
+  detours after the last beat and was GPL-3.0.
+- **Why roles:** both talks used Tailwind primaries per idea. The palette was
+  searched for text contrast of at least 4.5 and passes the `dataviz` all-pairs
+  checks except a warning between green and brick (color-blind distance 6.3), so
+  those two always need words as well.
+- **Checked:** 74 and 95 slide images of the two talks without an error, a
+  network request or overflowing text; Inter's extra width made two
+  hand-placed labels collide until hand-drawn text was set tighter.

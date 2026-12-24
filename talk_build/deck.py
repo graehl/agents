@@ -24,6 +24,19 @@ SPOKEN_WORDS_PER_MINUTE = 140
 # A target becomes an HTML id, a CSS selector and a script string, and "." splits
 # a figure from its part, so names keep to characters that are safe in all four.
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
+LOOKS = {"quiet", "outline", "mark", "big", "sub", "label", "card", "columns"}
+TABLE_MARKS = {"row", "col", "bars"}
+OLD_LOOKS = {"card-muted"} | {
+    f"{kind}-{name}"
+    for kind in ("tone", "accent")
+    for name in (*chart.ROLES, "shrink", "log", "back", "muted")
+}
+CLASSES = {*chart.ROLES, *LOOKS, *TABLE_MARKS, *OLD_LOOKS, "tbd"}
+
+
+def dom_id(target: str) -> str:
+    """The page id of a target; the first part keeps it clear of the beats' ids."""
+    return "t-" + target.replace(".", "--")
 
 
 class DeckError(ValueError):
@@ -36,6 +49,7 @@ class Figure:
     src: Path
     alt: str
     drawn: str = ""  # the SVG itself, for a chart given by its numbers
+    by_hand: bool = False  # the author says this has to be a drawing
 
     def is_svg(self) -> bool:
         return bool(self.drawn) or self.src.suffix.lower() == ".svg"
@@ -213,8 +227,9 @@ def figure(block: dict, base: Path, where: str) -> Figure | None:
         return Figure(ident, base / f"chart #{ident}", alt, drawn)
     if block["t"] != "Para" or [i["t"] for i in block["c"]] != ["Image"]:
         return None
-    (ident, _, _), alt, (src, _) = block["c"][0]["c"]
-    return Figure(ident, base / urllib.parse.unquote(src), plain(alt))
+    (ident, classes, _), alt, (src, _) = block["c"][0]["c"]
+    src = base / urllib.parse.unquote(src)
+    return Figure(ident, src, plain(alt), by_hand="by-hand" in classes)
 
 
 def load(path: Path) -> Deck:
