@@ -448,11 +448,14 @@
   // The next of these on the page, from the place the reader is at. A place that was
   // scrolled away is forgotten: what is on screen then says where the reader is.
   const barBottom = () => Math.max(0, $("ui-views").getBoundingClientRect().bottom);
-  const nextOf = (nodes, by) => {
-    const shown = nodes.filter((node) => node.checkVisibility());
-    const top = barBottom();
+  const placeInView = () => {
     const at = place?.checkVisibility() && place.getBoundingClientRect();
-    if (at && at.bottom > top && at.top < innerHeight) {
+    return at && at.bottom > barBottom() && at.top < innerHeight;
+  };
+  const nextOf = (nodes, by, reachable = (node) => node.checkVisibility()) => {
+    const shown = nodes.filter(reachable);
+    const top = barBottom();
+    if (placeInView()) {
       const side = by > 0 ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
       const beyond = shown.filter((node) => place.compareDocumentPosition(node) & side);
       return by > 0 ? beyond[0] : beyond.at(-1);
@@ -461,8 +464,18 @@
     return by > 0 ? shown.find(below) : shown.findLast((node) => !below(node));
   };
   const stepNote = (by) => {
-    const to = nextOf([...pointAt.keys()], by);
+    // From inside an open detail the steps go through its slide's other details, opening
+    // them, and leave at the slide's own notes or the next slide's. From outside, a closed
+    // detail is passed over.
+    const inside = placeInView() && place.closest("section.talk details[open]");
+    const sibling = (note) => inside && note.closest("details")?.parentNode === inside.parentNode;
+    const to = nextOf([...pointAt.keys()], by, (note) => note.checkVisibility() || sibling(note));
     if (!to) return;
+    const detail = to.closest("details");
+    if (detail && !detail.open) {
+      detail.open = true;
+      settle(detail.querySelector(".pair"));
+    }
     stepped = true;
     pointAt.get(to)(false);
     to.focus({ preventScroll: true });

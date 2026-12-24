@@ -235,7 +235,10 @@ next slide, `n` toggles the notes. Going on from the last note of a detour
 returns to where the talk was.
 
 In the reading page, → and ← step through the notes and light what each is
-about, as pointing does. Tab goes to the next detail and Enter opens it. Both
+about, as pointing does. They pass over closed details; from inside an open one
+they go on through the other details of its slide, opening each, and come out
+at the next slide's first note, or going back at the slide's own last note. Tab
+goes to the next detail and Enter opens it. Both
 go on from the last note pointed at or stepped to, or from what is on screen
 once that has scrolled away.
 

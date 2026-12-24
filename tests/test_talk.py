@@ -442,6 +442,7 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     source = TALK.replace("minutes: 2", "minutes: 10").replace(
         "[Shrink]{#shrink .row}", '[Shrink]{#shrink .row tip="Pull it to zero."}'
     )
+    source += "\n## More {#more .down}\n\nWords.\n\n- One more.\n- And another.\n"
     source += "\n".join(
         f"\n# Beat {name} {{#{name} priority={rank}}}\n\nWords.\n\n- Some words to say here.\n"
         for name, rank in (("two", 2), ("three", 3), ("four", 1))
@@ -470,7 +471,7 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert seen["printed"] and seen["closed"]
     assert seen["clicks"] == ["clicks", "?view=clicks#fades.3"]
     assert (
-        seen["frames"] == 1 + 5 + 2 + 3 * 2 + 2
+        seen["frames"] == 1 + 5 + 2 + 3 + 3 * 2 + 2
     )  # the title, then each beat before and at its notes
     assert seen["reading"] == ["read", "#fades"]
     assert seen["bar_hidden"] and seen["bar_hidden_after_reload"]
@@ -481,6 +482,14 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     first, second = "It starts high.", "Nothing to point at here."
     assert seen["stepped_to"] == [first, second, first, "Shrink it.", ""]
     assert seen["dimmed"]
+    assert seen["walk"] == [
+        ["how"],
+        *("more", "more", "two"),
+        *("more", "more", "how", "fades", "fades"),
+        ["how", "more"],
+        *("fades", "two", "fades"),
+        [],
+    ]
     assert seen["detail"] == {"open": True, "summary": True, "seen": True}
     assert seen["tabbed_to"] == ["how", "last", "SUMMARY", "#fades"]
     assert seen["tip"] == "Pull it to zero."

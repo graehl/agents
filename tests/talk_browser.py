@@ -57,6 +57,7 @@ def serve(handler, directory: str) -> str:
 
 async def views(context, address: str, seen: dict) -> None:
     page = await context.new_page()
+    page.set_default_timeout(8000)
     page.on("pageerror", lambda e: seen["errors"].append((e.stack or str(e))[:600]))
 
     async def look(name: str) -> None:
@@ -129,6 +130,31 @@ async def reading(page, seen: dict) -> None:
     }""")
     await page.keyboard.press("ArrowRight")
     seen["stepped_to"].append(await page.evaluate(lit))
+    # From in a detail, on through the slide's other details, out, and back again.
+    where = """() => {
+      const note = document.querySelector('#ui-read .notes .lit');
+      const box = note.getBoundingClientRect();
+      const bar = document.querySelector('#ui-views').getBoundingClientRect().bottom;
+      const seen = box.top >= bar - 1 && box.bottom <= innerHeight + 1;
+      return note.closest('details, section').id + (seen ? '' : ' out of view');
+    }"""
+    opened = (
+        "() => [...document.querySelectorAll('.talk details[open]')].map((d) => d.id)"
+    )
+    seen["walk"] = [await page.evaluate(opened)]
+    for key in ["ArrowRight"] * 3 + ["ArrowLeft"] * 5:
+        await page.keyboard.press(key)
+        seen["walk"].append(await page.evaluate(where))
+    seen["walk"].append(await page.evaluate(opened))
+    # From outside, closed details are passed over both ways.
+    await page.evaluate(
+        "document.querySelectorAll('.talk details').forEach((d) => (d.open = false))"
+    )
+    for key in ("ArrowRight", "ArrowRight", "ArrowLeft"):
+        await page.keyboard.press(key)
+        seen["walk"].append(await page.evaluate(where))
+    seen["walk"].append(await page.evaluate(opened))
+    await page.evaluate("document.querySelector('#how').open = true")
     await page.keyboard.press("Escape")
     seen["stepped_to"].append(await page.evaluate(lit))
     # Tab goes on from what the reader last pointed at or scrolled to.
@@ -153,6 +179,7 @@ async def reading(page, seen: dict) -> None:
 
 async def presenting(context, address: str, seen: dict) -> None:
     page = await context.new_page()
+    page.set_default_timeout(8000)
     page.on("pageerror", lambda e: seen["errors"].append((e.stack or str(e))[:600]))
     await page.goto(address + "?view=slides#fades.2")
     await page.evaluate("talk.ready")
