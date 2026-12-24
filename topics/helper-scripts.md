@@ -1015,16 +1015,16 @@ for STIX Two Math 2.13b171, which both pages then embed (about 0.7 MB).
 **Post-conditions**:
 - `check` writes nothing; it exits 1 when any problem is an error, and 0 with
   only warnings or open TBD items;
-- `build` writes `_build/talk.html`, `_build/stage.html` and
-  `_build/talk.receipt.json` (input and output hashes) beside the source.
+- `build` writes `_build/talk.html`, `_build/steps.html` (pure vector HTML/SVG
+  stage unrolled one click per row with expandable detours), `_build/stage.html`
+  and `_build/talk.receipt.json` (input and output hashes) beside the source.
   Each page is complete before it replaces the old one, loads nothing from
   the network, and contains no `ref:` comment. Any error stops it with exit 3
   and leaves the old pages. `stage.html?notes` shows the speaker notes below
   the slide and `?notes=side` beside it;
-- `shots` replaces the PNGs in `_build/shots/`, one per click, writes
-  `_build/steps.html` (each of them beside its note), and exits 1 if
-  a page raised an error, asked for the network, or has text outside the
-  slide or its figure. It does not judge how a slide looks.
+- `shots` builds, replaces the QA PNGs in `_build/shots/`, one per click, and
+  exits 1 if a page raised an error, asked for the network, or has text outside
+  the slide or its figure. It does not judge how a slide looks.
 
 **Examples**:
 1. `talk check --text research/x/talk` → `8 beats, 6 detours, about 3.5 of

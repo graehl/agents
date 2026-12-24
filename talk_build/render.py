@@ -48,6 +48,9 @@ def inline_svg(figure: Figure, ident: str) -> str:
         return f"{found[1]}@scope (#{ident}) {{{css}}}</style>"
 
     svg = re.sub(r"(<style\b[^>]*>)(.*?)</style>", own_style, svg, flags=re.S)
+    svg = re.sub(
+        r"^(<svg\b[^>]*?)\s+\bid=[\"'][^\"']*[\"']", r"\1", svg, count=1, flags=re.S
+    )
     opening = f'<svg id="{ident}" role="img" aria-label="{escape(figure.alt)}"'
     return svg.replace("<svg", opening, 1)
 
@@ -141,9 +144,9 @@ def markdown(deck: Deck, only: str | None = None) -> str:
     return "\n".join(out)
 
 
-def page(deck: Deck) -> str:
+def page(deck: Deck, html: Html | None = None) -> str:
     """One scrolling page: each picture beside what is said about it."""
-    html = Html(deck)
+    html = html or Html(deck)
     out = []
     open_detour = False
     for beat in deck.beats:
@@ -179,22 +182,45 @@ def page(deck: Deck) -> str:
 
 
 def prefix_ids(fragment: str, prefix: str) -> str:
-    """Namespace every HTML/SVG id and local reference so one beat can appear many times."""
+    """Namespace local HTML/SVG ids and references so one beat can appear many times."""
+    code_re = re.compile(r"(<pre\b.*?</pre>|<code\b.*?</code>)", flags=re.S)
+    parts = code_re.split(fragment)
+    non_code = "".join(parts[0::2])
     ids = sorted(
-        re.findall(r"""\bid=["']([^"']+)["']""", fragment), key=len, reverse=True
+        set(re.findall(r"""\bid=["']([^"']+)["']""", non_code)), key=len, reverse=True
     )
     if not ids:
         return fragment
-    out = re.sub(r"""\bid=(["'])([^"']+)\1""", rf'id="{prefix}\2"', fragment)
-    out = re.sub(r"""href=(["'])#([^"']+)\1""", rf'href="#{prefix}\2"', out)
-    out = re.sub(r"""url\((["']?)#([^)"']+)\1\)""", rf"url(#{prefix}\2)", out)
+    id_set = set(ids)
     any_id = "|".join(map(re.escape, ids))
-    return re.sub(rf"(?<!url\()#({any_id})(?![\w-])", rf"#{prefix}\1", out)
+
+    def rewrite_style(found: re.Match) -> str:
+        def sub_sel(m: re.Match) -> str:
+            return re.sub(rf"(?<!url\()#({any_id})(?![\w-])", rf"#{prefix}\1", m[0])
+
+        css = re.sub(r"[^{}]+(?=\{)", sub_sel, found[2])
+        return f"{found[1]}{css}</style>"
+
+    def rewrite_href(found: re.Match) -> str:
+        return f'href="#{prefix}{found[2]}"' if found[2] in id_set else found[0]
+
+    def rewrite_url(found: re.Match) -> str:
+        return f"url(#{prefix}{found[2]})" if found[2] in id_set else found[0]
+
+    for i in range(0, len(parts), 2):
+        chunk = re.sub(r"""\bid=(["'])([^"']+)\1""", rf'id="{prefix}\2"', parts[i])
+        chunk = re.sub(r"""href=(["'])#([^"']+)\1""", rewrite_href, chunk)
+        chunk = re.sub(r"""url\((["']?)#([^)"']+)\1\)""", rewrite_url, chunk)
+        chunk = re.sub(
+            r"(<style\b[^>]*>)(.*?)</style>", rewrite_style, chunk, flags=re.S
+        )
+        parts[i] = chunk
+    return "".join(parts)
 
 
-def steps_page(deck: Deck, _shots: Path | None = None) -> str:
+def steps_page(deck: Deck, html: Html | None = None) -> str:
     """The 16:9 stage unrolled in pure HTML/SVG/MathML (no screenshots), with expandable detours."""
-    html = Html(deck)
+    html = html or Html(deck)
     steps_index = first_steps(deck)
     main_beats = [b for b in deck.beats if not b.down]
     detour_count = sum(b.down for b in deck.beats)
@@ -305,17 +331,7 @@ def steps_page(deck: Deck, _shots: Path | None = None) -> str:
         + (ASSETS / "steps.css").read_text()
         + mathfont.css(body)
     )
-    script_js = (
-        "const fit=(f)=>{const c=f.firstElementChild;"
-        "if(c)c.style.transform=`scale(${f.clientWidth/1920})`;};"
-        "const ro=new ResizeObserver(es=>{for(const e of es)fit(e.target);});"
-        "for(const f of document.querySelectorAll('.slide-frame')){fit(f);ro.observe(f);}"
-        "const open=()=>{const t=location.hash&&document.getElementById(location.hash.slice(1));"
-        "if(t&&t.tagName==='DETAILS'){t.open=true;for(const f of t.querySelectorAll('.slide-frame'))fit(f);}};"
-        "addEventListener('hashchange',open);open();"
-        "for(const d of document.querySelectorAll('details.down'))"
-        "d.addEventListener('toggle',()=>{if(d.open)for(const f of d.querySelectorAll('.slide-frame'))fit(f);});"
-    )
+    script_js = (ASSETS / "steps.js").read_text()
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -462,8 +478,8 @@ def stage_source(deck: Deck, html: Html | None = None) -> str:
     return head + "\n\n---\n\n".join(slides) + "\n"
 
 
-def write_stage(deck: Deck, output: Path) -> None:
-    html = Html(deck)
+def write_stage(deck: Deck, output: Path, html: Html | None = None) -> None:
+    html = html or Html(deck)
     text = stage_source(deck, html)
     with tempfile.TemporaryDirectory() as scratch:
         source = Path(scratch) / "stage.md"

@@ -18,16 +18,23 @@ for (const pair of document.querySelectorAll(".pair")) {
     note.addEventListener("pointerenter", () => { if (!pinned) show(note); });
     note.addEventListener("pointerleave", () => { if (!pinned) show(null); });
     note.addEventListener("click", () => {
-      if (!targets(note).length) return;
+      if (!targets(note).length) {
+        if (pinned) { pinned = null; show(null); }
+        return;
+      }
       pinned = pinned === note ? null : note;
       show(pinned);
     });
   }
 }
-// A link to a detour opens it.
-const open = () => {
-  const item = location.hash && document.getElementById(location.hash.slice(1));
+// A link to a detour opens it (even on repeat click when the hash is unchanged).
+const open = (hash) => {
+  const item = hash && document.getElementById(hash.slice(1));
   if (item && item.tagName === "DETAILS") item.open = true;
 };
-addEventListener("hashchange", open);
-open();
+addEventListener("hashchange", () => open(location.hash));
+open(location.hash);
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#"]');
+  if (link) open(link.getAttribute("href"));
+});

@@ -253,7 +253,9 @@ def test_build_writes_both_pages_and_a_receipt(talk, tmp_path):
     assert done.returncode == 0, done.stderr
     receipt = json.loads((tmp_path / "_build/talk.receipt.json").read_text())
     assert [i["path"] for i in receipt["inputs"]] == ["talk.md", "curve.svg"]
+    assert "steps" in receipt and (tmp_path / "_build/steps.html").is_file()
     assert "secret-path" not in (tmp_path / "_build/stage.html").read_text()
+    assert "secret-path" not in (tmp_path / "_build/steps.html").read_text()
 
 
 def test_detour_and_its_beat_link_to_each_other(talk):
@@ -419,3 +421,30 @@ Verdict [40%]{.tone-wrong}
         assert 'class="tone-wrong"' in built
     assert 'id="t-c1"' in render.page(deck_)
     assert 'id="s0-1--t-c1"' in render.steps_page(deck_)
+
+
+def test_prefix_ids_keeps_external_anchors_hex_colors_and_code_intact():
+    frag = (
+        '<a href="#how">detour</a>'
+        '<svg id="fff" fill="#fff"><style>#fff{stroke:#fff}</style>'
+        '<defs><clipPath id="c1"></clipPath></defs>'
+        '<g clip-path="url(#c1)"><use href="#c1"/></g></svg>'
+        '<code>id="fff" #fff</code>'
+    )
+    out = render.prefix_ids(frag, "s0-1--")
+    assert '<a href="#how">detour</a>' in out
+    assert 'fill="#fff"' in out
+    assert "<style>#s0-1--fff{stroke:#fff}</style>" in out
+    assert 'clip-path="url(#s0-1--c1)"' in out
+    assert 'href="#s0-1--c1"' in out
+    assert '<code>id="fff" #fff</code>' in out
+
+
+def test_inline_svg_replaces_existing_root_id(tmp_path):
+    svg = tmp_path / "rooted.svg"
+    svg.write_text('<svg id="old-root" viewBox="0 0 10 10"><g id="p1"/></svg>')
+    out = render.inline_svg(deck.Figure("rooted", svg, "alt"), "t-rooted")
+    opening = out[: out.index(">") + 1]
+    assert opening.count("id=") == 1
+    assert 'id="t-rooted"' in opening
+    assert 'id="t-rooted--p1"' in out

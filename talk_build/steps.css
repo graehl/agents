@@ -17,6 +17,7 @@ details.down > .steps { margin-top: 1rem; }
 .step { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; margin-bottom: 1.2rem; }
 .slide-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; background: #fff; }
 .slide-canvas { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; padding: 0 110px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; background: #fff; transform-origin: 0 0; }
+.slide-canvas .opening { padding-top: 0; }
 .slide-num { position: absolute; right: 20px; bottom: 14px; font-size: 20px; color: var(--muted); opacity: 0.55; font-family: var(--sans); }
 .step-note { padding-top: 0.2rem; }
 .step-note p { margin: 0; }

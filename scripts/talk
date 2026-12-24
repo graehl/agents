@@ -4,10 +4,12 @@
 
 `check` reports what is wrong or still missing without building anything.
 `md` prints the talk as plain Markdown, for reading in a chat or a diff.
-`build` writes two offline pages under `_build/` beside the source: a reading
-page with every detour in place, and a stage that advances one spoken note per
-click. `shots` steps that stage through a real browser and photographs every
-click. `watch` rebuilds whenever the source or a figure changes.
+`build` writes three offline pages under `_build/` beside the source: a reading
+page with every detour in place (`talk.html`), an unrolled click-by-click pure
+HTML/SVG stage (`steps.html`), and an interactive stage that advances one
+spoken note per click (`stage.html`). `shots` steps that stage through a real
+browser to photograph every click and report overflow. `watch` rebuilds
+whenever the source or a figure changes.
 
 How to write talk.md: topics/paper-talk.md. Spec: topics/helper-scripts.md § talk.
 """
@@ -134,9 +136,10 @@ def build(talk: deck.Deck) -> dict:
         out / ".stage.html",
     )
     try:
-        page_new.write_text(render.page(talk))
-        steps_new.write_text(render.steps_page(talk))
-        render.write_stage(talk, stage_new)
+        html = render.Html(talk)
+        page_new.write_text(render.page(talk, html))
+        steps_new.write_text(render.steps_page(talk, html))
+        render.write_stage(talk, stage_new, html)
         page_new.replace(page)
         steps_new.replace(steps)
         stage_new.replace(stage)
@@ -243,7 +246,11 @@ def build_parser():
             "Report errors, warnings, open TBD items and speaking time.",
         ),
         ("md", verb_md, "Print the talk, or one beat, as plain Markdown."),
-        ("build", verb_build, "Write the reading page and the stage under _build/."),
+        (
+            "build",
+            verb_build,
+            "Write talk.html, steps.html, and stage.html under _build/.",
+        ),
         (
             "shots",
             verb_shots,
