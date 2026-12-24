@@ -1,19 +1,20 @@
-.beat, .opening { font-family: var(--sans); color: var(--ink); }
+/* One 1920x1080 slide, inside its own shadow root. */
+:host { display: block; position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #fff; text-align: left; }
 /* Every slide starts at the same height, so titles do not jump between beats. */
-.beat { min-height: 920px; }
-.beat h1, .opening h1 { text-align: left !important; }
-.beat h1 { margin: 0 0 0.6em !important; font-size: 60px !important; line-height: 1.1; font-weight: 700; color: var(--ink); }
-#slipshow-counter { font-size: 14px !important; opacity: 0.5; border: 0 !important; background: none !important; }
-.beat .picture { font-size: 40px; line-height: 1.35; }
-.beat .picture svg { max-height: 800px; }
+.beat, .opening { box-sizing: border-box; height: 1080px; padding: 64px 110px 56px; font: 40px/1.35 var(--sans); color: var(--ink); }
+.beat h1 { margin: 0 0 0.6em; font-size: 60px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.beat .picture svg, .beat .picture img { max-height: 800px; }
+.beat .picture img { object-fit: contain; object-position: left top; }
 .beat .picture .card { font-size: 31px; line-height: 1.32; padding: 20px 28px; margin-bottom: 18px; border-width: 3px; border-left-width: 9px; border-radius: 10px; }
+.beat .picture math { font-family: "Talk Math", math; }
 .beat .picture math[display="block"] { font-size: 1.3em; }
 .beat .tbd { font-size: 36px; }
 .beat .picture:has(figure) .tbd { font-size: 26px; }
-.beat .detour { margin: 0 0 0.2em; color: var(--muted); font-size: 32px; }
 .beat .picture [id] { transition: opacity 0.3s, filter 0.3s; }
-.opening { padding-top: 280px; }
-.opening h1 { font-size: 110px; line-height: 1.05; }
-.opening p { font-size: 48px; color: var(--muted); }
-.beat .detour a, .beat .details a { color: #1d4ed8; }
+.beat .detour { margin: 0 0 0.2em; color: var(--muted); font-size: 32px; }
 .beat .details { margin: 1em 0 0; color: var(--muted); font-size: 28px; }
+.beat .detour a, .beat .details a { color: var(--focus); }
+.opening { padding-top: 330px; }
+.opening h1 { margin: 0; font-size: 110px; line-height: 1.05; }
+.opening p { margin: 0.6em 0 0; font-size: 48px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .beat .picture [id] { transition: none; } }

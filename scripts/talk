@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-# acli: 1 complete
+# acli: 1 complete +commentary-lines
 """talk — build and check a paper talk written as one Markdown file.
 
 `check` reports what is wrong or still missing without building anything.
 `md` prints the talk as plain Markdown, for reading in a chat or a diff.
-`build` writes three offline pages under `_build/` beside the source: a reading
-page with every detour in place (`talk.html`), an unrolled click-by-click pure
-HTML/SVG stage (`steps.html`), and an interactive stage that advances one
-spoken note per click (`stage.html`). `shots` steps that stage through a real
-browser to photograph every click and report overflow. `watch` rebuilds
-whenever the source or a figure changes.
+`build` writes `_build/talk.html` beside the source: one offline page that
+reads as pictures beside notes, steps through the slides with their notes,
+unrolls every click, and presents on two screens. `shots` photographs every
+click in a real browser and reports overflow. `watch` rebuilds
+whenever the source or a figure changes. `build` and `shots` name the
+page in a commentary line, as a link to the file itself.
 
 How to write talk.md: topics/paper-talk.md. Spec: topics/helper-scripts.md § talk.
 """
@@ -34,18 +34,19 @@ from acli import (  # noqa: E402
     argument_parser,
     die,
     emit,
+    line_commentary,
     maybe_complete,
     resolve_format,
 )
 from talk_build import check, deck, render  # noqa: E402
 from talk_build.pinned import PinnedFileError  # noqa: E402
-from talk_build.slipshow import SlipshowError  # noqa: E402
+from talk_build.reveal import RevealError  # noqa: E402
 
 EXIT_CODES = {
-    1: "check found an error, or shots found one on the stage",
+    1: "check found an error, or shots found one on a slide",
     3: "the source is not a readable talk, or has an error that blocks a build",
     4: "the source file does not exist",
-    70: "Quarto, Slipshow or the browser failed",
+    70: "Quarto or the browser failed",
 }
 SHOTS = _REPO_ROOT / "talk_build/shots.py"
 
@@ -69,7 +70,8 @@ def out_dir(talk: deck.Deck) -> Path:
 
 
 def inputs(talk: deck.Deck) -> list[Path]:
-    figures = [i.src for b in talk.beats for i in b.stage if isinstance(i, deck.Figure)]
+    shown = (i for b in talk.beats for i in b.stage if isinstance(i, deck.Figure))
+    figures = [i.src for i in shown if not i.drawn]
     return [talk.path, *dict.fromkeys(figures)]
 
 
@@ -121,7 +123,7 @@ def identity(path: Path, base: Path, data: bytes | None = None) -> dict:
 
 
 def build(talk: deck.Deck) -> dict:
-    """Write reading, unrolled-steps, and stage pages, each complete before replacing the old."""
+    """Write the page, complete before it replaces the old one."""
     found = check.problems(talk)
     if errors(found):
         die(f"not built:\n{lines(errors(found))}", ExitCode.DATA)
@@ -129,50 +131,45 @@ def build(talk: deck.Deck) -> dict:
     sources = [identity(talk.path, base, talk.text.encode())]
     sources += [identity(p, base) for p in inputs(talk)[1:]]
     out = out_dir(talk)
-    page, steps, stage = out / "talk.html", out / "steps.html", out / "stage.html"
-    page_new, steps_new, stage_new = (
-        out / ".talk.html",
-        out / ".steps.html",
-        out / ".stage.html",
-    )
+    page, page_new = out / "talk.html", out / ".talk.html"
     try:
-        html = render.Html(talk)
-        page_new.write_text(render.page(talk, html))
-        steps_new.write_text(render.steps_page(talk, html))
-        render.write_stage(talk, stage_new, html)
+        page_new.write_text(render.page(talk))
         page_new.replace(page)
-        steps_new.replace(steps)
-        stage_new.replace(stage)
     except deck.DeckError as error:
         die(f"{talk.path}: {error}", ExitCode.DATA)
     finally:
         page_new.unlink(missing_ok=True)
-        steps_new.unlink(missing_ok=True)
-        stage_new.unlink(missing_ok=True)
+    # Pages that builds before 2026-12-24 wrote; talk.html now holds all the views.
+    for old in ("steps.html", "stage.html"):
+        (out / old).unlink(missing_ok=True)
     receipt = {
         "schema": "talk/v1",
         "source": str(talk.path),
         "inputs": sources,
         "page": identity(page, base),
-        "steps": identity(steps, base),
-        "stage": identity(stage, base),
         "problems": found,
     }
     (out / "talk.receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    return {
-        "page": str(page),
-        "steps": str(steps),
-        "stage": str(stage),
-        "problems": found,
-    }
+    return {"page": str(page), "problems": found}
+
+
+def announce(args, page: Path) -> None:
+    """Tell the user where the page is, by its path in its repository."""
+    if args.no_commentary:
+        return
+    # The path as given, since YA knows a project by the name it was opened with.
+    source = Path(os.path.abspath(args.source.expanduser()))
+    base = source if source.is_dir() else source.parent
+    shown = base / "_build" / page.name
+    root = next((p for p in shown.parents if (p / ".git").exists()), None)
+    label = shown.relative_to(root) if root else shown
+    line_commentary(f"Built [{label}](<{shown}>)")
 
 
 def verb_build(args) -> int:
     result = build(load(args))
-    text = (
-        f"page: {result['page']}\nsteps: {result['steps']}\nstage: {result['stage']}\n"
-        f"{lines(result['problems'])}"
-    )
+    announce(args, Path(result["page"]))
+    text = f"page: {result['page']}\n{lines(result['problems'])}"
     emit(result, resolve_format(args), text=text.rstrip())
     return 0
 
@@ -180,29 +177,31 @@ def verb_build(args) -> int:
 def verb_shots(args) -> int:
     talk = load(args)
     built = build(talk)
-    plan = [[b.id, len(b.notes)] for b in render.playing_order(talk)]
+    plan = [[b.id, len(b.notes)] for b in talk.beats]
     out = out_dir(talk) / "shots"
     out.mkdir(exist_ok=True)
     for old in out.glob("*.png"):
         old.unlink()
-    command = ["uv", "run", "-q", "--script", str(SHOTS), built["stage"], str(out)]
+    command = ["uv", "run", "-q", "--script", str(SHOTS), built["page"], str(out)]
     done = subprocess.run([*command, json.dumps(plan)], capture_output=True, text=True)
     if done.returncode:
         die(f"the browser run failed: {done.stderr.strip()[-600:]}", ExitCode.SOFTWARE)
     seen = json.loads(done.stdout)
-    steps = built["steps"]
+    announce(args, Path(built["page"]))
     bad = [f"page error: {e}" for e in seen["errors"]]
     bad += [f"network request: {url}" for url in seen["requests"]]
+    bad += [
+        f"#{o['beat']}: too tall, so its picture is shown at {o['scale']:.0%}"
+        for o in seen["shrunk"]
+    ]
     bad += [
         f"#{o['beat']}: {o['by']}px outside the {o['leaves']}: {o['text']}"
         for o in seen["outside"]
     ]
     emit(
-        {"directory": str(out), "steps": str(steps), **seen},
+        {"directory": str(out), "page": built["page"], **seen},
         resolve_format(args),
-        text="\n".join(
-            [f"{len(seen['images'])} images in {out}", f"steps: {steps}", *bad]
-        ),
+        text="\n".join([f"{len(seen['images'])} images in {out}", *bad]),
     )
     return 1 if bad else 0
 
@@ -224,7 +223,7 @@ def verb_watch(args) -> int:
                     continue
                 build(talk)
                 print(f"{time.strftime('%H:%M:%S')} built", flush=True)
-            except (SystemExit, OSError, PinnedFileError, SlipshowError) as error:
+            except (SystemExit, OSError, PinnedFileError, RevealError) as error:
                 # die() has already printed why; the last good pages stay.
                 if not isinstance(error, SystemExit):
                     print(f"not built: {error}", file=sys.stderr, flush=True)
@@ -235,7 +234,7 @@ def build_parser():
     parser = argument_parser(
         prog="talk",
         description=__doc__,
-        capabilities=("complete",),
+        capabilities=("complete", "+commentary-lines"),
         exit_codes=EXIT_CODES,
     )
     sub = parser.add_subparsers(dest="verb", required=True)
@@ -249,7 +248,7 @@ def build_parser():
         (
             "build",
             verb_build,
-            "Write talk.html, steps.html, and stage.html under _build/.",
+            "Write _build/talk.html beside the source.",
         ),
         (
             "shots",
@@ -273,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (PinnedFileError, SlipshowError) as error:
+    except (PinnedFileError, RevealError) as error:
         die(str(error), ExitCode.SOFTWARE)
     except FileNotFoundError as error:
         die(f"cannot run or read {error.filename}", ExitCode.SOFTWARE)

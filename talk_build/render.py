@@ -1,4 +1,4 @@
-"""Write a talk as review Markdown, a reading page, or a click-through stage."""
+"""Write a talk as review Markdown, or as one page to read, step through and present."""
 
 from __future__ import annotations
 
@@ -6,15 +6,14 @@ import base64
 import json
 import mimetypes
 import re
-import tempfile
 from html import escape
 from pathlib import Path
 
-from talk_build import mathfont, slipshow
+from talk_build import fonts, mathfont, reveal
 from talk_build.deck import Beat, Deck, DeckError, Figure, fragments, lighting
 
 ASSETS = Path(__file__).resolve().parent
-# The look of each lighting state on stage. "future" is blurred, so the audience
+# The look of each lighting state on a slide. "future" is blurred, so the audience
 # sees that something is coming but cannot read ahead of the speaker.
 LIGHT = {
     "future": {"filter": "blur(18px)", "opacity": "0.18"},
@@ -23,13 +22,29 @@ LIGHT = {
 }
 
 
+TONES = {
+    "#1d4ed8": "shrink",
+    "#0891b2": "log",
+    "#15803d": "back",
+    "#c2410c": "wrong",
+    "#5b6169": "muted",
+}
+DRAWN_TONES = re.compile("|".join(TONES), re.I)
+
+
 def dom_id(target: str) -> str:
     return "t-" + target.replace(".", "--")
 
 
+def themed(svg: str) -> str:
+    """Let a hand-drawn figure follow the theme: these are the colors that figures
+    drew the talk's tones with before the tones could change."""
+    return DRAWN_TONES.sub(lambda found: f"var(--tone-{TONES[found[0].lower()]})", svg)
+
+
 def inline_svg(figure: Figure, ident: str) -> str:
     """The SVG itself, with its ids prefixed so figures cannot collide."""
-    svg = figure.src.read_text()
+    svg = themed(figure.svg())
     svg = re.sub(
         r"^\s*(<\?xml.*?\?>|<!DOCTYPE.*?>|<!--.*?-->|\s)*", "", svg, flags=re.S
     )
@@ -56,7 +71,7 @@ def inline_svg(figure: Figure, ident: str) -> str:
 
 
 def figure_html(figure: Figure, ident: str) -> str:
-    if figure.src.suffix == ".svg":
+    if figure.is_svg():
         return f"<figure>{inline_svg(figure, ident)}</figure>"
     kind = mimetypes.guess_type(figure.src.name)[0] or "application/octet-stream"
     data = base64.b64encode(figure.src.read_bytes()).decode()
@@ -133,7 +148,9 @@ def markdown(deck: Deck, only: str | None = None) -> str:
         out += [f"{'### Down:' if beat.down else '##'} {beat.title_text}", ""]
         for item in beat.stage:
             shown = (
-                f"![{item.alt}]({item.src})" if isinstance(item, Figure) else next(made)
+                (f"[Chart: {item.alt}]" if item.drawn else f"![{item.alt}]({item.src})")
+                if isinstance(item, Figure)
+                else next(made)
             )
             out += [shown.strip("\n"), ""]
         for number, spoken in enumerate(beat.notes, 1):
@@ -144,11 +161,34 @@ def markdown(deck: Deck, only: str | None = None) -> str:
     return "\n".join(out)
 
 
-def page(deck: Deck, html: Html | None = None) -> str:
-    """One scrolling page: each picture beside what is said about it."""
-    html = html or Html(deck)
+def link_words(title: str) -> str:
+    """A title without links of its own, which cannot nest inside another link."""
+    return re.sub(r"</?a\b[^>]*>", "", title)
+
+
+def outline(deck: Deck, html: Html) -> str:
+    def entry(beat: Beat) -> str:
+        return f'<a href="#{beat.id}">{link_words(html.title[beat.id])}</a>'
+
+    main = [b for b in deck.beats if not b.down]
+    items = ""
+    for beat in main:
+        details = " · ".join(map(entry, deck.detours(beat)))
+        items += f"<li>{entry(beat)}"
+        items += f'<div class="sub">{details}</div></li>' if details else "</li>"
+    down = len(deck.beats) - len(main)
+    count = f"{len(main)} slide{'s' * (len(main) != 1)}"
+    count += f", {down} detail{'s' * (down != 1)}" if down else ""
+    return (
+        f'<details class="outline"><summary>Contents ({count})</summary>'
+        f"<ol>{items}</ol></details>"
+    )
+
+
+def reading(deck: Deck, html: Html) -> str:
+    """Each picture beside what is said about it. The other views copy from this."""
     out = []
-    open_detour = False
+    in_section = False
     for beat in deck.beats:
         notes = "".join(
             f'<li data-at="{" ".join(map(dom_id, n.targets))}">{text}</li>'
@@ -164,333 +204,86 @@ def page(deck: Deck, html: Html | None = None) -> str:
                 f'<details id="{beat.id}"><summary>{title}</summary>{body}</details>'
             )
         else:
-            out.append("</section>" if open_detour else "")
-            out.append(f'<section id="{beat.id}"><h2>{title}</h2>{body}')
-            open_detour = True
-    out.append("</section>")
+            out.append("</section>" if in_section else "")
+            out.append(f'<section class="talk" id="{beat.id}"><h2>{title}</h2>{body}')
+            in_section = True
     subtitle = f"<p>{escape(deck.subtitle)}</p>" if deck.subtitle else ""
-    body = "\n".join(out)
     return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{escape(deck.title)}</title><style>{(ASSETS / 'common.css').read_text()}"
-        f"{(ASSETS / 'page.css').read_text()}{mathfont.css(body)}</style></head><body>"
-        f"<header><h1>{escape(deck.title)}</h1>{subtitle}</header><main>"
-        + body
-        + f"</main><script>{(ASSETS / 'page.js').read_text()}</script></body></html>\n"
+        f"<header><h1>{escape(deck.title)}</h1>{subtitle}</header>"
+        f"{outline(deck, html)}" + "\n".join(out) + "</section>"
     )
 
 
-def prefix_ids(fragment: str, prefix: str) -> str:
-    """Namespace local HTML/SVG ids and references so one beat can appear many times."""
-    code_re = re.compile(r"(<pre\b.*?</pre>|<code\b.*?</code>)", flags=re.S)
-    parts = code_re.split(fragment)
-    non_code = "".join(parts[0::2])
-    ids = sorted(
-        set(re.findall(r"""\bid=["']([^"']+)["']""", non_code)), key=len, reverse=True
-    )
-    if not ids:
-        return fragment
-    id_set = set(ids)
-    any_id = "|".join(map(re.escape, ids))
-
-    def rewrite_style(found: re.Match) -> str:
-        def sub_sel(m: re.Match) -> str:
-            return re.sub(rf"(?<!url\()#({any_id})(?![\w-])", rf"#{prefix}\1", m[0])
-
-        css = re.sub(r"[^{}]+(?=\{)", sub_sel, found[2])
-        return f"{found[1]}{css}</style>"
-
-    def rewrite_href(found: re.Match) -> str:
-        return f'href="#{prefix}{found[2]}"' if found[2] in id_set else found[0]
-
-    def rewrite_url(found: re.Match) -> str:
-        return f"url(#{prefix}{found[2]})" if found[2] in id_set else found[0]
-
-    for i in range(0, len(parts), 2):
-        chunk = re.sub(r"""\bid=(["'])([^"']+)\1""", rf'id="{prefix}\2"', parts[i])
-        chunk = re.sub(r"""href=(["'])#([^"']+)\1""", rewrite_href, chunk)
-        chunk = re.sub(r"""url\((["']?)#([^)"']+)\1\)""", rewrite_url, chunk)
-        chunk = re.sub(
-            r"(<style\b[^>]*>)(.*?)</style>", rewrite_style, chunk, flags=re.S
-        )
-        parts[i] = chunk
-    return "".join(parts)
-
-
-def steps_page(deck: Deck, html: Html | None = None) -> str:
-    """The 16:9 stage unrolled in pure HTML/SVG/MathML (no screenshots), with expandable detours."""
-    html = html or Html(deck)
-    steps_index = first_steps(deck)
-    main_beats = [b for b in deck.beats if not b.down]
-    detour_count = sum(b.down for b in deck.beats)
-
-    def page_link(beat: Beat) -> str:
-        return f'<a href="#{beat.id}">{link_words(html.title[beat.id])}</a>'
-
-    def beat_way_back(beat: Beat) -> str:
+def slide_data(deck: Deck, html: Html) -> str:
+    """What talk.js needs beyond the reading page: the order, lighting and look of slides."""
+    beats = []
+    for beat in deck.beats:
         parent = deck.parent(beat)
-        return f'<p class="detour">Detail of: {page_link(parent)}</p>' if parent else ""
-
-    def beat_details(beat: Beat) -> str:
-        found = " · ".join(page_link(d) for d in deck.detours(beat))
-        return f'<p class="details">Details: {found}</p>' if found else ""
-
-    def render_step_row(
-        slide_inner: str, said: str, step_num: int, style_rules: str = ""
-    ) -> str:
-        style_tag = f"<style>{style_rules}</style>" if style_rules else ""
-        return (
-            '<div class="step">'
-            '<div class="slide-frame">'
-            f'<div class="slide-canvas">{style_tag}{slide_inner}'
-            f'<span class="slide-num">{step_num}</span></div>'
-            "</div>"
-            f'<div class="step-note">{said}</div>'
-            "</div>"
+        states = [{dom_id(t): name for t, name in s.items()} for s in lighting(beat)]
+        beats.append(
+            {
+                "id": beat.id,
+                "title": link_words(html.title[beat.id]),
+                "parent": parent.id if parent else None,
+                "downs": [d.id for d in deck.detours(beat)],
+                "notes": len(beat.notes),
+                "states": states,
+            }
         )
+    css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
+    data = {
+        "title": deck.title,
+        "subtitle": deck.subtitle,
+        "beats": beats,
+        "light": LIGHT,
+        "css": "\n".join(css),
+    }
+    return json.dumps(data).replace("<", "\\u003c")
 
-    def render_beat_steps(beat: Beat, b_idx: int) -> str:
-        states = lighting(beat)
-        label = beat_way_back(beat)
-        foot = beat_details(beat)
-        base_step = steps_index[beat.id]
-        items = []
-        for click, said in enumerate(
-            ["<em>Before the first note</em>", *html.notes[beat.id]]
-        ):
-            prefix = f"s{b_idx}-{click}--"
-            stage_html = prefix_ids(html.stage[beat.id], prefix)
-            rules = "".join(
-                f"#{prefix}{dom_id(t)}{{"
-                + ";".join(f"{k}:{v}" for k, v in LIGHT[st].items())
-                + "}"
-                for t, st in states[click].items()
-            )
-            inner = (
-                f'<div class="beat">{label}'
-                f"<h1>{html.title[beat.id]}</h1>"
-                f'<div class="picture">{stage_html}</div>'
-                f"{foot}</div>"
-            )
-            items.append(render_step_row(inner, said, base_step + click, rules))
-        return "\n".join(items)
 
-    outline_items = []
-    for beat in main_beats:
-        sub = deck.detours(beat)
-        sub_html = (
-            ' <span class="sub">(' + " · ".join(page_link(d) for d in sub) + ")</span>"
-            if sub
-            else ""
-        )
-        outline_items.append(f"<li>{page_link(beat)}{sub_html}</li>")
-    outline = (
-        '<details class="outline" open>'
-        f"<summary>Outline ({len(main_beats)} beats, {detour_count} detours)</summary>"
-        f"<ol>{''.join(outline_items)}</ol></details>"
+CHROME = """
+<nav id="views" aria-label="Views">
+<span class="title">{title}</span>
+<button type="button" data-view="read">Reading</button>
+<button type="button" data-view="slides">Slides + notes</button>
+<button type="button" data-view="clicks">Every click</button>
+<button type="button" id="present" title="Notes here, slides on the other screen (S)">Present</button>
+<button type="button" class="dismiss" aria-label="Hide this bar" title="Hide this bar">×</button>
+</nav>
+<button type="button" id="views-show" aria-label="Show the view bar" title="Show the view bar" hidden>☰</button>
+"""
+PLAYER = """
+<div id="slides" hidden><div class="player">
+<div class="reveal"><div class="slides"></div></div>
+<aside class="panel" aria-label="Speaker notes"><div class="panel-body" id="panel-body"></div>
+<div class="steps"><button type="button" id="back">← Back</button><span id="step"></span>
+<button type="button" id="forward">Next →</button></div></aside>
+</div></div>
+<div id="clicks" hidden></div>
+<button type="button" id="exit" hidden>Exit audience screen (Esc)</button>
+<div id="hint" role="status" hidden></div>
+"""
+
+
+def page(deck: Deck, html: Html | None = None) -> str:
+    """The whole talk in one file. Without scripts it is still the reading page."""
+    html = html or Html(deck)
+    body = reading(deck, html)
+    styles = "\n".join(
+        [
+            (ASSETS / "common.css").read_text(),
+            reveal.css(),
+            (ASSETS / "talk.css").read_text(),
+            fonts.css(body),
+            mathfont.css(body),
+        ]
     )
-
-    subtitle = f"<p>{escape(deck.subtitle)}</p>" if deck.subtitle else ""
-    opening_inner = (
-        '<div class="opening"><h1>'
-        + escape(deck.title)
-        + "</h1>"
-        + (f"<p>{escape(deck.subtitle)}</p>" if deck.subtitle else "")
-        + "</div>"
-    )
-    sections = [
-        f"<header><h1>{escape(deck.title)}</h1>{subtitle}</header>",
-        outline,
-        render_step_row(opening_inner, "<em>Title slide</em>", 0),
-    ]
-    open_section = False
-    for b_idx, beat in enumerate(deck.beats):
-        rendered_steps = render_beat_steps(beat, b_idx)
-        if beat.down:
-            n_notes = len(beat.notes)
-            sections.append(
-                f'<details class="down" id="{beat.id}">'
-                f"<summary>Detail: {link_words(html.title[beat.id])} ({n_notes} notes)</summary>"
-                f'<div class="steps">{rendered_steps}</div></details>'
-            )
-        else:
-            if open_section:
-                sections.append("</section>")
-            sections.append(
-                f'<section id="{beat.id}"><h2>{html.title[beat.id]}</h2>{rendered_steps}'
-            )
-            open_section = True
-    if open_section:
-        sections.append("</section>")
-
-    body = "\n".join(sections)
-    css = (
-        (ASSETS / "common.css").read_text()
-        + (ASSETS / "stage.css").read_text()
-        + (ASSETS / "steps.css").read_text()
-        + mathfont.css(body)
-    )
-    script_js = (ASSETS / "steps.js").read_text()
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{escape(deck.title)}: every click</title>"
-        f"<style>{css}</style></head><body>{body}"
-        f"<script>{script_js}</script></body></html>\n"
+        f"<title>{escape(deck.title)}</title><style>{styles}</style></head><body>"
+        f'{CHROME.format(title=escape(deck.title))}<main id="read">{body}</main>{PLAYER}'
+        f'<script type="application/json" id="talk-data">{slide_data(deck, html)}</script>'
+        f"{reveal.scripts()}<script>{(ASSETS / 'talk.js').read_text()}</script>"
+        "</body></html>\n"
     )
-
-
-def one_line(html: str) -> str:
-    """CommonMark ends a raw HTML block at a blank line. Code keeps its line breaks."""
-    html = re.sub(
-        r"<pre\b.*?</pre>", lambda m: m[0].replace("\n", "&#10;"), html, flags=re.S
-    )
-    return re.sub(r"\s*\n\s*", " ", html)
-
-
-def script(state: dict[str, str], before: dict[str, str] | None) -> str:
-    calls = [
-        f"slip.setStyle(document.getElementById({json.dumps(dom_id(target))}), "
-        f"{json.dumps(style)}, {json.dumps(value)});"
-        for target, name in state.items()
-        if before is None or before[target] != name
-        for style, value in LIGHT[name].items()
-    ]
-    return "\n".join(calls)
-
-
-def playing_order(deck: Deck) -> list[Beat]:
-    """Slipshow plays a single line of slides, so detours follow the main talk."""
-    return sorted(deck.beats, key=lambda b: b.down)
-
-
-def first_steps(deck: Deck) -> dict[str, int]:
-    """The step that opens each beat. The opening slide is 0 and every note is one more."""
-    steps, at = {}, 1
-    for beat in playing_order(deck):
-        steps[beat.id] = at
-        at += len(beat.notes) + 1
-    return steps
-
-
-def link_words(title: str) -> str:
-    """A title without links of its own, which cannot nest inside another link."""
-    return re.sub(r"</?a\b[^>]*>", "", title)
-
-
-def link(beat: Beat, deck: Deck, html: Html) -> str:
-    step = first_steps(deck)[beat.id]
-    return f'<a href="#{step}" data-step="{step}">{link_words(html.title[beat.id])}</a>'
-
-
-def way_back(beat: Beat, deck: Deck, html: Html) -> str:
-    """Above a detour's title: the beat it belongs to, which is also the way back."""
-    parent = deck.parent(beat)
-    return (
-        f'<p class="detour">Detail of: {link(parent, deck, html)}</p>' if parent else ""
-    )
-
-
-def details(beat: Beat, deck: Deck, html: Html) -> str:
-    """Below a beat's picture: its detours."""
-    found = " · ".join(link(d, deck, html) for d in deck.detours(beat))
-    return f'<p class="details">Details: {found}</p>' if found else ""
-
-
-def frame(deck: Deck, html: Html) -> str:
-    """What the stage page holds around the player: speaker notes and the way to detours."""
-    order = playing_order(deck)
-    index = {beat.id: i for i, beat in enumerate(order)}
-    steps = first_steps(deck)
-    beats = [
-        {
-            "title": link_words(html.title[beat.id]),
-            "step": steps[beat.id],
-            "notes": html.notes[beat.id],
-            "parent": index[deck.parent(beat).id] if beat.down else None,
-            "downs": [index[d.id] for d in deck.detours(beat)],
-        }
-        for beat in order
-    ]
-    said = "".join(n for b in beats for n in b["notes"]) + "".join(html.title.values())
-    data = json.dumps(beats).replace("<", "\\u003c")
-    css = (ASSETS / "common.css").read_text() + (ASSETS / "stage-frame.css").read_text()
-    return (
-        f"<style>{css}{mathfont.css(said)}</style>"
-        '<aside id="talk-notes" aria-label="Speaker notes"></aside>'
-        '<button id="talk-notes-toggle" type="button">Notes (n)</button>'
-        f'<script type="application/json" id="talk-beats">{data}</script>'
-        f"<script>{(ASSETS / 'stage.js').read_text()}</script>"
-    )
-
-
-def stage_source(deck: Deck, html: Html | None = None) -> str:
-    """The talk in Slipshow's own syntax: one slide per beat, one click per note."""
-    html = html or Html(deck)
-    names = " ".join(
-        dom_id(t)
-        for b in deck.beats
-        for t in dict.fromkeys(x for n in b.notes for x in n.targets)
-    )
-    slides = [
-        '<div class="opening"><h1>'
-        + escape(deck.title)
-        + "</h1><p>"
-        + escape(deck.subtitle)
-        + "</p></div>"
-    ]
-    for number, beat in enumerate(playing_order(deck)):
-        states = lighting(beat)
-        first = "".join(
-            f"#{dom_id(t)}{{" + ";".join(f"{k}:{v}" for k, v in LIGHT[s].items()) + "}"
-            for t, s in states[0].items()
-        )
-        label = way_back(beat, deck, html)
-        parts = [
-            one_line(
-                f'<div class="beat" id="b-{beat.id}"><style>{first}</style>{label}'
-                f"<h1>{html.title[beat.id]}</h1>"
-                f'<div class="picture">{html.stage[beat.id]}</div>'
-                f"{details(beat, deck, html)}</div>"
-            )
-        ]
-        for click, text in enumerate(html.notes[beat.id]):
-            key = f"{number}-{click}"
-            run = script(states[click + 1], states[click])
-            action = f'exec="s{key}" ' if run else ""
-            parts += [
-                f'{{{action}speaker-note="n{key}"}}',
-                f"{{#n{key}}}\n" + one_line(f"<div>{text}</div>"),
-            ]
-            if run:
-                parts.append(f"{{#s{key}}}\n```slip-script\n{run}\n```")
-        slides.append("\n\n".join(parts))
-    head = (
-        "---\n"
-        "dimension: 16:9\n"
-        "attributes: { children:slide children:enter=~duration:0 }\n"
-        "toplevel-attributes: {}\n"
-        "css: stage.css\n"
-        f"external-ids: {names}\n"
-        "---\n\n"
-    )
-    return head + "\n\n---\n\n".join(slides) + "\n"
-
-
-def write_stage(deck: Deck, output: Path, html: Html | None = None) -> None:
-    html = html or Html(deck)
-    text = stage_source(deck, html)
-    with tempfile.TemporaryDirectory() as scratch:
-        source = Path(scratch) / "stage.md"
-        source.write_text(text)
-        css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
-        css.append(mathfont.css(text))
-        (Path(scratch) / "stage.css").write_text("\n".join(css))
-        slipshow.compile_html(source, output)
-    made, closing, rest = output.read_text().rpartition("</body>")
-    if not closing:
-        raise slipshow.SlipshowError(
-            "the compiled stage has no </body> to add notes to"
-        )
-    output.write_text(made + frame(deck, html) + closing + rest)

@@ -20,7 +20,7 @@ PICTURES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
 def svg_ids(figure: Figure) -> set[str]:
-    return set(re.findall(r'<g\b[^>]*?\bid="([^"]+)"', figure.src.read_text()))
+    return set(re.findall(r'<g\b[^>]*?\bid="([^"]+)"', figure.svg()))
 
 
 def tbds(beat: Beat) -> list[str]:
@@ -35,8 +35,8 @@ def visible(beat: Beat) -> str:
     """Every word the audience can read. A photo's text is unknown, so its alt text stands in."""
     words = [plain(beat.title), plain(beat.stage_blocks())]
     for figure in (item for item in beat.stage if isinstance(item, Figure)):
-        if figure.src.suffix == ".svg" and figure.src.is_file():
-            words += re.findall(r">([^<>]+)<", figure.src.read_text())
+        if figure.drawn or (figure.is_svg() and figure.src.is_file()):
+            words += re.findall(r">([^<>]+)<", figure.svg())
         else:
             words.append(figure.alt)
     return " ".join(words)
@@ -83,13 +83,15 @@ def problems(deck: Deck) -> list[dict]:
         figures = {s.id or str(s.src): s for s in beat.stage if isinstance(s, Figure)}
         parts: dict[str, set[str]] = {}
         for figure in figures.values():
-            if figure.src.suffix.lower() not in PICTURES:
+            if figure.drawn:
+                parts[figure.id] = svg_ids(figure)
+            elif figure.src.suffix.lower() not in PICTURES:
                 report(
                     "error", beat, "figure-type", f"no browser shows {figure.src.name}"
                 )
             elif not figure.src.is_file():
                 report("error", beat, "missing-figure", f"no file {figure.src}")
-            elif figure.src.suffix == ".svg":
+            elif figure.is_svg():
                 parts[figure.id] = svg_ids(figure)
             if not figure.alt:
                 report("error", beat, "no-alt", f"{figure.src.name} needs alt text")

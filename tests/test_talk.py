@@ -1,7 +1,7 @@
 """Tests for talk_build and scripts/talk on a small talk written to a temp dir.
 
 Parsing needs the Pandoc that Quarto bundles, so everything skips without it.
-The stage test also needs the pinned Slipshow already unpacked, to stay offline.
+The browser test also needs uv and an installed Chromium.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from talk_build import check, deck, mathfont, pinned, render, slipshow  # noqa: E402
+from talk_build import chart, check, deck, mathfont, pinned, render  # noqa: E402
 
 BROWSERS = list(Path.home().glob(".cache/ms-playwright/chromium_headless_shell-*"))
 pytestmark = pytest.mark.skipif(shutil.which("quarto") is None, reason="needs quarto")
@@ -172,7 +172,7 @@ def test_evidence_never_reaches_a_page(talk):
     talk_ = talk(source)
     assert talk_.beats[0].refs[0] == "secret-path/title.csv"
     assert "secret-path.json#/x" in talk_.beats[1].refs
-    assert "secret-path" not in render.page(talk_) + render.stage_source(talk_)
+    assert "secret-path" not in render.page(talk_)
 
 
 def test_figure_styles_and_ids_stay_inside_their_figure(talk, tmp_path):
@@ -187,13 +187,6 @@ def test_figure_styles_and_ids_stay_inside_their_figure(talk, tmp_path):
         in html
     )
     assert 'id="t-curve--low"' in html
-
-
-def test_code_keeps_its_lines_on_the_stage(talk):
-    source = render.stage_source(
-        talk(TALK.replace("TBD[Rep", "```\none\n\n  two\n```\n\nTBD[Rep"))
-    )
-    assert "one&#10;&#10;  two" in source
 
 
 def test_reading_page_is_self_contained_and_hides_evidence(talk):
@@ -212,14 +205,6 @@ def test_row_target_names_the_whole_row(talk):
     html = render.page(talk())
     row = re.search(r'<tr id="t-shrink"[^>]*>.*?</tr>', html, re.S)
     assert row and "<math" in row[0]
-
-
-def test_stage_has_one_step_per_note_and_detours_last(talk):
-    talk_ = talk(TALK.replace("## How", "# More {#more}\n\nText\n\n- Said.\n\n## How"))
-    source = render.stage_source(talk_)
-    assert source.count("speaker-note=") == sum(len(b.notes) for b in talk_.beats)
-    assert [b.id for b in render.playing_order(talk_)] == ["fades", "more", "how"]
-    assert "secret-path" not in source
 
 
 def test_markdown_view_keeps_order_and_targets(talk):
@@ -246,39 +231,21 @@ def test_check_exit_code_follows_errors(talk, tmp_path):
     assert run("check", str(tmp_path / "absent.md")).returncode == 4
 
 
-@pytest.mark.skipif(not slipshow.installed(), reason="pinned Slipshow is not unpacked")
-def test_build_writes_both_pages_and_a_receipt(talk, tmp_path):
+def test_build_writes_the_page_and_a_receipt(talk, tmp_path):
     talk()
+    (tmp_path / "_build").mkdir()
+    (tmp_path / "_build/stage.html").write_text("from an older build")
+    (tmp_path / ".git").mkdir()  # so paths are shown relative to this directory
     done = run("build", str(tmp_path), "--json")
     assert done.returncode == 0, done.stderr
     receipt = json.loads((tmp_path / "_build/talk.receipt.json").read_text())
     assert [i["path"] for i in receipt["inputs"]] == ["talk.md", "curve.svg"]
-    assert "steps" in receipt and (tmp_path / "_build/steps.html").is_file()
-    assert "secret-path" not in (tmp_path / "_build/stage.html").read_text()
-    assert "secret-path" not in (tmp_path / "_build/steps.html").read_text()
-
-
-def test_detour_and_its_beat_link_to_each_other(talk):
-    talk_ = talk(TALK.replace("## How", "# More {#more}\n\nText\n\n- Said.\n\n## How"))
-    source = render.stage_source(talk_)
-    steps = render.first_steps(talk_)
-    assert steps == {"fades": 1, "more": 6, "how": 8}  # one per beat, one per note
-    parent = source[source.index('id="b-more"') : source.index('id="b-how"')]
-    assert f'data-step="{steps["how"]}"' in parent
-    detour = source[source.index('id="b-how"') :]
-    assert f'Detail of: <a href="#{steps["more"]}"' in detour
-
-
-def test_stage_frame_carries_every_note_without_references(talk):
-    talk_ = talk(TALK.replace("Then it falls.", "Then *it* falls."))
-    framed = render.frame(talk_, render.Html(talk_))
-    data = re.search(r'id="talk-beats">(.*?)</script>', framed, re.S)[1]
-    assert "<" not in data  # so nothing said can close the script early
-    beats = json.loads(data)
-    assert [len(b["notes"]) for b in beats] == [4, 1]
-    assert "falls" in beats[0]["notes"][2]
-    assert beats[1]["parent"] == 0 and beats[0]["downs"] == [1]
-    assert "secret-path" not in framed
+    # The user is told the page's own path, never through JSON on stdout.
+    page = tmp_path / "_build/talk.html"
+    assert f"# _acli.commentary: Built [_build/talk.html](<{page}>)" in done.stderr
+    quiet = run("build", str(tmp_path), "--json", "--no-commentary")
+    assert "_acli.commentary" not in quiet.stderr
+    assert not (tmp_path / "_build/stage.html").exists()
 
 
 def test_math_font_is_embedded_only_when_needed(talk, monkeypatch):
@@ -294,7 +261,7 @@ def test_evidence_paths_are_stripped_from_every_kind_of_markup(talk):
         .replace("Nothing to point", '`f(x)`{ref="p2.json"} Nothing to point')
     )
     assert set(talk_.beats[0].refs) >= {"p0.json", "p1.json", "p2.json"}
-    built = render.page(talk_) + render.stage_source(talk_)
+    built = render.page(talk_)
     assert not re.search(r"p\d\.json", built)
 
 
@@ -319,48 +286,9 @@ def test_unnamed_figures_keep_apart(talk):
     assert len(ids) == len(set(ids))
 
 
-def test_a_link_in_a_title_does_not_nest(talk):
-    source = render.stage_source(
-        talk(TALK.replace("How it works", "See [it](https://x.org)"))
-    )
-    details = re.search(r'<p class="details">.*?</p>', source)[0]
-    assert details.count("<a ") == 1 and "See it" in details
-
-
 def test_a_failed_download_is_reported_as_such():
     with pytest.raises(pinned.PinnedFileError, match="cannot download"):
         pinned.download("http://127.0.0.1:9/none", "0" * 64)
-
-
-@pytest.mark.skipif(
-    not (slipshow.installed() and shutil.which("uv") and BROWSERS),
-    reason="needs the pinned Slipshow, uv and an installed Chromium",
-)
-def test_notes_and_jumps_work_inside_an_artifact(talk, tmp_path):
-    render.write_stage(talk(), tmp_path / "stage.html")
-    driver = REPO / "tests/talk_stage_browser.py"
-    done = subprocess.run(
-        ["uv", "run", "-q", "--script", driver, tmp_path],
-        capture_output=True,
-        text=True,
-    )
-    assert done.returncode == 0, done.stderr[-800:]
-    seen = json.loads(done.stdout)
-    assert not seen["errors"]
-    assert (seen["second_step"]["hash"], seen["second_step"]["layout"]) == (
-        "#2",
-        "notes-side",
-    )
-    assert "starts high" in seen["second_step"]["now"]
-    assert seen["key_after_click_in_notes"]["hash"] == "#3"
-    assert seen["mouse_at_rest"]["button"] == "0"
-    assert seen["closed"]["layout"] == "" and seen["closed"]["query"] == ""
-    assert seen["reopened"]["query"] == "?notes=side"
-    assert (seen["detour"]["hash"], seen["detour"]["title"]) == ("#6", "How it works")
-    assert (seen["back"]["hash"], seen["back"]["title"]) == ("#1", "Loss fades")
-    assert (
-        seen["history"] <= 2
-    )  # about:blank and the talk: a jump adds nothing to go back to
 
 
 def test_a_note_may_not_quote_a_percentage_the_slide_lacks(talk):
@@ -371,17 +299,6 @@ def test_a_note_may_not_quote_a_percentage_the_slide_lacks(talk):
     ]
     shown = talk(source.replace("TBD[Repeat over seeds.]", "TBD[Repeat the 92%.]"))
     assert "unseen-number" not in codes(check.problems(shown), "warning")
-
-
-def test_steps_page_unrolls_without_screenshots_and_has_unique_ids(talk):
-    html = render.steps_page(talk())
-    assert "data:image/png" not in html
-    assert '<details class="outline"' in html
-    assert '<details class="down" id="how">' in html
-    assert '<div class="slide-canvas">' in html
-    assert "secret-path" not in html
-    ids = re.findall(r'\bid="([^"]+)"', html)
-    assert len(ids) == len(set(ids))
 
 
 def test_native_card_divs_and_note_tones_have_parity(talk):
@@ -411,33 +328,11 @@ Verdict [40%]{.tone-wrong}
 """
     deck_ = talk(source)
     assert not check.problems(deck_)
-    for built in (
-        render.page(deck_),
-        render.steps_page(deck_),
-        render.stage_source(deck_),
-    ):
-        assert "card accent-log" in built
-        assert 'class="tone-log"' in built
-        assert 'class="tone-wrong"' in built
-    assert 'id="t-c1"' in render.page(deck_)
-    assert 'id="s0-1--t-c1"' in render.steps_page(deck_)
-
-
-def test_prefix_ids_keeps_external_anchors_hex_colors_and_code_intact():
-    frag = (
-        '<a href="#how">detour</a>'
-        '<svg id="fff" fill="#fff"><style>#fff{stroke:#fff}</style>'
-        '<defs><clipPath id="c1"></clipPath></defs>'
-        '<g clip-path="url(#c1)"><use href="#c1"/></g></svg>'
-        '<code>id="fff" #fff</code>'
-    )
-    out = render.prefix_ids(frag, "s0-1--")
-    assert '<a href="#how">detour</a>' in out
-    assert 'fill="#fff"' in out
-    assert "<style>#s0-1--fff{stroke:#fff}</style>" in out
-    assert 'clip-path="url(#s0-1--c1)"' in out
-    assert 'href="#s0-1--c1"' in out
-    assert '<code>id="fff" #fff</code>' in out
+    built = render.page(deck_)
+    assert "card accent-log" in built
+    assert 'class="tone-log"' in built
+    assert 'class="tone-wrong"' in built
+    assert 'id="t-c1"' in built
 
 
 def test_inline_svg_replaces_existing_root_id(tmp_path):
@@ -448,3 +343,120 @@ def test_inline_svg_replaces_existing_root_id(tmp_path):
     assert opening.count("id=") == 1
     assert 'id="t-rooted"' in opening
     assert 'id="t-rooted--p1"' in out
+
+
+def slide_data(html: str) -> dict:
+    data = re.search(r'id="talk-data">(.*?)</script>', html, re.S)[1]
+    assert "<" not in data  # so no title can close the script early
+    return json.loads(data)
+
+
+def test_slides_know_their_detours_and_the_light_of_every_click(talk):
+    source = TALK.replace("## How it works", "## See [it](https://x.org)")
+    source = source.replace("## See", "# More {#more}\n\nText\n\n- Said.\n\n## See")
+    beats = {b["id"]: b for b in slide_data(render.page(talk(source)))["beats"]}
+    assert beats["more"]["downs"] == ["how"] and beats["how"]["parent"] == "more"
+    assert "<a" not in beats["how"]["title"]  # a link cannot hold another
+    for beat in beats.values():
+        assert len(beat["states"]) == beat["notes"] + 1
+    assert beats["fades"]["states"][0]["t-curve--high"] == "future"
+
+
+CHART = """
+```{#wer .chart}
+form: lines
+alt: Healing ends lower.
+unit: "%"
+series:
+  - {id: joint, name: Joint, role: rival, points: {500: 27.6, 3000: 20.5}}
+  - {id: heal, name: "Average, then heal", role: focus, points: {0: 30.6, 1000: 18.0}}
+reference: {id: limit, name: Separate, value: 16.4}
+```
+
+- [It is slow.]{at="wer.joint"}
+- [It is quick, 18.0%.]{at="wer.heal"}
+"""
+
+
+def with_chart(old: str = "", new: str = "") -> str:
+    assert old in CHART
+    body = CHART.replace(old, new) if old else CHART
+    return f"---\ntitle: T\n---\n\n# Healing wins {{#a}}\n{body}"
+
+
+def test_a_chart_is_drawn_from_its_numbers_and_each_series_is_a_target(talk):
+    deck_ = talk(with_chart())
+    assert not codes(check.problems(deck_))
+    assert "unseen-number" not in codes(check.problems(deck_), "warning")
+    html = render.page(deck_)
+    assert 'id="t-wer--heal"' in html and "Average, then heal" in html
+    assert "18.0%" in html  # as exact as the values beside it
+    assert "stroke:var(--focus)" in html
+    assert codes(check.problems(talk(with_chart('"wer.heal"', '"wer.no"'))))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "complaint"),
+    [
+        ('"Average, then heal"', "Average, then heal", "quote a name"),
+        ("form: lines", "form: pie", "form"),
+        ("role: focus", "role: blue", "role"),
+        ("30.6", "high", "number"),
+        ("unit:", "colour: red\nunit:", "colour"),
+    ],
+)
+def test_a_chart_that_would_mislead_is_refused(talk, old, new, complaint):
+    with pytest.raises(deck.DeckError, match=complaint):
+        talk(with_chart(old, new))
+
+
+def test_bars_start_at_zero_and_grow_with_their_values():
+    rows = "form: bars\nalt: A.\nrows: [{name: A, value: 10}, {name: B, value: 5}]"
+    svg, _ = chart.draw(rows)
+    found = re.findall(r'<path d="M\d+ [\d.]+h([\d.]+)q', svg)
+    long, short = (float(x) for x in found)
+    assert long / short == pytest.approx(2, rel=0.03)
+    with pytest.raises(chart.ChartError, match="zero"):
+        chart.draw(rows.replace("5", "-5"))
+
+
+def test_hand_drawn_figures_follow_the_theme(talk, tmp_path):
+    talk_ = talk()
+    svg = tmp_path / "curve.svg"
+    svg.write_text(SVG.replace("<path", '<path fill="#1D4ED8"', 1))
+    assert 'fill="var(--tone-shrink)"' in render.page(talk_)
+
+
+@pytest.mark.skipif(
+    not (shutil.which("uv") and BROWSERS), reason="needs uv and an installed Chromium"
+)
+def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
+    (tmp_path / "talk.html").write_text(render.page(talk()))
+    driver = REPO / "tests/talk_browser.py"
+    done = subprocess.run(
+        ["uv", "run", "-q", "--script", driver, tmp_path],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-1500:]
+    seen = json.loads(done.stdout)
+    assert not seen["errors"]
+    assert seen["opened"] == ["read", ""]
+    assert seen["third_note"] == ["slides", "?view=slides#fades.3"]
+    # Forward ends a detour where the talk left off.
+    assert seen["down"] == ["slides", "?view=slides#how"]
+    assert seen["after_detour"] == ["slides", "?view=slides#fades.3"]
+    assert seen["clicks"] == ["clicks", "?view=clicks#fades.3"]
+    assert seen["frames"] == 1 + 5 + 2  # the title, then each beat before and at its notes
+    assert seen["reading"] == ["read", "#fades"]
+    assert seen["bar_hidden"] and seen["bar_hidden_after_reload"]
+    # Under YA's artifact policy a second window is refused, and the page says so.
+    assert "second window" in seen["refused"]
+    # The audience window kept its click; the speaker's frames show it and the next one.
+    assert seen["presenting"] == {
+        "audience": "fades.2",
+        "speaker": ["fades.2", "fades.3"],
+        "notes": True,
+        "bare": True,
+    }
+    assert seen["stepped"] == ["fades.3", "fades.3"]

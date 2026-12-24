@@ -1,0 +1,105 @@
+/* The page around the three views. A slide's own look is stage.css. */
+html { scroll-padding-top: 3.5rem; }
+body { margin: 0; color: var(--ink); background: #fff; font: 17px/1.5 var(--sans); }
+a { color: var(--focus); }
+[hidden] { display: none !important; }
+
+#views { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 0.25rem; box-sizing: border-box; height: 2.75rem; padding: 0 0.75rem; border-bottom: 1px solid var(--rule); background: rgb(255 255 255 / 0.96); font-size: 0.875rem; }
+#views .title { flex: 1; min-width: 0; margin-right: 0.5rem; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+#views button, #views-show, .player button, #exit { padding: 0.3rem 0.65rem; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; white-space: nowrap; cursor: pointer; }
+#views button:hover, .player button:hover:enabled { background: #eef1f5; color: var(--ink); }
+#views [aria-pressed="true"] { background: #e6ebf7; color: var(--focus); font-weight: 600; }
+#views-show { position: fixed; top: 0.4rem; right: 0.6rem; z-index: 40; opacity: 0.45; background: #fff; }
+#views-show:hover, #views-show:focus-visible { opacity: 1; }
+
+#read, #clicks { box-sizing: border-box; margin: 0 auto; max-width: 1240px; padding: 2rem 1.5rem 5rem; }
+#clicks { max-width: 1500px; }
+header { margin-bottom: 1.5rem; }
+header h1 { margin: 0; font-size: 2.2rem; line-height: 1.15; }
+header p { margin: 0.4rem 0 0; color: var(--muted); font-size: 1.2rem; }
+#read .outline { margin: 0 0 2.5rem; }
+.outline ol { margin: 0.6rem 0 0; padding-left: 1.4rem; }
+.outline li { margin: 0.25rem 0; }
+.outline .sub { color: var(--muted); font-size: 0.9em; }
+.outline a { text-decoration: none; }
+.outline a:hover { text-decoration: underline; }
+section.talk { margin: 0 0 4rem; }
+section.talk > h2 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 1.25; }
+.pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2rem; align-items: start; }
+/* The notes stay beside a picture taller than they are. */
+.pair > .notes { position: sticky; top: 3.5rem; }
+.notes { margin: 0; padding-left: 1.4rem; }
+.notes li { margin-bottom: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; }
+.notes li > p { margin: 0; }
+.notes li.lit { background: #eff2fa; }
+.dim { opacity: 0.25; }
+#read .picture [id] { transition: opacity 0.15s; }
+#read .tbd { font-size: 0.95rem; }
+#read details { margin: 1.2rem 0; padding: 0.7rem 1rem; border: 1px solid var(--rule); border-radius: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+details .pair { margin-top: 1rem; }
+
+.frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
+.frame > * { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.click { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.5rem; margin-bottom: 1.2rem; }
+.click p { margin: 0; }
+#clicks h2 { margin: 3rem 0 0.8rem; font-size: 1.45rem; line-height: 1.25; }
+#clicks h2.down { font-size: 1.15rem; }
+#clicks h2.down small { color: var(--muted); font-weight: 400; }
+
+.player { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); height: calc(100dvh - 2.75rem); }
+.nav-off .player { height: 100dvh; }
+.player .reveal { min-width: 0; height: 100%; background: #e9ecf0; }
+.player .slides section { padding: 0; }
+.player aside.panel { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--rule); }
+.player .panel-body { flex: 1; overflow: auto; padding: 1rem 1.1rem; }
+.player .panel-body h2 { margin: 0 0 0.7rem; font-size: 1.1rem; line-height: 1.3; }
+.player .panel-body .detour { margin: 0 0 0.4rem; color: var(--muted); font-size: 0.9rem; }
+.player .panel-body h3 { margin: 1.2rem 0 0.3rem; color: var(--muted); font-size: 0.9rem; font-weight: 400; }
+.player .panel-body ul { margin: 0; padding-left: 1.4rem; }
+.player .notes li { cursor: pointer; }
+.player .notes li:hover { background: #f3f5f8; }
+.player .notes li.said { color: var(--muted); }
+.player .notes li.now { background: #e6ebf7; }
+.player .steps { display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0.6rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.875rem; }
+.player .steps button { padding: 0.5rem 0.9rem; }
+.player button:disabled { opacity: 0.35; cursor: default; }
+.notes-off .player { grid-template-columns: minmax(0, 1fr); }
+.notes-off .player aside.panel { display: none; }
+
+/* What the audience sees: the slide and nothing else. */
+.bare .player { height: 100dvh; }
+.bare .player .reveal { background: #000; }
+#exit, #hint { position: fixed; z-index: 50; }
+#exit { top: 0.6rem; right: 0.6rem; background: #fff; opacity: 0; }
+.mouse-moving #exit, #exit:focus-visible { opacity: 0.85; }
+#hint { left: 50%; bottom: 1.5rem; box-sizing: border-box; width: max-content; max-width: 92vw; padding: 0.7rem 1rem; transform: translateX(-50%); border-radius: 8px; background: #1f2937; color: #fff; }
+
+@media (max-width: 760px) {
+  #read, #clicks { padding: 1.2rem 1rem 4rem; }
+  header h1 { font-size: 1.7rem; }
+  .pair, .click { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .pair > .notes { position: static; }
+  /* A figure drawn for a wide screen keeps readable words and scrolls sideways. */
+  #read .picture figure { overflow-x: auto; }
+  #read .picture svg { min-width: 38rem; }
+  #read .picture table { font-size: 0.8rem; line-height: 1.35; }
+  #read .picture :is(th, td) { padding: 0.4em 0.35em; }
+  #read .picture .card { font-size: 0.9rem; }
+  #views { padding: 0 0.35rem; gap: 0; }
+  #views .title, #present { display: none; }
+  #views .dismiss { margin-left: auto; }
+}
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
+  .player { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .player .reveal { height: auto; aspect-ratio: 16 / 9; }
+  .player aside.panel { border-left: 0; border-top: 1px solid var(--rule); }
+  .notes-off .player, .bare .player { grid-template-rows: minmax(0, 1fr); }
+  .notes-off .player .reveal, .bare .player .reveal { height: 100%; aspect-ratio: auto; }
+}
+@media (prefers-reduced-motion: reduce) { #read .picture [id] { transition: none; } }
+@media print {
+  #views, #views-show, #slides, #clicks, #hint, #exit, .outline { display: none !important; }
+  #read { display: block !important; max-width: none; padding: 0; }
+  section.talk { break-inside: avoid; }
+}

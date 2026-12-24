@@ -13,6 +13,8 @@ import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from talk_build import chart
+
 READER = (
     "markdown+tex_math_single_backslash-implicit_figures-smart"
     "-markdown_in_html_blocks-tex_math_dollars"
@@ -33,6 +35,13 @@ class Figure:
     id: str
     src: Path
     alt: str
+    drawn: str = ""  # the SVG itself, for a chart given by its numbers
+
+    def is_svg(self) -> bool:
+        return bool(self.drawn) or self.src.suffix.lower() == ".svg"
+
+    def svg(self) -> str:
+        return self.drawn or self.src.read_text()
 
 
 @dataclass
@@ -194,7 +203,14 @@ def note(blocks: list) -> Note:
     return Note(blocks, targets, len(plain(blocks).split()))
 
 
-def figure(block: dict, base: Path) -> Figure | None:
+def figure(block: dict, base: Path, where: str) -> Figure | None:
+    if block["t"] == "CodeBlock" and "chart" in block["c"][0][1]:
+        ident = block["c"][0][0]
+        try:
+            drawn, alt = chart.draw(block["c"][1])
+        except chart.ChartError as error:
+            raise DeckError(f"“{where}”: chart #{ident}: {error}") from error
+        return Figure(ident, base / f"chart #{ident}", alt, drawn)
     if block["t"] != "Para" or [i["t"] for i in block["c"]] != ["Image"]:
         return None
     (ident, _, _), alt, (src, _) = block["c"][0]["c"]
@@ -229,7 +245,7 @@ def load(path: Path) -> Deck:
         if block["t"] == "BulletList":
             beat.notes += [note(item) for item in block["c"]]
             continue
-        shown = figure(block, path.parent)
+        shown = figure(block, path.parent, beat.title_text)
         beat.stage.append(shown or block)
         if shown:
             beat.names += [shown.id] if shown.id else []

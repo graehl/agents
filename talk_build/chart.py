@@ -1,0 +1,389 @@
+"""Draw the two charts most slides need from their numbers.
+
+A `.chart` block in talk.md gives series, values and roles; type, spacing,
+label placement and color are decided here, once, so every talk gets the same
+careful picture and a theme can change it. Each series is a group with its own
+id, so a note can point at it. Any other picture is an SVG file drawn by hand.
+"""
+
+from __future__ import annotations
+
+import math
+from html import escape
+
+WIDTH = 1700
+ROLES = ("focus", "rival", "good", "wrong", "context")
+NAME, VALUE, SMALL = 36, 38, 30  # type sizes: a name, a value, an axis
+KEYS = {
+    "bars": {"form", "title", "alt", "unit", "max", "rows", "reference"},
+    "lines": {"form", "title", "alt", "unit", "x", "y", "series", "reference"},
+}
+
+ITEM_KEYS = {"id", "name", "role", "note", "value", "points"}
+
+
+class ChartError(ValueError):
+    """The block does not describe a chart; the message says what is wrong."""
+
+
+def width(text: str, size: float) -> float:
+    """About how wide Inter sets the text; generous, since a label must not collide."""
+    narrow = sum(c in "iljtfrI.,:;'|()[] " for c in text)
+    wide = sum(c in "mwMW%—" for c in text)
+    return size * (0.6 * len(text) - 0.27 * narrow + 0.3 * wide)
+
+
+def number(value: float, unit: str, places: int | None = None) -> str:
+    """The value as the audience reads it, with `places` decimals when given."""
+    text = f"{value:,.10g}" if places is None else f"{value:,.{places}f}"
+    return f"{text}{unit if unit in ('%', '×', '') else ' ' + unit}"
+
+
+def decimals(values: list[float]) -> int:
+    """The decimals of the most exact value, so that 18.0 stands beside 20.5."""
+    return max(len(f"{v:.10g}".partition(".")[2]) for v in values)
+
+
+def text(x, y, words, size, *, weight=400, tone="ink", anchor="start") -> str:
+    return (
+        f'<text x="{x:.0f}" y="{y:.0f}" font-size="{size}" font-weight="{weight}" '
+        f'text-anchor="{anchor}" style="fill:var(--{tone})">{escape(str(words))}</text>'
+    )
+
+
+def color(item: dict) -> str:
+    role = item.get("role", "context")
+    if role not in ROLES:
+        raise ChartError(f"role {role!r}: use {', '.join(ROLES)}")
+    return f"var(--{role})"
+
+
+def group(item: dict, marks: list[str]) -> str:
+    ident = f' id="{escape(str(item["id"]))}"' if item.get("id") else ""
+    return f"<g{ident}>{''.join(marks)}</g>"
+
+
+def reals(values, where: str) -> list[float]:
+    values = list(values)
+    if not values or not all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        for v in values
+    ):
+        raise ChartError(f"{where}: every value must be a number")
+    return values
+
+
+def ticks(low: float, high: float) -> list[float]:
+    """Four to six round numbers across the range."""
+    rough = (high - low) / 4
+    power = 10 ** math.floor(math.log10(rough))
+    step = next(m * power for m in (1, 2, 2.5, 5, 10) if m * power >= rough * 0.8)
+    first = math.ceil(low / step - 1e-9)
+    found = [
+        round(i * step, 10) for i in range(first, math.floor(high / step + 1e-9) + 1)
+    ]
+    return [int(t) if float(t).is_integer() else t for t in found]
+
+
+def bars(spec: dict) -> tuple[list[str], int]:
+    """One bar per row, its name at the left and its value at its end."""
+    unit, rows = spec.get("unit", ""), spec["rows"]
+    values = reals((r.get("value") for r in rows), "rows")
+    reference = spec.get("reference")
+    extra = reals([reference.get("value")], "reference") if reference else []
+    top = spec.get("max") or max(values + extra)
+    if min(values) < 0:
+        raise ChartError("rows: a bar starts at zero, so no value may be below it")
+    if max(values) > top:
+        raise ChartError(f"max: {top} is below the largest value")
+    names = max(
+        max(width(str(r["name"]), NAME), width(r.get("note", ""), SMALL)) for r in rows
+    )
+    left = min(names + 36, WIDTH * 0.45)
+    places = decimals(values + extra)
+    shown = [number(v, unit, places) for v in values]
+    room = WIDTH - left - max(width(s, VALUE) for s in shown) - 30
+    has_note = any(r.get("note") for r in rows)
+    pitch = min(130 if has_note else 104, 660 / len(rows))
+    thick = min(44, pitch * 0.45)
+    out, y = [], 62 if reference else 8
+    start = y
+    for row, value, label in zip(rows, values, shown, strict=True):
+        middle = y + pitch / 2
+        long = max(room * value / top, 3)
+        curve = min(6, long)  # round at the value, square at zero
+        marks = [
+            text(
+                0,
+                middle + (-4 if row.get("note") else 12),
+                row["name"],
+                NAME,
+                weight=600,
+            ),
+            text(0, middle + 34, row["note"], SMALL, tone="muted")
+            if row.get("note")
+            else "",
+            f'<path d="M{left:.0f} {middle - thick / 2:.1f}h{long - curve:.1f}'
+            f"q{curve} 0 {curve} {curve}v{thick - 2 * curve:.1f}q0 {curve} -{curve} {curve}"
+            f'h-{long - curve:.1f}z" style="fill:{color(row)}"/>',
+            text(left + long + 16, middle + 13, label, VALUE, weight=700),
+        ]
+        out.append(group(row, marks))
+        y += pitch
+    if reference:
+        at = left + room * reals([reference.get("value")], "reference")[0] / top
+        words = f"{reference['name']}: {number(reference['value'], unit, places)}"
+        anchor = "end" if at + width(words, SMALL) / 2 > WIDTH else "middle"
+        out.append(
+            group(
+                reference,
+                [
+                    text(at, 32, words, SMALL, tone="muted", anchor=anchor),
+                    f'<path d="M{at:.0f} 46V{y:.0f}" stroke-width="3" stroke-dasharray="10 7" '
+                    'style="fill:none;stroke:var(--muted)"/>',
+                ],
+            )
+        )
+    out.insert(
+        0,
+        f'<path d="M{left:.0f} {start}V{y:.0f}" stroke-width="2" style="stroke:var(--rule)"/>',
+    )
+    return out, math.ceil(y + 8)
+
+
+def spread(wanted: list[float], gap: float, low: float, high: float) -> list[float]:
+    """Move label heights apart as little as keeps `gap` between them, in order."""
+    order = sorted(range(len(wanted)), key=wanted.__getitem__)
+    placed = [0.0] * len(wanted)
+    last = low - gap
+    for i in order:
+        last = placed[i] = max(wanted[i], last + gap)
+    last = high + gap
+    for i in reversed(order):
+        last = placed[i] = min(placed[i], last - gap)
+    return placed
+
+
+def lines(spec: dict) -> tuple[list[str], int]:
+    """Up to four lines, each named at its right end with its last value."""
+    unit, series, axis = spec.get("unit", ""), spec["series"], spec.get("y") or {}
+    if len(series) > 4:
+        raise ChartError(
+            "series: at most four lines can be told apart; split the slide"
+        )
+    points = []
+    for item in series:
+        given = item.get("points")
+        if not isinstance(given, dict) or len(given) < 2:
+            raise ChartError("points: give at least two, as {x: y, x: y}")
+        xs, ys = reals(given, "points"), reals(given.values(), "points")
+        points.append(sorted(zip(xs, ys, strict=True)))
+    reference = spec.get("reference")
+    every = [y for line in points for _, y in line]
+    last_ones = [line[-1][1] for line in points]
+    every += reals([reference.get("value")], "reference") if reference else []
+    places = decimals(last_ones + ([reference["value"]] if reference else []))
+    low, high = axis.get("min", min(0, *every)), axis.get("max", max(every))
+    if low > min(every) or high < max(every) or low >= high:
+        raise ChartError(f"y: {low} to {high} does not hold every value")
+    marks_y = ticks(low, high)
+    left_x = min(x for line in points for x, _ in line)
+    right_x = max(x for line in points for x, _ in line)
+
+    ends = [
+        (item["name"], number(line[-1][1], unit, places))
+        for item, line in zip(series, points, strict=True)
+    ]
+    if reference:
+        ends.append((reference["name"], number(reference["value"], unit, places)))
+    left = max(width(number(t, unit), SMALL) for t in marks_y) + 24
+    aside = max(max(width(n, SMALL), width(v, VALUE)) for n, v in ends)
+    right, top, bottom = WIDTH - min(aside + 44, 620), 24, 600
+    height = bottom + (112 if spec.get("x") else 60)
+
+    def px(x: float) -> float:
+        return left + (x - left_x) / (right_x - left_x) * (right - left)
+
+    def py(y: float) -> float:
+        return bottom - (y - low) / (high - low) * (bottom - top)
+
+    out = []
+    for t in marks_y:
+        out.append(
+            f'<path d="M{left:.0f} {py(t):.1f}H{right:.0f}" stroke-width="2" style="stroke:var(--rule)"/>'
+            + text(
+                left - 16,
+                py(t) + 10,
+                number(t, unit),
+                SMALL,
+                tone="muted",
+                anchor="end",
+            )
+        )
+    seen = sorted({x for line in points for x, _ in line})
+    marks_x = seen if len(seen) <= 6 else ticks(left_x, right_x)
+    last = -math.inf
+    for x in marks_x:
+        words = number(x, "")
+        if px(x) - width(words, SMALL) / 2 > last + 18:
+            out.append(
+                text(px(x), bottom + 44, words, SMALL, tone="muted", anchor="middle")
+            )
+            last = px(x) + width(words, SMALL) / 2
+    if spec.get("x"):
+        out.append(
+            text(
+                (left + right) / 2,
+                bottom + 96,
+                spec["x"],
+                SMALL,
+                tone="muted",
+                anchor="middle",
+            )
+        )
+
+    def beside(i: int) -> tuple[float, float] | None:
+        """Where a line that stops early can be named at its end, clear of the rest."""
+        x, y = px(points[i][-1][0]), py(points[i][-1][1])
+        long = width("  ".join(reversed(ends[i])), VALUE)
+        if x + 24 + long > right:
+            return None
+        others = [line for k, line in enumerate(points) if k != i]
+        if reference:
+            others.append([(left_x, reference["value"]), (right_x, reference["value"])])
+        for base in (y - 20, y + 48):  # above the end, else below it
+            box = (base - VALUE, base + 12)
+            if (
+                box[0] > top
+                and box[1] < bottom
+                and not any(
+                    crosses(line, x + 10, x + 24 + long, *box) for line in others
+                )
+            ):
+                return x + 14, base
+        return None
+
+    def crosses(line, from_x: float, to_x: float, over: float, under: float) -> bool:
+        for (x1, y1), (x2, y2) in zip(line, line[1:]):
+            a, b, c, d = px(x1), py(y1), px(x2), py(y2)
+            start, stop = max(a, from_x), min(c, to_x)
+            if start > stop:
+                continue
+            ys = [b + (d - b) * (x - a) / ((c - a) or 1) for x in (start, stop)]
+            if min(ys) < under + 8 and max(ys) > over - 8:
+                return True
+        return False
+
+    inside = [beside(i) for i in range(len(points))]
+    at = [py(line[-1][1]) for line in points] + (
+        [py(reference["value"])] if reference else []
+    )
+    outer = [i for i in range(len(ends)) if i >= len(points) or not inside[i]]
+    heights = dict(
+        zip(
+            outer,
+            spread([at[i] for i in outer], 92, top + 20, bottom - 20),
+            strict=True,
+        )
+    )
+
+    def end(i: int, stop: float) -> list[str]:
+        name, value = ends[i]
+        if i not in heights:
+            x, y = inside[i]
+            return [
+                text(x, y, value, VALUE, weight=700),
+                text(x + width(value, VALUE) + 16, y, name, SMALL, tone="muted"),
+            ]
+        lead = ""
+        if (
+            abs(heights[i] - at[i]) > 6 or stop < right - 1
+        ):  # tie a moved label to its line
+            lead = (
+                f'<path d="M{stop + 14:.0f} {at[i]:.1f}L{right + 34:.0f} {heights[i]:.1f}" '
+                'stroke-width="2" style="fill:none;stroke:var(--rule)"/>'
+            )
+        return [
+            lead,
+            text(right + 44, heights[i] - 2, value, VALUE, weight=700),
+            text(right + 44, heights[i] + 34, name, SMALL, tone="muted"),
+        ]
+
+    if reference:
+        y = py(reference["value"])
+        out.append(
+            group(
+                reference,
+                [
+                    f'<path d="M{left:.0f} {y:.1f}H{right:.0f}" stroke-width="3" stroke-dasharray="10 7" '
+                    'style="stroke:var(--muted)"/>',
+                    *end(len(series), right),
+                ],
+            )
+        )
+    for i, (item, line) in enumerate(zip(series, points, strict=True)):
+        path = "L".join(f"{px(x):.1f} {py(y):.1f}" for x, y in line)
+        ink = color(item)
+        dots = "".join(
+            f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="9" stroke-width="4" style="fill:{ink};stroke:#fff"/>'
+            for x, y in line
+        )
+        out.append(
+            group(
+                item,
+                [
+                    f'<path d="M{path}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" '
+                    f'style="fill:none;stroke:{ink}"/>',
+                    dots,
+                    *end(i, px(line[-1][0])),
+                ],
+            )
+        )
+    return out, height
+
+
+def draw(source: str) -> tuple[str, str]:
+    """The SVG and the alt text of one `.chart` block."""
+    try:
+        import yaml
+    except ImportError as error:
+        raise ChartError("reading a chart needs PyYAML in this Python") from error
+    try:
+        spec = yaml.safe_load(source)
+    except yaml.YAMLError as error:
+        raise ChartError(f"not YAML: {' '.join(str(error).split())[:200]}") from error
+    form = spec.get("form") if isinstance(spec, dict) else None
+    if form not in KEYS:
+        raise ChartError(f"form: use one of {', '.join(KEYS)}")
+    unknown = set(spec) - KEYS[form]
+    if unknown:
+        raise ChartError(f"{', '.join(sorted(unknown))}: not a key of {form}")
+    items = spec.get("rows" if form == "bars" else "series")
+    if not isinstance(items, list) or not items:
+        raise ChartError(
+            f"{form} needs a list of {'rows' if form == 'bars' else 'series'}"
+        )
+    for item in [*items, *([spec["reference"]] if spec.get("reference") else [])]:
+        if not isinstance(item, dict) or not item.get("name"):
+            raise ChartError("every series, row and reference needs a name")
+        stray = set(item) - ITEM_KEYS
+        if stray:  # an unquoted comma in a name ends the name and starts a key
+            raise ChartError(
+                f"{item['name']}: {', '.join(map(str, stray))} is not a key; "
+                "quote a name that has a comma"
+            )
+    body, height = (bars if form == "bars" else lines)(spec)
+    head = 0
+    if spec.get("title"):
+        head = 74
+        body = [
+            text(0, 36, spec["title"], NAME, weight=600),
+            f'<g transform="translate(0 {head})">',
+            *body,
+            "</g>",
+        ]
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 {WIDTH} {height + head}" '
+        f'style="font-family:var(--sans)">{"".join(body)}</svg>'
+    )
+    return svg, str(spec.get("alt", ""))
