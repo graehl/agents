@@ -267,6 +267,19 @@ The slides are played by the reveal.js inside the installed Quarto (MIT).
   for the rest yourself. If a result is worth saying, give it a row or a mark.
 - Write for the ear: "loss gets it right 92% of the time" rather than "an
   AUROC of 0.92". Name the metric in a detour.
+- **Plain direct speech — no wordplay or `"Do X, and [Y]"` clichés (2026-12-24):**
+  Listeners get one pass in real time and cannot rewind to catch clever
+  wordplay or unglossed foreign-language references (e.g., calling an
+  untranslated Swedish clip *"a churchyard turns into gibberish"* when no
+  English gloss appears on the slide). Avoid overused imperative punchlines
+  (*"Do X, and [cutesy/dramatic outcome]"*); state condition and outcome
+  directly in plain indicative prose.
+- **Name quantities and failures plainly (2026-12-24):** Say *regression*,
+  *WER rise*, or *forgetting* for unguarded capacity loss or bad output rather
+  than vague *"drift"*. Always pair bounds with their metric (*"within +0.18
+  WER"*, never bare *"at +0.18 max"*), and cut routine verification or filler
+  words (*"Hashing live weights shows..."*, filler *"exact"*) unless the
+  method itself is the claim.
 - **Devising hypotheses (`[?]`) and germinating quick tests (2026-12-24):**
   Unmarked speaker notes should by default be supported by runs or be
   overwhelmingly standard field folklore. Beyond that, speaker notes are

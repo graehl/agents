@@ -148,3 +148,26 @@ Contributing-model: opus-5.6
   be skipped, and that closing the window lost the clock. All are fixed; the
   views and the window had also run in Firefox before the fixes.
 - **Not tested:** a real projector, a clicker, Safari, or an audience.
+
+## 2026-12-24 — spoken-note language discipline (plain indicative prose, no wordplay, explicit metrics)
+
+Contributing-model: 4-neon-high
+
+- **Incident (`~/draft/research/speech-recognition/papers/multilingual-asr-consolidation/talk/talk.md`):**
+  Reviewing the built talk surfaced four recurring LLM spoken-note habits that
+  read poorly aloud:
+  1. Imperative punchlines (`"Do X, and [Y]"`: *"Add Romance languages without
+     replaying Swedish and..."*, *"Average specialists and..."*) introduced
+     during editorial rewrites and copied forward.
+  2. Untranslated/cutesy wordplay (*"a churchyard turns into gibberish"*
+     referring to unglossed Swedish `kyrkogården` on the slide) — live
+     listeners cannot rewind to decode clever references.
+  3. Vague euphemisms and unitless bounds: calling unguarded `+10.0` pt
+     forgetting *"drift"*, and writing bare *"at +0.18 max"* instead of
+     *"within +0.18 WER"*.
+  4. Needless verification/filler phrasing (*"Hashing live weights shows..."*,
+     filler *"exact"* on fleet selection or paired checks).
+- **Trace check:** Rules are scoped to `topics/paper-talk.md` § Writing the
+  notes (not boot-loaded) with an explicit escape hatch (*"unless the method
+  itself is the claim"*) so genuine contrasts (e.g., exact solver vs.
+  heuristic, or `"Exact match"` on a transcript card) stay untouched.
