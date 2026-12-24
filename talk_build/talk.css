@@ -27,6 +27,9 @@ header p { margin: 0.4rem 0 0; color: var(--muted); font-size: 1.2rem; }
 section.talk { margin: 0 0 4rem; }
 section.talk > h2 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 1.25; }
 .pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2rem; align-items: start; }
+.pair.stack { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.pair.stack > .notes { position: static; }
+.pair.stack > .picture { overflow-x: auto; }
 /* The notes stay beside a picture taller than they are. */
 .pair > .notes { position: sticky; top: 3.5rem; }
 .notes { margin: 0; padding-left: 1.4rem; }

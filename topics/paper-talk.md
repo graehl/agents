@@ -162,7 +162,8 @@ scripts/talk watch TALK_DIR    # rebuild on every change
 1. Write the beats and notes with `check` until it reports no errors. Read the
    warnings too: `drawn-words` names a figure to write instead of draw.
 2. Run `shots` and **look at the images**, at least the first and last click of
-   each beat. `shots` reports text that leaves the slide or its figure. It
+   each beat. `shots` reports text that leaves the slide or its figure, and a picture
+   that the reading view cannot hold in windows from 1440 to 375 px wide. It
    cannot see a missing glyph, a result shown too early, or a title that
    jumps. The pilot had all three, and `check` passed.
 3. Show the user `_build/talk.html`: `ya-artifact grant --no-commentary` opens

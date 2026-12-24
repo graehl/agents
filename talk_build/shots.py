@@ -6,7 +6,8 @@
 
 Run by `talk shots`; it needs its own environment because nothing else in the
 tool uses a browser. Prints one JSON object: the images, any page error, any
-network request (a talk must play offline), and any text that leaves the slide.
+network request (a talk must play offline), any text that leaves the slide, and
+any picture that the reading view cannot hold at common window widths.
 """
 
 from __future__ import annotations
@@ -40,6 +41,22 @@ OUTSIDE = """() => {
     if (by > 1) out.push({text: seen(e), leaves: 'figure', by: Math.round(by)});
   }
   return {outside: out, scale: Number(host.dataset.scale)};
+}"""
+WIDTHS = (1440, 1195, 1000, 800, 375)  # of a window showing the reading view
+# Pictures that run past their column, where notes or the page edge would cover them.
+CRAMPED = """() => {
+  for (const d of document.querySelectorAll('#ui-read details')) d.open = true;
+  return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const out = [];
+    for (const picture of document.querySelectorAll('#ui-read .pair > .picture')) {
+      const by = picture.scrollWidth - picture.clientWidth;
+      if (by > 1 && getComputedStyle(picture).overflowX === 'visible')
+        out.push({beat: picture.closest('[id]').id, text: picture.textContent.trim().slice(0, 60), by});
+    }
+    const page = document.documentElement.scrollWidth - innerWidth;
+    if (page > 1) out.push({beat: '', text: 'the whole page', by: page});
+    return done(out);
+  })));
 }"""
 SMALLEST = 0.8  # a picture shrunk below this to fit its slide is reported
 
@@ -94,7 +111,17 @@ async def photograph(talk: Path, out: Path, plan: list[tuple[str, int]]) -> dict
                 if (found["scale"] or 1) < SMALLEST:
                     result["shrunk"].append({"beat": beat, "scale": found["scale"]})
 
-        await asyncio.gather(*(play(i) for i in range(min(PAGES, len(steps)))))
+        async def read(wide: int) -> None:
+            page = await context.new_page()
+            await page.set_viewport_size({"width": wide, "height": 800})
+            await page.goto(f"{talk.resolve().as_uri()}?view=read")
+            for found in await page.evaluate(CRAMPED):
+                leaves = f"its column in a window {wide} px wide"
+                result["outside"].append({**found, "leaves": leaves})
+
+        await asyncio.gather(
+            *(play(i) for i in range(min(PAGES, len(steps)))), *map(read, WIDTHS)
+        )
         await browser.close()
     result["images"].sort()
     return result

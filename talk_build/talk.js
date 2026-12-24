@@ -340,6 +340,21 @@
 
   // ---- reading ------------------------------------------------------------
 
+  // A picture keeps the width it needs: words that would run under the notes, or
+  // a drawing too small to read, put the notes below it instead of beside it.
+  const READABLE = 560; // px; a chart's smallest words are then about 10 px
+  const fit = new ResizeObserver((entries) => {
+    for (const { target: pair } of entries) {
+      const picture = pair.querySelector(".picture");
+      if (!picture || !pair.clientWidth) continue; // in a closed detail
+      pair.classList.remove("stack");
+      const drawn = picture.querySelector("svg, img");
+      const cramped = picture.scrollWidth > picture.clientWidth + 1 || (drawn && picture.clientWidth < READABLE);
+      pair.classList.toggle("stack", Boolean(cramped));
+    }
+  });
+  for (const pair of document.querySelectorAll("#ui-read .pair")) fit.observe(pair);
+
   // Point at (or tap) a note to dim everything it is not about. Nothing moves.
   for (const pair of document.querySelectorAll("#ui-read .pair")) {
     const notes = [...pair.querySelectorAll(".notes > li")];
