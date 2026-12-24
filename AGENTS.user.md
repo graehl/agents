@@ -50,6 +50,11 @@ graehl announces peers joining a worktree and hand-edits to files you are
 working on. Failed edits and unexpected Git state still trigger the global
 peer-check rule.
 
+Use extra worktrees or scratch clones whenever convenient, but all work must
+end up on named branches of the clone path graehl knows (e.g.
+`~/lw-sherpa-onnx`), never only in another clone or on a detached HEAD
+(2026-12-24).
+
 ## Background assumptions
 
 Deep AI/ML expertise. For "remind me"/"refresher": assume SGD, attention,

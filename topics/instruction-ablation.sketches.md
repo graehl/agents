@@ -204,8 +204,7 @@ branches, and hidden test patches. Supply only permitted history and give the
 solver no access to answers, unrelated home directories, production services,
 or mutable global instruction sources. Keep model transport available through
 the controller while blocking solve-time answer retrieval. Project-specific
-permissions, including restrictions on ancillary worktrees, still apply when
-preparing the experiment.
+permissions still apply when preparing the experiment.
 
 **Synthetic SWE-bench-style tasks.** Generate small realistic repos with
 controlled defects and hidden behavioral tests: an accepted-but-unused option,

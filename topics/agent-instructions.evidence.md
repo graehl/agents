@@ -7536,3 +7536,19 @@ Contributing-model: 4-neon-medium
   delegations and replaced the stale Codex omit-`--boot-none` caveat in
   `AGENTS.agy.md`.
 - **Status** — `verified`.
+
+## 2026-12-24 — ancillary worktrees unrestricted; work lands in the known clone
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — an agent kept a second permanent worktree of
+  `~/lw-sherpa-onnx`, then overcorrected to discouraging worktrees. User:
+  "of course agents are free to use worktrees at their conv. i do not
+  prohibit this any more. but all work must make it into branches of the
+  known-to-me clone path".
+- **Change** — added the rule to `AGENTS.user.md` § Worktree coordination;
+  dropped the batch-fan-out-only framing in `topics/agent-instructions.md`
+  and the "restrictions on ancillary worktrees" clause in
+  `topics/instruction-ablation.sketches.md`. The durable-storage and
+  commit-before-transfer rules stay.
+- **Status** — `assumed`.

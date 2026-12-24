@@ -133,9 +133,10 @@ Known residuals the conventions only shrink, not remove: an agent may
 read a peer's mid-edit state and reason from it as settled
 (mental-model contamination); shared runtime state — a dev server,
 database, or watcher — collides independently of file discipline; and
-the approach has a write-concurrency ceiling. For genuinely
-independent batch fan-out, ancillary worktrees remain the right tool
-and are already permitted.
+the approach has a write-concurrency ceiling. Sharing one worktree is
+a default, not a restriction: agents may use ancillary worktrees at
+their convenience, provided the work ends up on branches of the clone
+the user knows (`AGENTS.user.md` § Worktree coordination).
 
 The conventions also charge their own pace tax: active-session
 writes, peer checks, and heartbeats are per-session overhead paid
