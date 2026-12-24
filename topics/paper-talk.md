@@ -245,9 +245,11 @@ export default ({ tilt }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
 - The first state shows until a note moves it. The slide shows the state that the
   notes so far lead to, however it was reached: a step plays the move, a step back
   plays it backwards, and a jump shows where it ends.
-- Reading, print and a viewer who asked for reduced motion get still pictures.
-  Reading and print show the last state, so the notes must make sense beside it. A chart marks
-  where each value began; a scene has to draw such a mark itself.
+- Reading opens on the last state, and moves to a note's state when the note is
+  pointed at or stepped to. Print and pages without scripts keep the last one, so
+  that has to be the one worth keeping. A chart marks where each value began; a scene
+  draws such a mark itself. A viewer who asked for reduced motion sees no moves, only
+  the states.
 - A scene returns the same elements in the same order for every position. Hide one
   with `opacity`. Things sorted by distance may trade places if they are of one
   kind and have no ids. For the same position it must return the same picture.

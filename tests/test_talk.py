@@ -491,6 +491,7 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert there == sorted(there, reverse=True) and back == sorted(back)
     assert len(set(there)) > 2 and len(set(back)) > 2  # however few frames
     assert seen["back"][-1] == seen["start"] and seen["there"][-1][1] == "10.5%"
+    assert seen["read_states"] == ["10.5%", "40.5%", "10.5%"]
     places = [place for place, _ in seen["copied"]]
     assert places == sorted(places) and places[0] < places[-1] / 2
     assert {number for _, number in seen["copied"]} == {"9.0%", "10.0%"}

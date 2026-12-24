@@ -194,6 +194,20 @@ async def between_notes(context, address: str, seen: dict) -> None:
         y += 2
         await page.mouse.move(x, y)
     seen["between_notes"] = sorted(set(states))
+    # A note in the reading page shows the state it speaks of, and slides made later
+    # from that page still start at their own.
+    number = "document.querySelector('#moves [id=\"t-error--b\"] > text').textContent"
+    seen["read_states"] = []
+    for index in (1, 0):
+        await notes.nth(index).hover()
+        wanted = ("40.5%", "10.5%")[index]
+        await page.wait_for_function(f"{number} === '{wanted}'")
+        seen["read_states"].append(await page.evaluate(number))
+    await page.click('[data-view="slides"]')
+    await page.evaluate("talk.ready")
+    await page.wait_for_function("document.querySelector('#ui-step').textContent")
+    await page.evaluate("talk.go('moves', 2)")
+    seen["read_states"].append((await page.evaluate(BAR))[1])
 
 
 async def presenting(context, address: str, seen: dict) -> None:

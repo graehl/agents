@@ -109,7 +109,7 @@
         else swap(nodes[index].firstChild, nodes[index], from, to, from === to ? 1 : part);
       }
     };
-    const play = player(put, stops.at(-1)); // the page holds the last drawing
+    const play = player(put, NaN); // a copy of a picture may be anywhere: the first call sets it all
     return (state, moving) => play(stops[state], seconds, moving);
   };
 
@@ -537,7 +537,7 @@
   const fit = new ResizeObserver((entries) => entries.forEach((entry) => settle(entry.target)));
   for (const pair of pairs) fit.observe(pair);
 
-  // Point at (or tap, or step to) a note to dim everything it is not about. Nothing moves.
+  // Point at (or tap, or step to) a note to dim everything it is not about.
   let pinned = null; // {note, clear, tapped}: a tapped note stays lit; a stepped one until the mouse points
   let place = null; // the note or detail last pointed at or stepped to, where the keys go on from
   let stepped = false; // a key moved the page under the mouse, which points at nothing by that
@@ -550,7 +550,17 @@
     const notes = [...pair.querySelectorAll(".notes > li")];
     const targets = (note) => note.dataset.at.split(" ").filter(Boolean).flatMap((t) => [...parts(document, t)]);
     const all = [...new Set(notes.flatMap(targets))];
+    // A picture that moves shows what the note says, and stays there when the note is left.
+    const beat = byId.get(pair.closest("details, section").id);
+    const movers = Object.entries(beat.motions ?? {}).map(([id, motion]) => {
+      const move = mover($(id), motion);
+      const rest = () => move(motion.stops.length - 1, false);
+      rest();
+      addEventListener("beforeprint", rest);
+      return [id, move];
+    });
     const point = (note) => {
+      if (note) for (const [id, move] of movers) move(beat.poses[notes.indexOf(note) + 1][id], true);
       const lit = note ? targets(note) : [];
       for (const other of notes) other.classList.toggle("lit", other === note);
       for (const item of all) {
