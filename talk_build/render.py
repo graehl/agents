@@ -30,12 +30,14 @@ from talk_build.deck import (
 ASSETS = Path(__file__).resolve().parent
 # The look of each lighting state on a slide. "future" is blurred, so the audience
 # sees that something is coming but cannot read ahead of the speaker. "marked" is one
-# cell of a table; the style sheets draw its outline.
+# cell of a table, whose outline the style sheets draw; "unmarked" is that cell with
+# the light of its row or column, which is set before it.
 LIGHT = {
     "future": {"filter": "blur(18px)", "opacity": "0.18"},
     "current": {"filter": "none", "opacity": "1"},
     "past": {"filter": "none", "opacity": "0.67"},
     "marked": {"filter": "none", "opacity": "1"},
+    "unmarked": {},
 }
 
 
@@ -138,7 +140,8 @@ class Html:
             self.stage[beat.id] = "\n".join(shown)
             self.notes[beat.id] = [next(made) for _ in beat.notes]
 
-            ids = set(re.findall(r'\b(?:id|data-part)="([^"]+)"', self.stage[beat.id]))
+            said = re.findall(r'\b(?:id|data-part)="([^"]+)"', self.stage[beat.id])
+            ids = {ident for names in said for ident in names.split()}
             lost = {t for n in beat.notes for t in n.targets if dom_id(t) not in ids}
             if lost:
                 raise DeckError(
@@ -321,6 +324,11 @@ def slide_data(deck: Deck, html: Html) -> str:
         if coming := arrivals(beat):
             beats[-1]["arrivals"] = {dom_id(t): dom_id(s) for t, s in coming.items()}
         moving = {dom_id(f.id): f.motion.data() for f in beat.figures() if f.motion}
+        for motion in moving.values():  # as inline_svg does with the drawing itself
+            motion["changes"] = [
+                (index, key, [themed(value) for value in given])
+                for index, key, given in motion["changes"]
+            ]
         if moving:
             places = [{dom_id(f): s for f, s in pose.items()} for pose in poses(beat)]
             beats[-1] |= {"motions": moving, "poses": places}

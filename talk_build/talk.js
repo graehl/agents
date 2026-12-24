@@ -49,7 +49,7 @@
     );
 
   // A target is one element, or every element that says it is part of it.
-  const parts = (root, target) => root.querySelectorAll(`[id="${target}"], [data-part="${target}"]`);
+  const parts = (root, target) => root.querySelectorAll(`[id="${target}"], [data-part~="${target}"]`);
 
   // ---- pictures that move ---------------------------------------------------
 
@@ -99,15 +99,22 @@
   };
   const mover = (svg, { stops, changes, smooth, seconds }) => {
     const nodes = [svg, ...svg.querySelectorAll("*")];
-    for (const [index, key] of changes) if (key === null && nodes[index].firstChild?.nodeType !== 3) nodes[index].prepend("");
+    // Where words change, in an element or after it, there has to be a text to hold them.
+    const texts = changes.map(([index, key]) => {
+      if (key !== null && key !== "#tail") return;
+      const [node, beside] = [nodes[index], key === null ? "firstChild" : "nextSibling"];
+      if (node[beside]?.nodeType !== 3) node[key === null ? "prepend" : "after"]("");
+      return node[beside];
+    });
     const put = (position) => {
       const near = smooth ? Math.floor(position) : Math.round(position);
       const part = position - near;
-      for (const [index, key, drawings] of changes) {
+      changes.forEach(([index, key, drawings], i) => {
         const [from, to] = [drawings[near], smooth && part ? drawings[near + 1] : drawings[near]];
-        if (key !== null) nodes[index].setAttribute(key, from === to ? from : mix(from, to, part));
-        else swap(nodes[index].firstChild, nodes[index], from, to, from === to ? 1 : part);
-      }
+        if (!texts[i]) nodes[index].setAttribute(key, from === to ? from : mix(from, to, part));
+        else if (smooth) swap(texts[i], nodes[index], from, to, from === to ? 1 : part);
+        else texts[i].data = from; // a scene says itself what is hidden
+      });
     };
     const play = player(put, NaN); // a copy of a picture may be anywhere: the first call sets it all
     return (state, moving) => play(stops[state], seconds, moving);
@@ -140,16 +147,46 @@
         if (is || old !== own) puts.push((part) => swap(text, holder, old, own, part, is ? 0 : 0.7));
       });
     } else {
-      const marks = (row) => [...row.querySelectorAll(":not(g)")].filter((e) => !e.closest(".name"));
-      const [was, is] = [marks(from), marks(to)];
-      if (was.length === is.length && was.every((e, i) => e.tagName === is[i].tagName))
-        is.forEach((mark, i) => {
-          for (const { name, value } of [...mark.attributes])
-            if (was[i].hasAttribute(name)) change(was[i].getAttribute(name), value, (text) => mark.setAttribute(name, text));
-          if (mark.tagName !== "text") return;
-          const [old, own] = [was[i].textContent, mark.textContent];
-          puts.push((part) => swap(mark.firstChild, mark, old, own, part));
-        });
+      const isText = (e) => e.tagName === "text";
+      const marks = (part) => [...part.querySelectorAll(":not(g)")].filter((e) => !e.closest(".name"));
+      // Each series comes from its own mark, and the line between marks from the other line.
+      const parts = (row) => {
+        const own = [...row.querySelectorAll(":scope > [data-part]")];
+        return new Map(own.length ? own.map((e) => [e.dataset.part + marks(e).some(isText), e]) : [["", row]]);
+      };
+      const shape = (e) => e.tagName + (e.getAttribute("d") ?? "").replace(NUMBER, "");
+      const middle = (shapes) => {
+        const { x, y, width, height } = shapes.at(-1).getBBox();
+        return [x + width / 2, y + height / 2];
+      };
+      const olds = parts(from);
+      for (const [key, part] of parts(to)) {
+        const old = olds.get(key);
+        if (!old) {
+          puts.push((at) => (part.style.opacity = at === 1 ? "" : at));
+          continue;
+        }
+        const [was, is] = [marks(old), marks(part)];
+        const alike = was.map(shape).join() === is.map(shape).join();
+        const pairs = alike ? is.map((e, i) => [was[i], e]) : [[was.find(isText), is.find(isText)]];
+        for (const [start, end] of pairs.filter(([a, b]) => a && b)) {
+          for (const { name, value } of [...end.attributes])
+            if (start.hasAttribute(name)) change(start.getAttribute(name), value, (text) => end.setAttribute(name, text));
+          if (isText(end)) {
+            const [before, after] = [start.textContent, end.textContent];
+            puts.push((at) => swap(end.firstChild, end, before, after, at));
+          }
+        }
+        // A mark of another shape, as each role has its own, cannot turn into this one, so
+        // it sets out from the place of the other. The dot is drawn after its range.
+        const [there, here] = [was, is].map((all) => all.filter((e) => !isText(e)));
+        if (!alike && there.length && here.length)
+          puts.push((at) => {
+            const [a, b] = at === 1 ? [[0, 0], [0, 0]] : [middle(there), middle(here)];
+            const way = a.map((start, i) => `${(start - b[i]) * (1 - at)}px`).join(" ");
+            for (const e of here) e.style.translate = at === 1 ? "" : way;
+          });
+      }
     }
     for (const name of to.querySelectorAll(".name")) puts.push((part) => (name.style.opacity = part === 1 ? "" : part));
     return player((part) => puts.forEach((put) => put(part)), 1);
@@ -198,7 +235,8 @@
     let fitted = false;
     return {
       host,
-      show(click, play = false) {
+      show(click, moving = false) {
+        const play = moving && Math.abs(click - last) <= 1; // only a step moves things, not a jump
         for (const [target, state] of Object.entries(beat.states[click])) {
           const look = () => {
             for (const part of parts(root, target)) {
@@ -210,6 +248,7 @@
           const was = beat.states[last]?.[target];
           if (!arrive || (was !== "future" && state !== "future")) look();
           else if (!play || was === state) {
+            leaving.delete(target);
             arrive(1, 0, false);
             look();
           } else if (state !== "future") {
@@ -352,11 +391,9 @@
   const sync = () => {
     const { h, v, f } = deck.getIndices();
     const now = slides.find((s) => s.h === h && s.v === (v || 0));
-    const was = { ...at };
     at.beat = now.beat?.id ?? "";
     at.click = now.beat ? (f ?? -1) + 1 : 0;
-    // Only a step from one note to the next moves a picture. sync also runs with no step.
-    now.slide.show(at.click, shown === now && Math.abs(at.click - was.click) <= 1);
+    now.slide.show(at.click, shown === now);
     shown = now;
     now.slide.fit();
     panel();
@@ -548,7 +585,8 @@
   const pointAt = new Map(); // each note's own way to be pinned
   for (const pair of pairs) {
     const notes = [...pair.querySelectorAll(".notes > li")];
-    const targets = (note) => note.dataset.at.split(" ").filter(Boolean).flatMap((t) => [...parts(document, t)]);
+    const named = (note) => note.dataset.at.split(" ").filter(Boolean);
+    const targets = (note) => named(note).flatMap((t) => [...parts(document, t)]);
     const all = [...new Set(notes.flatMap(targets))];
     // A picture that moves shows what the note says, and stays there when the note is left.
     const beat = byId.get(pair.closest("details, section").id);
@@ -566,7 +604,9 @@
       for (const item of all) {
         const on = lit.some((x) => x === item || x.contains(item) || item.contains(x));
         item.classList.toggle("dim", lit.length > 0 && !on);
-        item.classList.toggle("marked", lit.includes(item) && "cell" in item.dataset);
+        // A cell says first its own name, then the column it is also part of.
+        const own = "cell" in item.dataset && item.dataset.part.split(" ")[0];
+        item.classList.toggle("marked", Boolean(own && note && named(note).includes(own)));
       }
     };
     for (const note of notes) {

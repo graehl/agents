@@ -41,6 +41,27 @@ def dress(blocks: list, targets: set[str]) -> list:
     return blocks
 
 
+def miscounted(table: dict) -> bool:
+    """Whether merged cells keep a marked head from standing over the cells it counts to."""
+    head = table["c"][3][1]
+
+    def marks_columns(row: list) -> bool:
+        spans = [attributes(i) for i in walk(row[1]) if i["t"] == "Span"]
+        return any({"col", "bars"} & set(s[1]) or "better" in s[2] for s in spans)
+
+    marks = [number for number, row in enumerate(head) if marks_columns(row)]
+    if not marks:
+        return False
+    if any(cell[2] > 1 or cell[3] > 1 for row in body_rows(table) for cell in row[1]):
+        return True
+    return any(
+        cell[3] > 1 if above == number else above + cell[2] > number
+        for number in marks
+        for above, row in enumerate(head[: number + 1])
+        for cell in row[1]
+    )
+
+
 def dress_table(table: dict, targets: set[str]) -> None:
     _, _, columns, head, *_ = table["c"]
     # Pandoc fixes the widths of a table with long lines from its dashes. Equal dashes
@@ -48,6 +69,11 @@ def dress_table(table: dict, targets: set[str]) -> None:
     if len({str(width) for _, width in columns}) == 1:
         for column in columns:
             column[1] = {"t": "ColWidthDefault"}
+    if miscounted(table):
+        raise DeckError(
+            "merged cells in the body, or in or into the head row with .col, .bars or "
+            "better=, leave it unclear which cells are under that head"
+        )
     rows, owned, drawn = body_rows(table), owners(table, targets), []
     # Without a named column a row is lit whole; with one, cell by cell.
     whole = not lit_columns(table, targets)
@@ -68,9 +94,10 @@ def dress_table(table: dict, targets: set[str]) -> None:
                 row[0][0] = ident
         for column, (cell, own) in enumerate(zip(row[1], names, strict=True)):
             alone = pointed.get((index, column))
-            part = alone or (own[0] if own and not whole else None)
-            if part:  # an element can say only once what it is part of
-                cell[0][2].append(["part", dom_id(part)])
+            parts = [alone] if alone else []
+            parts += own[:1] if not whole else []
+            if parts:
+                cell[0][2].append(["part", " ".join(map(dom_id, parts))])
             if alone:
                 cell[0][2].append(["cell", "alone"])
         for _, span in marked(row[1], "apart"):
@@ -138,8 +165,11 @@ def mark_best(table: dict, rows: list) -> None:
                         for _, name in marked(row[1], "row")
                     )
                 ]
+                if not measured:
+                    continue
                 found = amounts(measured, [column], "better=")
-                best = (min if better == "lower" else max)(v for _, v, _ in found)
+                pick = min if better == "lower" else max
+                best = pick(value for _, value, _ in found)
                 for won, value, _ in found:
                     if value == best:
                         won[0][1].append("best")

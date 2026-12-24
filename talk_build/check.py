@@ -11,15 +11,18 @@ from talk_build.deck import (
     Beat,
     Compare,
     Deck,
+    DeckError,
     Figure,
     arrivals,
     attributes,
     owners,
     cell_at,
     plain,
+    poses,
     walk,
 )
-from talk_build.motion import SCENE
+from talk_build.motion import SCENE, words
+from talk_build.table import dress
 
 LONG_NOTE_WORDS = 45
 MOVING = 2  # pictures that move in one talk; more, and motion stops meaning anything
@@ -51,26 +54,28 @@ def tbds(beat: Beat) -> list[str]:
     return [plain(s["c"][1]) for s in spans if "tbd" in s["c"][0][1]]
 
 
-def visible(beat: Beat) -> str:
-    """Every word the audience can read. A photo's text is unknown, so its alt text stands in."""
-    words = [plain(beat.title), plain(beat.stage_blocks())]
+def visible(beat: Beat, states: list[dict[str, int]] = ()) -> str:
+    """Every word the audience can read while its pictures are in these states.
+
+    A photo's text is unknown, so its alt text stands in.
+    """
+    out = [plain(beat.title), plain(beat.stage_blocks())]
     for figure in beat.figures():
-        if figure.motion:  # each state shows its own numbers
-            words += [
-                w for _, key, given in figure.motion.changes if not key for w in given
-            ]
-        words.append(figure.label)
-        if figure.chart or (figure.is_svg() and figure.src.is_file()):
+        out.append(figure.label)
+        if figure.motion:
+            for state in states:
+                out += words(figure.svg(), figure.motion, state[figure.id])
+        elif figure.chart or (figure.is_svg() and figure.src.is_file()):
             shown = re.sub(
                 r"<(style|defs|desc|title|metadata)\b.*?</\1>",
                 "",
                 figure.svg(),
                 flags=re.S,
             )
-            words += re.findall(r">([^<>]+)<", shown)
+            out += re.findall(r">([^<>]+)<", shown)
         else:
-            words.append(figure.alt)
-    return " ".join(words)
+            out.append(figure.alt)
+    return " ".join(out)
 
 
 def unseen_percentages(beat: Beat) -> list[tuple[int, str]]:
@@ -79,13 +84,14 @@ def unseen_percentages(beat: Beat) -> list[tuple[int, str]]:
         # "72 to 82%" and "12.0 and 24.2%" say two.
         r"(?<![\d.])\d+(?:\.\d+)?(?=(?:\s?(?:to|and|against|–\u2060?|-)\s?\d+(?:\.\d+)?)?\s?\\?%)"
     )
-    shown = {float(n) for n in re.findall(r"(?<![\d.])\d+(?:\.\d+)?", visible(beat))}
-    return [
-        (index, number)
-        for index, note in enumerate(beat.notes, 1)
-        for number in percentage.findall(plain(note.blocks))
-        if float(number) not in shown
-    ]
+    found, places = [], poses(beat)
+    for index, note in enumerate(beat.notes, 1):
+        # A note can say what the picture moves from, and what it moves to.
+        readable = visible(beat, places[index - 1 : index + 1])
+        shown = {float(n) for n in re.findall(r"(?<![\d.])\d+(?:\.\d+)?", readable)}
+        said = percentage.findall(plain(note.blocks))
+        found += [(index, number) for number in said if float(number) not in shown]
+    return found
 
 
 def problems(deck: Deck) -> list[dict]:
@@ -146,6 +152,10 @@ def problems(deck: Deck) -> list[dict]:
             if not figure.alt:
                 report("error", beat, "no-alt", f"{figure.src.name} needs alt text")
         targets = {t for n in beat.notes for t in n.targets}
+        try:
+            dress(beat.stage_blocks(), beat.targets())
+        except DeckError as error:
+            report("error", beat, "bad-table", str(error))
         tables = [b for b in walk(beat.stage_blocks()) if b["t"] == "Table"]
         for target in sorted(targets):
             if ":" in target:

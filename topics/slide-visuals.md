@@ -121,6 +121,8 @@ On a table, from inside a cell:
   dashed edge: a projection, not a measurement. It never wins `better`. A chart's
   row takes `estimated: true`. Say in words, too, that it is an estimate.
 - `at="merged:noisy"` in a note outlines one cell. `noisy` needs `.col` in the head.
+- `.col`, `.bars` and `better=` count cells to find their column. Merged cells may
+  stand in a head row above theirs, but not in their own row or in the body.
 
 - `[Synthetic]{#syn .row .apart}` starts a new group: a thick rule and space
   above its row. See `#set-apart` in the specimen.

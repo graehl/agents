@@ -203,6 +203,17 @@ async def between_notes(context, address: str, seen: dict) -> None:
         wanted = ("40.5%", "10.5%")[index]
         await page.wait_for_function(f"{number} === '{wanted}'")
         seen["read_states"].append(await page.evaluate(number))
+    seen["read_cell"] = []
+    for index in (0, 1):
+        await page.locator("#cells .notes > li").nth(index).hover()
+        look = """() => {
+          const cell = document.querySelector('#cells [data-cell]');
+          return [getComputedStyle(cell).outlineStyle, !!cell.closest('.dim')];
+        }"""
+        seen["read_cell"].append(await page.evaluate(look))
+    # Paper gets the last state, whichever the reader left.
+    await page.evaluate("dispatchEvent(new Event('beforeprint'))")
+    seen["printed_state"] = await page.evaluate(number)
     await page.click('[data-view="slides"]')
     await page.evaluate("talk.ready")
     await page.wait_for_function("document.querySelector('#ui-step').textContent")
@@ -311,6 +322,73 @@ BAR = """() => {
 }"""
 
 
+async def copied(page) -> list:
+    """How far the second row is from the first, and its number, all the way of its coming."""
+    await page.evaluate(
+        """() => {
+          const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
+          const [one, two] = ['t-one', 't-two'].map((id) => root.getElementById(id));
+          const top = (row) => row.cells[1].getBoundingClientRect().top;
+          window.copy = [];
+          const look = () => {
+            const cell = two.cells[1];
+            if (two.style.filter === 'none') copy.push([Math.round(top(two) - top(one)), cell.textContent]);
+            window.looking = requestAnimationFrame(look);
+          };
+          look();
+        }"""
+    )
+    await page.keyboard.press("ArrowRight")
+    await page.wait_for_function("copy.length > 20 && copy.at(-1)[1] === '10.0%'")
+    await page.wait_for_timeout(200)
+    return await page.evaluate("cancelAnimationFrame(looking), copy")
+
+
+async def mixed(page, beat: str, click: int, was: str, now: str) -> list:
+    """How far each mark and number of a row is from that of the row before.
+
+    All the way of its coming, and when all is still.
+    """
+    await page.evaluate("([beat, click]) => talk.go(beat, click)", [beat, click])
+    await page.evaluate(
+        """([was, now]) => {
+          const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
+          const places = (id) => {
+            const row = root.getElementById(id);
+            const series = [...row.querySelectorAll(':scope > [data-part]')].filter((e) => e.querySelector('text'));
+            return (series.length ? series : [row]).flatMap((part) => {
+              const own = [...part.querySelectorAll('*')].filter((e) => !e.closest('.name'));
+              const mark = own.filter((e) => ['circle', 'path', 'rect'].includes(e.tagName)).at(-1);
+              return [mark, own.find((e) => e.tagName === 'text')].map((e) => {
+                const box = e.getBoundingClientRect();
+                return [box.x + box.width / 2, box.y + box.height / 2];
+              });
+            });
+          };
+          window.apart = () => {
+            const start = places(was);
+            return places(now).map(([x, y], i) => [Math.round(x - start[i][0]), Math.round(y - start[i][1])]);
+          };
+          window.way = [];
+          const look = () => {
+            if (root.getElementById(now).style.filter === 'none') way.push(apart());
+            window.looking = requestAnimationFrame(look);
+          };
+          look();
+        }""",
+        [was, now],
+    )
+    await page.keyboard.press("ArrowRight")
+    await page.wait_for_function("way.length > 5")
+    await page.wait_for_timeout(1000)
+    way = await page.evaluate("cancelAnimationFrame(looking), way")
+    await page.evaluate(
+        "([beat, click]) => { talk.go(beat, 0); talk.go(beat, click); }",
+        [beat, click + 1],
+    )
+    return [now, way, await page.evaluate("apart()")]
+
+
 async def moving(context, address: str, seen: dict) -> None:
     """A picture moves on a step, moves back on a step back, and jumps on a jump."""
     page = await context.new_page()
@@ -324,8 +402,13 @@ async def moving(context, address: str, seen: dict) -> None:
         await page.evaluate(
             f"""() => {{
               const read = {BAR};
-              window.path = [read()];
-              const look = () => {{ path.push(read()); window.looking = requestAnimationFrame(look); }};
+              window.path = [[...read(), 1]];
+              const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
+              const number = root.querySelector('[id="t-error--b"] > text');
+              const look = () => {{
+                path.push([...read(), +getComputedStyle(number).opacity]);
+                window.looking = requestAnimationFrame(look);
+              }};
               look();
             }}"""
         )
@@ -351,24 +434,44 @@ async def moving(context, address: str, seen: dict) -> None:
     seen["turned"] = await page.evaluate(BAR)
     # A row that comes from another: on it at first, with no number that is neither's.
     await page.evaluate("talk.go('steps', 1)")
-    await page.evaluate(
-        """() => {
-          const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
-          const [one, two] = ['t-one', 't-two'].map((id) => root.getElementById(id));
-          const top = (row) => row.cells[1].getBoundingClientRect().top;
-          window.copy = [];
-          const look = () => {
-            const cell = two.cells[1];
-            if (two.style.filter === 'none') copy.push([Math.round(top(two) - top(one)), cell.textContent]);
-            window.looking = requestAnimationFrame(look);
-          };
-          look();
-        }"""
-    )
+    seen["copied"] = await copied(page)
+    await page.evaluate("talk.go('steps', 2)")
+    await page.keyboard.press("ArrowLeft")
+    await page.keyboard.press("ArrowLeft")
     await page.keyboard.press("ArrowRight")
-    await page.wait_for_function("copy.length > 20 && copy.at(-1)[1] === '10.0%'")
-    await page.wait_for_timeout(200)
-    seen["copied"] = await page.evaluate("cancelAnimationFrame(looking), copy")
+    seen["copied_again"] = await copied(page)
+    seen["mixed"] = [
+        await mixed(page, "mixed", 1, "t-dots--a", "t-dots--b"),
+        await mixed(page, "mixed", 2, "t-dots--b", "t-dots--c"),
+        await mixed(page, "ranges", 1, "t-dots2--a", "t-dots2--b"),
+    ]
+    await page.evaluate("talk.go('scene', 1)")
+    label = """() => {
+      const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
+      const label = root.querySelector('[id$="label"]');
+      return [label.textContent, Math.round(getComputedStyle(label).opacity),
+        root.querySelector('[id$="named"]').parentNode.textContent];
+    }"""
+    seen["labels"] = [await page.evaluate(label)]
+    for key, word in (("ArrowRight", "late"), ("ArrowLeft", "soon")):
+        await page.keyboard.press(key)
+        await page.wait_for_function(f"({label})()[0] === '{word}'")
+        await page.wait_for_timeout(300)
+        seen["labels"].append(await page.evaluate(label))
+    cell = """() => {
+      const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
+      const look = getComputedStyle(root.querySelector('[data-cell]'));
+      return [look.outlineStyle, look.filter.replace(/\\(.*/, '')];
+    }"""
+    seen["cell"] = []
+    for click in (1, 2, 0):
+        await page.evaluate("(click) => talk.go('cells', click)", click)
+        await page.wait_for_timeout(600)  # the light changes slowly
+        seen["cell"].append(await page.evaluate(cell))
+    await page.evaluate("talk.go('moves', 0)")
+    await page.evaluate("location.hash = '#moves.3'")
+    await page.wait_for_function("talk.at.click === 3")
+    seen["address"] = (await page.evaluate(BAR))[1]
     await page.evaluate("talk.go('moves', 3)")
     await page.emulate_media(reduced_motion="reduce")
     await page.keyboard.press("ArrowLeft")

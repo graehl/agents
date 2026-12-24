@@ -584,22 +584,18 @@ def around(beat: Beat) -> dict[str, list[str]]:
     return found
 
 
-def columns_of_cells(beat: Beat) -> dict[str, str]:
-    """For each cell pointed at by itself, the column whose light it otherwise shares."""
-    targets, found = beat.targets(), {}
-    for table in (i for i in walk(beat.stage_blocks()) if i["t"] == "Table"):
-        columns, owned = lit_columns(table, targets), owners(table, targets)
-        for (row, column), target in cells_named(table, targets).items():
-            if columns and owned[row][column]:
-                found[target] = owned[row][column][0]
-    return found
-
-
 def arrivals(beat: Beat) -> dict[str, str]:
     """For each row that comes from an earlier one, that one: it starts as its copy.
 
     `from=previous` pairs the rows of a note with those of the note before, in order,
     or all with its last one where the numbers of rows differ.
+    """
+    return {row: source for row, source in sources(beat).items() if source}
+
+
+def sources(beat: Beat) -> dict[str, str | None]:
+    """The rows of arrivals, and with None those beside them that a note about the whole
+    picture puts on show, so that they can no longer arrive. Until then they wait, too.
     """
     if not beat.comes_from:
         return {}
@@ -615,20 +611,24 @@ def arrivals(beat: Beat) -> dict[str, str]:
         if not lit_columns(table, targets):
             owned = owners(table, targets)
             rows |= {name: f"table {number}" for row in owned for name in row[0]}
-    found: dict[str, str] = {}
+    found: dict[str, str | None] = {}
     last: dict[str, list[str]] = {}  # the rows of the note before, in each picture
     named: set[str] = set()
+    whole: set[str] = set()  # rows shown already, as all of their picture was named
     for note in beat.notes:
         new: dict[str, list[str]] = {}
         for target in note.targets:
             if target in rows and target not in named:
                 new.setdefault(rows[target], []).append(target)
+        whole |= {t for t in rows if set(holders.get(t, [])) & set(note.targets)}
         for place, group in new.items():
             before = last.get(place, [])
             for index, target in enumerate(group):
                 around_it = [target, *holders.get(target, []), ""]
                 says = [beat.comes_from[n] for n in around_it if n in beat.comes_from]
-                if says and says[0] != "previous":
+                if says and target in whole:
+                    found[target] = None
+                elif says and says[0] != "previous":
                     if says[0] in named and rows[says[0]] == place:
                         found[target] = says[0]
                 elif says and before:
@@ -636,7 +636,8 @@ def arrivals(beat: Beat) -> dict[str, str]:
                     found[target] = before[index if paired else -1]
         named |= {target for group in new.values() for target in group}
         last |= new
-    return found
+    arriving = {rows[target] for target, source in found.items() if source}
+    return {t: source for t, source in found.items() if rows[t] in arriving}
 
 
 def poses(beat: Beat) -> list[dict[str, int]]:
@@ -681,14 +682,14 @@ def lighting(beat: Beat) -> list[dict[str, str]]:
         parts = (within_picture.get(t.split(".")[0], set()) for t in targets)
         return set().union(*parts)
 
-    arriving = arrivals(beat)
+    waiting = sources(beat)
     opening = pictures(next((n.targets for n in beat.notes if n.targets), []))
-    cells, columns = [t for t in named if ":" in t], columns_of_cells(beat)
+    cells = [t for t in named if ":" in t]
 
     def with_cells(lights: dict[str, str], now: Note | None) -> dict[str, str]:
+        """The cells come last: they are also part of a row or column, and overrule it."""
         for cell in cells:
-            own = lights.get(columns.get(cell, ""), "current")
-            lights[cell] = "marked" if now and cell in now.targets else own
+            lights[cell] = "marked" if now and cell in now.targets else "unmarked"
         return lights
 
     def covers(note: Note, target: str) -> bool:
@@ -712,7 +713,7 @@ def lighting(beat: Beat) -> list[dict[str, str]]:
             return "past"
         named_here = [target, *holders.get(target, []), ""]
         look = next((beat.ahead[n] for n in named_here if n in beat.ahead), None)
-        if target in arriving:  # it cannot come from anywhere if it is there already
+        if target in waiting:  # it cannot come from anywhere if it is there already
             return "future"
         if look == "dim":
             return "past" if now else "current"

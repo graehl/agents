@@ -475,7 +475,59 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     source += "\n## Last {#last .down}\n\nWords.\n\n- The last words.\n"
     (tmp_path / "talk.html").write_text(render.page(talk(source)))
     steps = STEPS.split("---\n\n", 1)[1].replace("#a ", "#steps ")
-    (tmp_path / "moving.html").write_text(render.page(talk(MOVING + "\n" + steps)))
+    # Each role has a mark of its own, and the label in the scene is hidden at first.
+    mixed = """
+# Mixed {#mixed}
+
+```{#dots .chart from=previous}
+form: dots
+alt: Three rows.
+rows:
+  - {id: a, name: A, value: 10, role: focus}
+  - {id: b, name: B, value: 40, role: rival}
+  - {id: c, name: C, value: 70, role: good}
+```
+
+- [A.]{at="dots.a"}
+- [B.]{at="dots.b"}
+- [C.]{at="dots.c"}
+
+<!-- ref: x -->
+
+# Ranges {#ranges}
+
+```{#dots2 .chart from=previous}
+form: dots
+alt: Two rows of two series.
+series: [{id: s, name: S, role: focus}, {id: t, name: T}]
+rows:
+  - {id: a, name: A, values: {s: 10, t: 40}}
+  - {id: b, name: B, values: {s: [50, 45, 55], t: 90}}
+```
+
+- [A.]{at="dots2.a"}
+- [B.]{at="dots2.b"}
+
+<!-- ref: x -->
+
+# Scene {#scene}
+
+![A dot.](one.scene.js){#s}
+
+- [Left.]{at="s.dot"}
+- [Right.]{at="s.dot" to="b"}
+
+<!-- ref: x -->
+"""
+    label = '<text><tspan id="named">It is</tspan> ${x > 9 ? "late" : "soon"}</text>'
+    label += '<text id="label" style="opacity:${x > 9 ? 1 : 0}">${x > 9 ? "late" : "soon"}</text>'
+    (tmp_path / "one.scene.js").write_text(SCENE.replace("<g id", label + "<g id"))
+    cells = CELLS.split("---\n\n", 1)[1].replace("#a}", "#cells}")
+    for name, other in (("one", "uno"), ("two", "due"), ("three", "tre")):
+        cells = cells.replace(f"#{name}", f"#{other}").replace(f'"{name}', f'"{other}')
+    cells = cells.replace("noisy", "loud").replace('at="uno"', 'at="loud"')
+    pages = MOVING + "\n" + steps + mixed + "\n" + cells
+    (tmp_path / "moving.html").write_text(render.page(talk(pages)))
     driver = REPO / "tests/talk_browser.py"
     done = subprocess.run(
         ["uv", "run", "-q", "--script", driver, tmp_path],
@@ -487,16 +539,47 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert not seen["errors"]
     # A move passes through what is between, and a step back is the same move reversed.
     assert seen["start"] == seen["held"] and seen["start"][1] == "40.5%"
-    there, back = ([long for long, _ in seen[way]] for way in ("there", "back"))
+    there, back = ([long for long, *_ in seen[way]] for way in ("there", "back"))
     assert there == sorted(there, reverse=True) and back == sorted(back)
     assert len(set(there)) > 2 and len(set(back)) > 2  # however few frames
-    assert seen["back"][-1] == seen["start"] and seen["there"][-1][1] == "10.5%"
+    assert seen["back"][-1][:2] == seen["start"] and seen["there"][-1][1] == "10.5%"
     assert seen["read_states"] == ["10.5%", "40.5%", "10.5%"]
     places = [place for place, _ in seen["copied"]]
-    assert places == sorted(places) and places[0] < places[-1] / 2
+    assert places == sorted(places) and places[0] == 0 and len(set(places)) > 2
+    # Two quick steps back take the row away for good, so it can come again.
+    again = [place for place, _ in seen["copied_again"]]
+    assert again == sorted(again) and again[0] == 0 and len(set(again)) > 2
+    # A number is out of sight while it changes.
+    ends = sorted({there[0], there[-1]})
+    margin = (ends[1] - ends[0]) * 0.2
+    between = [
+        faint
+        for long, _, faint in [*seen["there"], *seen["back"]]
+        if ends[0] + margin < long < ends[1] - margin
+    ]
+    assert not between or max(between) < 0.05
+    # Marks of other shapes, and each of several series, set out from the place of the
+    # one before, and so does the number.
+    for name, way, apart in seen["mixed"]:
+        for start, end in zip(way[0], apart, strict=True):
+            assert start == pytest.approx([0, 0], abs=1), name
+            assert max(map(abs, end)) > 20, name
+        assert way[-1] == apart, name
+        for one in zip(*way, strict=True):  # each moves, and none jumps halfway
+            assert len({tuple(place) for place in one}) > 3, name
+    assert seen["address"] == "10.5%"  # an address is a jump
+    assert seen["labels"] == [
+        ["soon", 0, "It is soon"],
+        ["late", 1, "It is late"],
+        ["soon", 0, "It is soon"],
+    ]
+    # One cell has its outline, and before that the light of its column; also when read.
+    assert seen["cell"] == [["none", "none"], ["solid", "none"], ["none", "blur"]]
+    assert seen["read_cell"] == [["none", False], ["solid", False]]
+    assert seen["printed_state"] == "10.5%"
     assert {number for _, number in seen["copied"]} == {"9.0%", "10.0%"}
     assert seen["jumped"][1] == seen["turned"][1] == "10.5%"
-    assert seen["calm"] == [*seen["start"], *seen["there"][-1]]
+    assert seen["calm"] == [*seen["start"], *seen["there"][-1][:2]]
     assert seen["opened"] == ["read", ""]
     assert seen["third_note"] == ["slides", "?view=slides#fades.3"]
     # Forward ends a detour where the talk left off.
@@ -1139,10 +1222,10 @@ def test_one_cell_is_marked_inside_its_row(talk):
     beat = deck_.beats[0]
     states = deck.lighting(beat)
     assert [s["two:noisy"] for s in states] == [
-        "current",
-        "current",
+        "unmarked",
+        "unmarked",
         "marked",
-        "current",
+        "unmarked",
     ]
     assert [s["two"] for s in states] == ["future", "future", "current", "past"]
     assert render.page(deck_).count('data-part="t-two---noisy"') == 1
@@ -1154,10 +1237,10 @@ def test_one_cell_is_marked_beside_the_rest_of_its_column(talk):
     source = CELLS.replace('at="one"', 'at="noisy"').replace('at="three"', 'at="noisy"')
     states = deck.lighting(talk(source).beats[0])
     assert [s["two:noisy"] for s in states] == [
-        "future",
-        "current",
+        "unmarked",
+        "unmarked",
         "marked",
-        "current",
+        "unmarked",
     ]
     assert [s["noisy"] for s in states] == ["future", "current", "past", "current"]
 
@@ -1239,3 +1322,232 @@ def test_a_scene_that_is_not_one_picture_is_refused(
 ):
     with pytest.raises(deck.DeckError, match=complaint):
         talk(with_scene(tmp_path, SCENE.replace(old, new)))
+
+
+def side(old: str, new: str) -> str:
+    """The two charts side by side, with a change in the second alone."""
+    first, second = SIDES.split("```\n\n", 1)
+    assert old in second
+    return first + "```\n\n" + second.replace(old, new)
+
+
+def test_rows_that_trade_places_keep_their_names_in_every_chart(talk):
+    rows = "rows: [{id: x, name: A, value: 20}, {id: y, name: B, value: 40}]\n"
+    source = side(rows, rows + "states:\n  sorted: {order: [y, x]}\n")
+    source = source.replace('{at="*.y"}', '{at="*.y" to="sorted"}')
+    together = talk(SIDES).beats[0].figures()
+    apart = talk(source).beats[0].figures()
+    assert ["name again" in f.svg() for f in together] == [False, True]
+    assert ["name again" in f.svg() for f in apart] == [False, False]
+    # And a reference over one leaves its room in the other, so that rows stay level.
+    source = source.replace(
+        "alt: A 10, B 20.\n", "alt: A 10, B 20.\nreference: {name: R, value: 15}\n"
+    )
+    level = [
+        sorted(set(re.findall(r'<text x="0" y="(\d+)"', figure.svg())))
+        for figure in talk(source).beats[0].figures()
+    ]
+    assert len(level[0]) == 3 and level[0] == level[1]  # the title, and two rows
+
+
+def test_a_range_does_not_add_decimals_to_what_is_written():
+    source = (
+        'form: dots\nalt: A.\nunit: "%"\n'
+        "rows: [{id: a, name: A, value: [91, 90.125, 92.5]}, {id: b, name: B, value: 80}]\n"
+    )
+    for more in ("", "states:\n  after: {b: 85}\n"):
+        assert ">91%<" in chart.draw(source + more).svg
+    for one in chart.draw_together([source, source]):
+        assert ">91%<" in one.svg
+    # But a state with decimals gives them to every state.
+    halves = source.replace("value: 80", "value: 80.5") + "states:\n  after: {b: 85}\n"
+    assert ">91.0%<" in chart.draw(halves).svg
+
+
+def test_a_reference_leaves_a_moving_chart_in_its_place():
+    moved = chart.draw(
+        "form: dots\nalt: A.\nreference: {name: Chance, value: 50}\n"
+        "series: [{id: s, name: One, role: focus}, {id: t, name: Two}]\n"
+        "rows: [{id: a, name: A, values: {s: 10, t: 90}}]\n"
+        "states:\n  after: {a: {s: 50, t: 52}}\n"
+    ).motion
+    keys = {key for _, key, _ in moved.changes}
+    assert "viewBox" not in keys and "cx" in keys
+
+
+@pytest.mark.parametrize(
+    "source, complaint",
+    [
+        ("form: bars\nalt: A.\nrows: [{name: A, values: [1, 2]}]", "goes with series"),
+        ("form: dots\nalt: A.\nrows: [{name: A, values: [1, 2]}]", "goes with series"),
+        (
+            "form: dots\nalt: A.\nseries: [{id: s, name: S}]\n"
+            "rows: [{id: a, name: A}]\nstates:\n  b: {a: {s: 2}}",
+            "values must be",
+        ),
+        (
+            "form: lines\nalt: A.\nlog: true\nseries: [{name: A, points: {0: 1, 10: 2}}]",
+            "above zero",
+        ),
+        (
+            "form: dots\nalt: A.\nseries: [{id: s, name: A very long name of a series, "
+            "role: focus}, {id: t, name: Another very long name of a series}]\n"
+            "rows: [{name: A, values: {s: 1, t: 2}}]",
+            "one line",
+        ),
+    ],
+)
+def test_items_of_the_wrong_shape_are_refused_alone_and_together(source, complaint):
+    with pytest.raises(chart.ChartError, match=complaint):
+        chart.draw_together([source, source])
+    if complaint != "one line":  # alone there is room
+        with pytest.raises(chart.ChartError, match=complaint):
+            chart.draw(source)
+
+
+def test_equal_ratios_are_not_compared_with_equal_steps():
+    lines = "form: lines\nalt: A.\nseries: [{name: A, points: {1: 1, 10: 2}}]\n"
+    with pytest.raises(chart.ChartError, match="differ in form, unit or log"):
+        chart.draw_together([lines, lines + "log: true\n"])
+
+
+def test_words_after_an_element_move_with_the_scene(talk, tmp_path):
+    words = '<text><tspan>x</tspan> ${x > 5 ? "right" : "left"}</text><circle'
+    deck_ = talk(with_scene(tmp_path, SCENE.replace("<circle", words)))
+    changes = deck_.beats[0].figures()[0].motion.changes
+    ((_, _, said),) = [change for change in changes if change[1] == "#tail"]
+    assert (said[0], said[-1]) == (" left", " right")
+
+
+def test_a_scene_may_change_a_color_but_not_what_it_refers_to(talk, tmp_path):
+    color = '<circle fill="${x > 5 ? "#ff0000" : "#00ff00"}"'
+    assert talk(with_scene(tmp_path, SCENE.replace("<circle", color)))
+    link = '<use href="${x > 5 ? "#a" : "#b"}"/><circle'
+    with pytest.raises(deck.DeckError, match="href must stay"):
+        talk(with_scene(tmp_path, SCENE.replace("<circle", link)))
+
+
+def test_a_scene_that_never_ends_is_reported(talk, tmp_path, monkeypatch):
+    monkeypatch.setattr("talk_build.motion.LONGEST", 3)
+    # Its own process group is stopped whole: quarto runs the scene two processes down.
+    with pytest.raises(deck.DeckError, match="not drawn in 3 seconds"):
+        talk(
+            with_scene(
+                tmp_path, SCENE.replace("({ x }) =>", "({ x }) => { for (;;); } //")
+            )
+        )
+    running = subprocess.run(
+        ["ps", "-ww", "-eo", "args"], capture_output=True, text=True
+    )
+    assert str(tmp_path) not in running.stdout
+
+
+def test_a_scene_follows_the_theme_in_every_state(talk, tmp_path):
+    color = '<circle fill="${x > 5 ? "#c2410c" : "#00ff00"}"'
+    deck_ = talk(with_scene(tmp_path, SCENE.replace("<circle", color)))
+    (motion,) = slide_data(render.page(deck_))["beats"][0]["motions"].values()
+    (given,) = [values for _, key, values in motion["changes"] if key == "fill"]
+    assert given[0] == "#00ff00" and given[-1].startswith("var(--tone-")
+
+
+def test_a_scene_is_read_in_the_state_of_its_note(talk, tmp_path):
+    words = (
+        "<title>77%</title><defs><text>66%</text></defs>"
+        '<text><tspan>x</tspan> ${x > 5 ? "20%" : "10%"}</text><circle'
+    )
+    source = with_scene(tmp_path, SCENE.replace("<circle", words))
+    for said, missing in (("10%", ""), ("20%", "20%"), ("77%", "77%"), ("66%", "66%")):
+        found = check.problems(talk(source.replace("It is left.", f"It is {said}.")))
+        assert missing in " ".join(
+            p["message"] for p in found if p["code"] == "unseen-number"
+        )
+        assert bool(missing) == ("unseen-number" in codes(found, "warning"))
+
+
+def test_a_cell_lights_with_its_column_too(talk):
+    source = CELLS.replace('at="one"', 'at="noisy"')
+    assert 'data-part="t-two---noisy t-noisy"' in render.page(talk(source))
+
+
+def test_a_number_must_show_in_the_state_its_note_is_about(talk):
+    # The note with a move may say both what it starts from and where it ends.
+    move = MOVING.replace("[After.]", "[From 40.5% to 10.5%.]")
+    assert "unseen-number" not in codes(check.problems(talk(move)), "warning")
+    for note, number in (("Before", "10.5%"), ("Sorted", "40.5%")):
+        wrong = MOVING.replace(f"[{note}.]", f"[It is {number}.]")
+        assert "unseen-number" in codes(check.problems(talk(wrong)), "warning")
+
+
+def test_rows_on_show_already_do_not_arrive(talk):
+    source = MOVING.replace("{#error .chart}", "{#error .chart from=previous}")
+    source = source.replace(' to="after"', "").replace(' to="sorted"', "")
+    source = re.sub("states:.*?```", "```", source, flags=re.S)
+    assert deck.arrivals(talk(source).beats[0]) == {"error.a": "error.b"}
+    shown = talk(source.replace('[Before.]{at="error.b"}', '[Before.]{at="error"}'))
+    assert deck.arrivals(shown.beats[0]) == {}
+    assert "no-source" in codes(check.problems(shown))
+    # Nothing arrives there, so nothing waits either: the chart opens clear.
+    assert "future" not in deck.lighting(shown.beats[0])[0].values()
+    rows = "".join(f"  - {{id: {i}, name: {i}, value: 1}}\n" for i in "abde")
+    source = "---\ntitle: T\n---\n\n# A {#x}\n\n```{#c .chart from=previous}\n"
+    source += f"form: bars\nalt: A.\nrows:\n{rows}```\n\n"
+    source += "".join(f'- [N.]{{at="{at}"}}\n' for at in ("c.a", "c.b", "c", "c.d"))
+    beat = talk(source).beats[0]
+    assert deck.arrivals(beat) == {"c.b": "c.a"}
+    # A row that a note about the whole chart shows waits for that note.
+    looks = [state["c.d"] for state in deck.lighting(beat)]
+    assert looks[:3] == ["future"] * 3 and "future" not in looks[3:]
+
+
+def test_a_best_number_needs_plain_columns_and_something_measured(talk):
+    guessed = CELLS.replace("#one .row", "#one .row .estimated")
+    guessed = guessed.replace("#two .row", "#two .row .estimated")
+    assert 'class="best"' not in render.page(talk(guessed))
+    svg = chart.draw(
+        "form: bars\nalt: A.\nbetter: lower\nrows: [{name: A, value: 3, estimated: true}]"
+    ).svg
+    assert 'font-weight="700"' not in svg
+    grid = (
+        "---\ntitle: T\n---\n\n# A {#a}\n\n+-----+---------------------+\n"
+        "| A   | [B]{better=higher}  |\n+=====+=====================+\n"
+        "| x   | 1                   |\n+-----+---------------------+\n"
+        "| both together             |\n+---------------------------+\n\n- Note.\n"
+    )
+    assert "bad-table" in codes(check.problems(talk(grid)))
+
+
+def two_heads(first: str, line: str, second: str) -> str:
+    rows = [
+        "+-----+---------------+-------------------+",
+        f"| {first:3} | Errors                            |",
+        f"{line}---------------+-------------------+",
+        f"| {second:3} | [E]{{#e .col}}  | [H]{{better=lower}} |",
+        "+=====+===============+===================+",
+        "| x   | 1             | 5                 |",
+        "+-----+---------------+-------------------+",
+        "| y   | 2             | 4                 |",
+        "+-----+---------------+-------------------+",
+    ]
+    return (
+        "---\ntitle: T\n---\n\n# A {#a}\n\n" + "\n".join(rows) + '\n\n- [N.]{at="e"}\n'
+    )
+
+
+def test_merged_cells_are_refused_only_where_they_shift_the_columns(talk):
+    above = talk(two_heads("", "+-----+", "M"))
+    assert "bad-table" not in codes(check.problems(above))
+    html = render.page(above)
+    assert re.findall(r'class="best"[^>]*>([^<]+)<', html) == ["4"]
+    assert html.count('data-part="t-e"') == 2
+    into = talk(two_heads("M", "|     +", ""))
+    assert "bad-table" in codes(check.problems(into))
+
+
+def test_an_estimate_is_left_out_of_the_best_whatever_it_says(talk):
+    table = (
+        "---\ntitle: T\n---\n\n# A {#a}\n\n| M | [E]{better=lower} |\n|:--|--:|\n"
+        "| a | 7% |\n| b | [CELL]{.estimated} |\n\n- N.\n"
+    )
+    for cell in ("~3%", "~3–6%", "~40 h"):
+        html = render.page(talk(table.replace("CELL", cell)))
+        assert re.findall(r'class="best"[^>]*>([^<]+)<', html) == ["7%"]

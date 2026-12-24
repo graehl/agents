@@ -242,6 +242,8 @@ export const seconds = 1.6; // 0.8 unless said
 export default ({ tilt }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 660">…</svg>`;
 ```
 
+- `to="after"` moves every picture on the slide that has a state `after`, which suits
+  charts side by side; `to="rate.after"` moves only `rate`.
 - The first state shows until a note moves it. The slide shows the state that the
   notes so far lead to, however it was reached: a step plays the move, a step back
   plays it backwards, and a jump shows where it ends.

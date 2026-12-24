@@ -69,7 +69,8 @@ class Layout:
     over: bool = False  # leave the room of a reference's label, to line up with it
     heading: int = 0  # the height to leave for a title
     slots: tuple[int, ...] = ()  # where each row stands, when states reorder them
-    also: tuple[float, ...] = ()  # values of the other states, for one scale
+    also: tuple[float, ...] = ()  # what else the scale must hold: other states, ranges
+    printed: tuple[float, ...] = ()  # what else is written, for one count of decimals
     first: dict | None = None  # {(row, series): value at the start} for what moves
     # What charts drawn together share, so that a unit is one length in all of them:
     column: float | None = None  # the width of the names, 0 where they are not drawn
@@ -247,9 +248,11 @@ def bars(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     left = min(naming(rows) + 36, wide * 0.45)
     if layout.column is not None:
         left = layout.column + 4
-    places = decimals(every + extra)
+    written = [*values, *layout.printed]
+    places = decimals(written + extra)
     shown = [number(v, unit, places) for v in values]
-    room = wide - left - max(width(number(v, unit, places), VALUE) for v in every) - 30
+    widest = max(width(number(v, unit, places), VALUE) for v in written)
+    room = wide - left - widest - 30
     has_note = any(r.get("note") for r in rows)
     pitch = min(130 if has_note else 104, 660 / len(rows))
     if layout.named:
@@ -336,12 +339,8 @@ def lines(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     distinct(series)
     points, bands = [], []
     for item in series:
-        given = item.get("points")
-        if not isinstance(given, dict) or len(given) < 2:
-            raise ChartError("points: give at least two, as {x: y, x: y}")
+        given = item["points"]
         xs = reals(given, "points")
-        if spec.get("log") and min(xs) <= 0:
-            raise ChartError("log: every x must be above zero")
         seen = {x: spanned(given[x], f"{item['name']} at {x}") for x in xs}
         points.append(sorted((x, three[0]) for x, three in seen.items()))
         bands.append(sorted((x, *three[1:]) for x, three in seen.items()))
@@ -568,8 +567,6 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     unit, rows, scale = spec.get("unit", ""), spec["rows"], spec.get("scale") or {}
     all_wide = layout.wide
     series = spec.get("series")
-    if series and not all(s.get("id") for s in series):
-        raise ChartError("series: each needs an id, which the rows' values name")
     if series and len(series) > 4:
         raise ChartError("series: at most four can be told apart; split the slide")
     distinct(series or [])
@@ -578,13 +575,8 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
         """What to color each dot by, and its [value, low, high]."""
         given = [(row, row.get("value"))]
         if series:
-            values = row.get("values")
             known = {s["id"]: s for s in series}
-            if not isinstance(values, dict) or not values or set(values) - set(known):
-                raise ChartError(
-                    f"{row['name']}: values must be {{{', '.join(known)}}}"
-                )
-            given = [(known[k], v) for k, v in values.items()]
+            given = [(known[k], v) for k, v in row["values"].items()]
         return [(item, spanned(value, row["name"])) for item, value in given]
 
     shown = [seen(row) for row in rows]
@@ -593,7 +585,7 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     every = [v for row in shown for _, three in row for v in three]
     every += [*extra, *layout.also]
     places = decimals(
-        [three[0] for row in shown for _, three in row] + extra + [*layout.also]
+        [three[0] for row in shown for _, three in row] + extra + [*layout.printed]
     )
     low, high = scale.get("min", min(every)), scale.get("max", max(every))
     if low > min(every) or high < max(every) or low >= high:
@@ -622,6 +614,8 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
         ]
         order = sorted(range(len(series)), key=wanted.__getitem__)
         room = all_wide - left - sum(wide)
+        if room < 16 * (len(series) - 1):
+            raise ChartError("series: their names do not fit in one line; shorten them")
         gap = min(48.0, room / max(1, len(series) - 1))
         x = left
         placed = [0.0] * len(series)
@@ -638,7 +632,9 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
         half = width(words, SMALL) / 2
         at = min(max(px(extra[0]), half), all_wide - half)
         out.append(text(at, 26, words, SMALL, tone="muted", anchor="middle"))
-        if not named or any(
+        # A chart that moves keeps the room in every state, or it would jump.
+        still = layout.first is None
+        if not (named and still) or any(
             a - 24 < at + half and at - half - 24 < b for a, b in named
         ):
             top = 44
@@ -824,10 +820,37 @@ def read(source: str) -> dict:
             raise ChartError(f"{item['name']}: estimated marks a row of bars or dots")
         if not isinstance(item.get("labels", []), list):
             raise ChartError(f"{item['name']}: labels: give a list, as [1, 5]")
-    for row in items if beside else []:
-        if isinstance(row.get("values"), dict):
-            row["values"] = {str(k): v for k, v in row["values"].items()}
+    shapes(spec)
     return spec
+
+
+def shapes(spec: dict) -> None:
+    """Refuse items whose numbers are not in the shape that everything after relies on."""
+    if spec["form"] == "lines":
+        for item in spec["series"]:
+            given = item.get("points")
+            if not isinstance(given, dict) or len(given) < 2:
+                raise ChartError("points: give at least two, as {x: y, x: y}")
+            if spec.get("log") and min(reals(given, "points")) <= 0:
+                raise ChartError("log: every x must be above zero")
+        return
+    series = spec.get("series")
+    if series and not all(s.get("id") for s in series):
+        raise ChartError("series: each needs an id, which the rows' values name")
+    known = [s["id"] for s in series or []]
+    for row in spec["rows"]:
+        values = row.get("values")
+        if not series:
+            if values is not None:
+                raise ChartError(
+                    f"{row['name']}: values goes with series:; give one value:, "
+                    "or in dots [value, lowest, highest]"
+                )
+            continue
+        if isinstance(values, dict):
+            values = row["values"] = {str(k): v for k, v in values.items()}
+        if not isinstance(values, dict) or not values or set(values) - set(known):
+            raise ChartError(f"{row['name']}: values must be {{{', '.join(known)}}}")
 
 
 def posed(spec: dict) -> list[tuple[dict, tuple[int, ...]]]:
@@ -937,8 +960,10 @@ def winners(items: list[dict], values: list[float], better: str | None) -> list[
     An estimate cannot win over what was measured.
     """
     real = [v for i, v in zip(items, values, strict=True) if not i.get("estimated")]
-    if not better or not real:
+    if not better:
         return [True] * len(values)
+    if not real:
+        return [False] * len(values)
     best = (min if better == "lower" else max)(real)
     return [
         v == best and not i.get("estimated") for i, v in zip(items, values, strict=True)
@@ -953,8 +978,13 @@ def finish(spec: dict, layout: Layout) -> Chart:
     if len(poses) > 1:
         moved = {k: v for k, v in values[0].items() if any(at[k] != v for at in values)}
         ends = [e for pose, _ in poses for e in extent(pose)]
-        also = [*layout.also, *(v for at in values for v in at.values()), *ends]
-        layout = replace(layout, also=tuple(also), first=moved)
+        written = [v for pose, _ in poses for v in printed(pose)]
+        layout = replace(
+            layout,
+            also=(*layout.also, *ends),
+            printed=(*layout.printed, *written),
+            first=moved,
+        )
     drawn = [compose(pose, replace(layout, slots=slots)) for pose, slots in poses]
     svgs = [svg for svg, _ in drawn]
 
@@ -995,6 +1025,25 @@ def extent(spec: dict) -> list[float]:
     return reals(flat, "values")
 
 
+def printed(spec: dict) -> list[float]:
+    """The values themselves, without their ranges: what is written beside the marks."""
+    if spec["form"] == "lines":
+        given = [v for s in spec["series"] for v in s["points"].values()]
+        values = [v[0] if isinstance(v, list) and v else v for v in given]
+    else:
+        given = [
+            v
+            for row in spec["rows"]
+            for v in (
+                row["values"].values() if spec.get("series") else [row.get("value")]
+            )
+        ]
+        values = [v[0] if isinstance(v, list) and v else v for v in given]
+    if spec.get("reference"):
+        values.append(spec["reference"].get("value"))
+    return reals(values, "values")
+
+
 def draw_together(
     sources: list[str], own_scales: bool = False, panels: int = 0
 ) -> list[Chart]:
@@ -1003,13 +1052,16 @@ def draw_together(
     `panels` counts pictures that are not charts, too.
     """
     specs = [read(source) for source in sources]
-    forms = {(spec["form"], spec["unit"]) for spec in specs}
+    posing = [posed(spec) for spec in specs]
+    forms = {(spec["form"], spec["unit"], bool(spec.get("log"))) for spec in specs}
     form = specs[0]["form"]
     also: list[float] = []
+    written: list[float] = []
     across, trail = None, 0.0
     if len(forms) == 1 and not own_scales:
         key = {"bars": "max", "lines": "y", "dots": "scale"}[form]
-        ends = [v for spec in specs for pose, _ in posed(spec) for v in extent(pose)]
+        ends = [v for poses in posing for pose, _ in poses for v in extent(pose)]
+        written = [v for poses in posing for pose, _ in poses for v in printed(pose)]
         for spec in specs:
             given = spec.get(key)
             ends += given.values() if isinstance(given, dict) else [given or ends[0]]
@@ -1023,13 +1075,14 @@ def draw_together(
                 *(item for spec in specs for item in spec["series"]),
                 *(spec["reference"] for spec in specs if spec.get("reference")),
             ]
-            values = [number(v, specs[0]["unit"], decimals(ends)) for v in ends]
+            places = decimals(written)
+            values = [number(v, specs[0]["unit"], places) for v in written]
             trail = max(width(item["name"], SMALL) for item in last)
             trail = max(trail, *(width(value, VALUE) for value in values))
         also = ends
     elif not own_scales:
         raise ChartError(
-            "compare: these charts differ in form or unit; mark the block .own-scales"
+            "compare: these charts differ in form, unit or log; mark the block .own-scales"
         )
     names = [
         [(row["name"], row.get("note")) for row in spec.get("rows") or []]
@@ -1039,7 +1092,9 @@ def draw_together(
     # Rows of two forms are not equally far apart, so each then needs its names.
     forms = {(spec["form"], bool(spec.get("series"))) for spec in specs}
     same = len(specs) == panels and len(forms) == 1 and names == names[:1] * panels
-    once = form != "lines" and same
+    # Rows that trade places in one chart would leave its names beside the other's bars.
+    traded = any(slots != poses[0][1] for poses in posing for _, slots in poses)
+    once = form != "lines" and same and not traded
     room = WIDTH - BETWEEN * (panels - 1)
     # One column of names, before the first chart or in each.
     column = max(naming(spec.get("rows") or [{"name": ""}]) for spec in specs) + 32
@@ -1053,9 +1108,12 @@ def draw_together(
             Layout(
                 wide=wide,
                 named=not (once and index),
-                over=once and any(s.get("reference") for s in specs),
+                over=form != "lines"
+                and same
+                and any(s.get("reference") for s in specs),
                 heading=head,
                 also=tuple(also),
+                printed=tuple(written),
                 column=0 if once and index else column,
                 again=column,
                 across=across,

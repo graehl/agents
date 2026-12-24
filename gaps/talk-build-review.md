@@ -26,15 +26,14 @@ Contributing-model: 4-neon-high
   `bars()` treats `max: 0` as falsy; non-scalar `labels` elements crash with
   `TypeError` instead of `ChartError`.
 - **`talk_build/chart.py:552-563, 189, 521, 497` (layout & duplicate ids):**
-  `dots()` legend gap can go negative on wide names; `bars()`/`dots()` do not
+  `bars()`/`dots()` do not
   guard `room <= 0`; duplicate series/row/reference `id`s are not rejected.
 - **`talk_build/check.py:170-189`:** Multi-series `dots` charts with row `id`s
   and series targets emit false-positive `unmentioned` warnings on row containers.
 - **`talk_build/render.py:140-143`:** Sequential `str.replace` in `Html.named()`
   chains when a beat defines both `#foo` and `#t-foo` (`id="t-t-foo"`).
 - **`talk_build/table.py:84, 114` & `deck.py:349-362`:** Bar injection assumes
-  last block is `Plain`/`Para` and indexes `row[1][column]` without checking
-  `colspan`; anonymous `[Head]{.col}` silently strips the column from named rows.
+  last block is `Plain`/`Para`; anonymous `[Head]{.col}` silently strips the column from named rows.
 - **`talk_build/talk.js:114-118, 542-546`:** Negative/fractional hash click
   (`#beat.-1`) indexes `undefined` and crashes `slides`/`clicks`; `Shift+Tab` on
   an open `<details>` with links exits detail-stepping (`!event.shiftKey` missing).
@@ -49,3 +48,14 @@ Contributing-model: 4-neon-high
   extended codepoints and dynamic `<em>`/SVG italic; `talk_build/reveal.py`
   lets `FileNotFoundError` escape and omits `encoding="utf-8"`; `shots.py:114-119`
   lacks console/pageerror listeners and font-ready await in `read()`.
+
+## Left from the review of side-by-side charts and motion (`4c1d990c..ab585df2`, 2026-12-24)
+
+Contributing-model: opus-5.6
+
+Its six blockers and the other advisories are fixed.
+
+- **`talk_build/chart.py`:** reading and checking the YAML (`read`, `shapes`, `posed`,
+  `reals`, `spanned`) belongs in a module of its own, apart from drawing.
+- **Untried:** Firefox and Safari; a picture moving in the speaker window; three
+  charts side by side, or a chart beside an image; a scene with thousands of elements.

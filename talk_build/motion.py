@@ -8,13 +8,17 @@ picture whether it is stepped to, jumped to or paged back to.
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
 import subprocess
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
 SCENE = ".scene.js"
+TAIL = "#tail"  # stands where an attribute does, for the words after an element
+LONGEST = 60  # seconds a scene may take to draw
 SECONDS = 0.8  # what a move takes unless a scene says otherwise
 
 
@@ -26,7 +30,8 @@ class MotionError(ValueError):
 class Motion:
     states: tuple[str, ...]  # what a note can move it to; the first is shown until then
     stops: tuple[int, ...]  # the drawing that each state is
-    # What differs: [element, attribute or None for its words, its value in each drawing]
+    # What differs: [element, attribute, or None for its words or TAIL for those after it,
+    # its value in each drawing]
     changes: tuple[tuple[int, str | None, tuple[str, ...]], ...]
     smooth: bool = True  # the page draws what is between two drawings
     seconds: float = SECONDS
@@ -69,30 +74,65 @@ def changes(svgs: list[str]) -> tuple:
             given = tuple(e.get(key) for e in same)
             if len(set(given)) == 1:
                 continue
-            if "{" in key or any(
-                "url(" in value or value[:1] == "#" for value in given
-            ):
+            refers = key == "href" or any("url(" in value for value in given)
+            if "{" in key or refers:
                 raise MotionError(f"{key} must stay the same in every drawing")
             found.append((index, key, given))
         words = tuple(e.text or "" for e in same)
         if len(set(words)) > 1:
             found.append((index, None, words))
+        after = tuple(e.tail or "" for e in same)
+        if len(set(after)) > 1:
+            found.append((index, TAIL, after))
     return tuple(found)
+
+
+UNSEEN = {"style", "defs", "desc", "title", "metadata"}
+
+
+def words(svg: str, motion: Motion, state: int) -> list[str]:
+    """What can be read in a picture in one of its states."""
+    drawing = motion.stops[state]
+    said = {(i, key): given[drawing] for i, key, given in motion.changes}
+    root = ET.fromstring(svg)
+    hidden = {
+        inner for e in root.iter() if plain_tag(e.tag) in UNSEEN for inner in e.iter()
+    }
+    out = []
+    for index, element in enumerate(root.iter()):
+        if element not in hidden:
+            out.append(said.get((index, None), element.text or ""))
+        out.append(said.get((index, TAIL), element.tail or ""))
+    return out
 
 
 def plain_tag(tag: str) -> str:
     return tag.rpartition("}")[2]
 
 
+def run(command: list[str]) -> subprocess.CompletedProcess:
+    """Run a command, and leave none of what it started behind if it takes too long."""
+    with subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,  # quarto starts others, which would outlive it
+    ) as running:
+        try:
+            out, err = running.communicate(timeout=LONGEST)
+        except BaseException as error:
+            os.killpg(running.pid, signal.SIGKILL)
+            if isinstance(error, subprocess.TimeoutExpired):
+                raise MotionError(f"it was not drawn in {LONGEST} seconds") from error
+            raise
+    return subprocess.CompletedProcess(command, running.returncode, out, err)
+
+
 def scene(path: Path) -> tuple[str, Motion | None]:
     """Draw a scene: its last state, and how it gets there from the others."""
     runner = Path(__file__).with_name("scene.js")
-    done = subprocess.run(
-        ["quarto", "run", str(runner), str(path.resolve())],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    done = run(["quarto", "run", str(runner), str(path.resolve())])
     if done.returncode:
         said = re.sub(r"\x1b\[[\d;]*m", "", done.stderr).strip()
         raise MotionError(said[:400] or "the scene could not be run")
