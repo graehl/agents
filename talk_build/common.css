@@ -32,6 +32,10 @@
 .picture :is(td[style*="right"], td:has(.bar)) { font-variant-numeric: tabular-nums; }
 .picture td[style*="right"] { white-space: nowrap; }
 .picture > table:not(:last-child) { margin-bottom: 0.6em; }
+/* Where a second comparison starts, in one table or in the next. */
+.picture tr.apart > td { border-top: 0.16em solid var(--muted); padding-top: 0.9em; }
+.picture tr:has(+ .apart) > td { padding-bottom: 0.9em; }
+.picture > table + table { margin-top: 1.3em; border-top: 0.16em solid var(--muted); }
 .picture tr:is(.focus, .rival, .good, .wrong) { background: color-mix(in srgb, var(--role) 9%, #fff); }
 .picture tr:is(.focus, .rival, .good, .wrong) > td:first-child { box-shadow: inset 0.14em 0 var(--role); font-weight: 600; }
 .picture tr.context { color: var(--muted); }

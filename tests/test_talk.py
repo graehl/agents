@@ -689,3 +689,15 @@ def test_numbers_are_shown_as_given():
     assert chart.number(0.00004, "") == "0.00004"
     assert chart.decimals([0.00004, 0.00001]) == 5
     assert chart.decimals([18.0, 20.5]) == 1
+
+
+def test_a_row_set_apart_keeps_its_name_and_role(talk):
+    deck = talk(
+        "# Two groups {#t}\n\n| Kind | Size |\n|:--|--:|\n| [Human]{#a .row} | 1 |\n"
+        "| [Synthetic]{#b .row .focus .apart} | 2 |\n| [Plain]{.apart} | 3 |\n\n"
+        '- [Both.]{at="a b"}\n'
+    )
+    page = render.page(deck)
+    assert re.search(r'<tr[^>]*id="t-b"[^>]*class="[^"]*focus apart|<tr[^>]*class="[^"]*focus apart[^>]*id="t-b"', page)
+    assert len(re.findall(r'<tr[^>]*class="[^"]*apart', page)) == 2
+    assert not re.search(r'<span[^>]*class="[^"]*apart', page)

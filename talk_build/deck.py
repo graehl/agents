@@ -25,7 +25,7 @@ SPOKEN_WORDS_PER_MINUTE = 140
 # a figure from its part, so names keep to characters that are safe in all four.
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
 LOOKS = {"quiet", "outline", "mark", "big", "sub", "label", "card", "columns"}
-TABLE_MARKS = {"row", "col", "bars"}
+TABLE_MARKS = {"row", "col", "bars", "apart"}
 OLD_LOOKS = {"card-muted"} | {
     f"{kind}-{name}"
     for kind in ("tone", "accent")

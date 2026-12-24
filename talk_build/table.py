@@ -1,7 +1,8 @@
 """Turn the marks an author puts in a Markdown table into rows, columns and bars.
 
 `[name]{.row}` speaks for its whole row, `[head]{.col}` for the cells under it, and
-`[head]{.bars}` draws each number under it as a bar. The table stays text: it wraps,
+`[head]{.bars}` draws each number under it as a bar. `[name]{.apart}` starts a new
+group of rows. The table stays text: it wraps,
 reads aloud and can be searched, which a drawing of a table cannot.
 """
 
@@ -55,7 +56,7 @@ def dress_table(table: dict) -> None:
     for row in rows:
         for at, span in marked(row[1], "row"):
             ident, classes, pairs = span["c"][0]
-            span["c"][0] = ["", [], pairs]
+            span["c"][0] = ["", [c for c in classes if c == "apart"], pairs]
             row[0] = ["", [c for c in classes if c in ROLES], []]
             if not named:
                 row[0][0] = ident
@@ -65,6 +66,9 @@ def dress_table(table: dict) -> None:
             for column, cell in enumerate(row[1]):
                 if column != at and column not in named:
                     cell[0][2].append(["part", dom_id(ident)])
+        for _, span in marked(row[1], "apart"):
+            span["c"][0][1].remove("apart")
+            row[0][1].append("apart")
     if drawn:
         draw_bars(table, rows, drawn)
 

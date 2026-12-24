@@ -37,6 +37,12 @@ follow this.
   and keep the full version in a detour.
 - **Do not reuse a paper figure unchanged.** Redraw it from the same data with
   fewer series and larger type.
+- **Room left on a slide is no reason to add a second topic.** Notes that follow
+  each other often tempt an author to compare A in the first rows and B in the
+  rest. If A and B are unrelated, give each its own slide or detour; a title that
+  needs "; and" or "plus" to cover both is the sign. If they share a theme they
+  may share a slide, but never run together: start B's first row with `.apart`
+  (thick rule and space), or give B its own table, which gets the same rule.
 - A table suits a slide when each row is a choice the listener might make, up
   to about five rows, or seven of one line each. With more, split the slide. Highlight whole rows. If only one cell is highlighted,
   the rest of its row can give the answer away.
@@ -101,6 +107,9 @@ On a table, from inside a cell:
   outside those columns, and its name stays readable too.
 - `[Noisy]{.bars}` in the head draws each number below as a bar from zero. Bars of
   the same unit share one scale across columns. A cell with no number has none.
+
+- `[Synthetic]{#syn .row .apart}` starts a new group: a thick rule and space
+  above its row. See `#set-apart` in the specimen.
 
 A card takes a role for its edge, and `.outline` for a box around it.
 Text on a slide grows a little when there is room and shrinks when there is

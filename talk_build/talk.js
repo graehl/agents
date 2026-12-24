@@ -52,8 +52,18 @@
     const body = make("div", { className: "beat" });
     if (beat.parent) body.append(line("detour", "Detail of: ", [beatLink(byId.get(beat.parent))]));
     body.append(make("h1", { innerHTML: beat.title }), picture);
-    if (beat.downs.length)
-      body.append(line("details", "Details: ", beat.downs.map((d) => beatLink(byId.get(d)))));
+    if (beat.downs.length) {
+      const links = beat.downs.map((d) => beatLink(byId.get(d)));
+      // Many titles would take the picture's room; the notes panel still lists them.
+      if (links.length > 5) {
+        links.forEach((link, i) => {
+          link.title = link.textContent;
+          link.setAttribute("aria-label", link.textContent);
+          link.textContent = `${i + 1}`;
+        });
+      }
+      body.append(line("details", "Details: ", links));
+    }
     root.append(body);
     let fitted = false;
     return {

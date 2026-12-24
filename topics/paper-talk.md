@@ -110,7 +110,8 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
   a formula. Prefer a word subscript to an accent or a prime, which are hard to
   see from the back of a room: \(v_{\text{typical}}\), not \(\tilde v\). A
   formula alone is a poor slide; pair it with numbers it produces.
-- A beat lists its detours under its picture, and a detour names its beat above
+- A beat lists its detours under its picture (by number when there are more
+  than five, with the titles in the notes panel), and a detour names its beat above
   its title. Both are links, on the slide and beside the notes.
 - Names use letters, digits, `-` and `_`, in the talk and in SVG part ids:
   write `fig-loss`, not `fig:loss`.
