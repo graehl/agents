@@ -346,6 +346,70 @@ def test_closed_issue_files_with_merged():
     )
 
 
+def test_watch_reports_only_what_changed():
+    ev = {"at": "2026-12-24T03:40:32Z", "kind": "inline", "by": "bob", "text": "rm"}
+    ev |= {"file": "a.cc", "line": 12}
+    was = {"number": "1", "status": "NEW", "subject": "S", "events": []}
+    old = {"u/1": was, "u/2": was}
+    new = {
+        "u/1": was | {"events": [ev]},
+        "u/2": was | {"status": "MERGED"},
+        "u/3": was | {"events": [ev]},  # newly tracked: its history is not news
+    }
+    assert reviews.watch_news(old, new) == [
+        "u/1 bob inline a.cc:12: rm",
+        "u/2 NEW -> MERGED: S",
+    ]
+    assert reviews.watch_news(new, new) == []
+
+
+def test_watch_skips_own_events_and_retries_undelivered_news():
+    class Stop(Exception):
+        pass
+
+    mine = {"at": "2026-12-24T03:00:00Z", "kind": "message", "by": "alice"}
+    theirs = mine | {"by": "bob", "text": "why?"}
+    sent, polls = [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = _config("gerrit", Path(tmp))
+        cfg.backend["user"] = "alice"
+        cfg.reviews_dir.mkdir(parents=True, exist_ok=True)
+        review = _review("1", "master", "NEW")
+        saved = {
+            n: getattr(reviews, n)
+            for n in ("tracked_files", "supported", "fetch", "wake_session")
+        }
+
+        class File:
+            error, backend = None, "gerrit"
+
+        def fetch(_cfg, _cf):
+            polls.append(1)
+            review.events = [mine] if len(polls) == 1 else [mine, theirs]
+            if len(polls) > 4:
+                raise Stop
+            return [review]
+
+        def wake(_session, text):
+            sent.append(text)
+            return len(sent) > 1  # the first delivery fails
+
+        try:
+            reviews.tracked_files = lambda *_: [File()]
+            reviews.supported = lambda *_: True
+            reviews.fetch, reviews.wake_session = fetch, wake
+            try:
+                reviews.watch_loop(cfg, "s", 0)
+            except Stop:
+                pass
+        finally:
+            for name, function in saved.items():
+                setattr(reviews, name, function)
+    # Poll 1 is the baseline, 2 fails to deliver, 3 delivers, 4 has no news.
+    assert len(sent) == 2
+    assert "bob message: why?" in sent[1] and "alice" not in sent[1]
+
+
 def main() -> int:
     tests = [
         (name, function)
