@@ -70,23 +70,28 @@ SUBTREE_TOOLS = (
 )
 
 # The page embeds every row so the browser can regroup them without a fetch.
+# These controls also order, nest and fold the program outline, so they precede it.
+OUTLINE_CONTROLS = """
+<section class="browser-controls" aria-label="Order, grouping and age">
+<div class="arrangement">
+<div class="segmented" role="group" aria-label="Sort">
+<button type="button" data-order="newest" aria-pressed="true">Newest</button>
+<button type="button" data-order="alpha" aria-pressed="false">A–Z</button></div>
+<div class="segmented" role="group" aria-label="Group programs">
+<button type="button" data-grouping="nested" aria-pressed="true">Nested</button>
+<button type="button" data-grouping="flat" aria-pressed="false">Flat</button></div></div>
+<div class="age-row"><label class="control-label" for="browser-since">Collapse items older than</label>
+<input type="text" name="since" id="browser-since" aria-describedby="since-help since-date"></div>
+<div class="range-row"><span>1d</span><input type="range" min="1" max="90" aria-label="Days to keep expanded"><span>90d</span></div>
+<p class="control-help" id="since-help">7d · 12h · 2w · or since a date: 11-01</p>
+<p class="control-help cutoff" id="since-date"></p>
+</section>
+"""
 BROWSER_CONTROLS = """
-<section class="browser-controls" id="browser-controls" aria-label="Display controls">
+<section class="browser-controls" id="browser-controls" aria-label="Search and expand">
 <label class="control-label" for="browser-search">Search programs &amp; files</label>
 <input type="search" name="search" id="browser-search" placeholder="Type to search…" autocomplete="off" aria-describedby="search-status">
 <p class="control-help" id="search-status" role="status" aria-live="polite"></p>
-<fieldset><legend>Sort</legend><div class="sort-options">
-<button type="button" data-order="newest" aria-pressed="true">Newest</button>
-<button type="button" data-order="alpha" aria-pressed="false">A–Z</button></div></fieldset>
-<fieldset><legend>Group programs</legend><div class="radio-options">
-<label><input type="radio" name="grouping" value="levels" checked>Each level</label>
-<label><input type="radio" name="grouping" value="flat">Flat</label></div></fieldset>
-<label class="control-label" for="browser-since">Collapse items older than</label>
-<input type="text" name="since" id="browser-since" aria-describedby="since-help since-date">
-<input type="range" min="1" max="90" aria-label="Days to keep expanded">
-<div class="range-labels"><span>1 day</span><span>90 days</span></div>
-<p class="control-help" id="since-help">7 = 7 days · 12h · 2w<br>Since a date: 11-01 or 2026-11-01</p>
-<p class="control-help cutoff" id="since-date"></p>
 <div class="list-actions"><button type="button" data-action="expand">Expand all items</button>
 <button type="button" data-action="recent">Reapply age cutoff</button></div>
 <p class="control-help">Expand all includes older items and “more” lists.</p>
@@ -1178,7 +1183,7 @@ class Dashboard:
             [plural(len(r["sketches"]), "sketch", "sketches")] if r["sketches"] else []
         )
         live = (
-            f'<span class="chip">{plural(len(r["sessions"]), "session")}</span>'
+            f'<span class="chip session-count">{plural(len(r["sessions"]), "session")}</span>'
             if r["sessions"]
             else ""
         )
@@ -1386,14 +1391,15 @@ class Dashboard:
         )
         if self.project.enabled("sessions"):
             main += (
-                '<h2 id="sessions">Recent sessions</h2>'
+                '<section class="project-sessions"><h2 id="sessions">Recent sessions</h2>'
                 '<p class="dim">Registered work, including done sessions. Uses the age cutoff above; '
                 "unfinished does not necessarily mean running.</p>"
                 + sessions_cell(self.sessions, preview=2)
+                + "</section>"
             )
         sidebar = (
             '<nav class="outline" id="program-toc" aria-label="Programs">'
-            '<a class="controls-link" href="#browser-controls">Search &amp; controls ↓</a>'
+            '<a class="controls-link" href="#browser-controls">Search ↓</a>'
             "<details open><summary>Programs</summary>"
             f'<ul class="tree">{outline(root)}</ul><ul class="extra">{extra_nav}</ul></details></nav>'
         )
@@ -1410,7 +1416,7 @@ class Dashboard:
             '<fieldset class="kind-panel"><legend>Show these kinds</legend>'
             '<div class="kind-controls"></div>'
             '<p class="control-help">Right-click a kind to show only that kind.</p></fieldset>'
-            f"{sidebar}{BROWSER_CONTROLS}</aside>"
+            f"{OUTLINE_CONTROLS}{sidebar}{BROWSER_CONTROLS}</aside>"
             f"<main data-program-browser>{main}</main></div>",
             header,
         )

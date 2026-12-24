@@ -72,6 +72,18 @@ try {
 			.count(),
 		0,
 	);
+	const sessionsBox = page.getByRole("checkbox", {
+		name: "Sessions",
+		exact: true,
+	});
+	const sessionParts = page.locator(
+		".recent-sessions:visible, .session-count:visible, .project-sessions:visible",
+	);
+	assert.equal(await sessionParts.count(), 0);
+	await sessionsBox.click({ button: "right" });
+	assert.ok((await sessionParts.count()) >= 3);
+	assert.equal(await page.locator(".program .desc:visible").count(), 0);
+	await solo.click({ button: "right" });
 	// Alone, a kind leaves program names and its rows; Status brings the rest back.
 	const status = page.getByRole("checkbox", { name: "Status", exact: true });
 	const statusParts = page.locator(
@@ -100,6 +112,15 @@ try {
 	await solo.check();
 	await page.getByRole("checkbox", { name: "Sketches", exact: true }).check();
 	assert.equal(await page.locator(".kind-controls :checked").count(), 2);
+	await sessionsBox.check();
+	await page.getByRole("button", { name: "Flat", exact: true }).click();
+	assert.equal(await page.locator(".child-programs").count(), 0);
+	assert.equal(
+		await page.locator('.segmented [aria-pressed="true"]').allTextContents().then(String),
+		"Newest,Flat",
+	);
+	await page.getByRole("button", { name: "Nested", exact: true }).click();
+	assert.ok(await page.locator(".child-programs").count());
 	assert.ok(await projectList.getByText("third", { exact: true }).isVisible());
 	await more.click();
 	assert.ok(await sessions.count());

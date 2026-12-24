@@ -382,8 +382,15 @@ table.files td.d {
   border-top: 1px solid #cfd3c7;
   padding-top: 1rem;
 }
-.status-hidden .program > .body,
-.status-hidden .program > summary .chip {
+.status-hidden .program > summary .chip:not(.session-count),
+.status-hidden .program > .body > :not(.meta),
+.status-hidden .program > .body .block:not(.recent-sessions),
+.status-hidden .program > .body:not(:has(.recent-sessions)),
+.sessions-hidden .session-count,
+.sessions-hidden .recent-sessions,
+.sessions-hidden .project-sessions,
+.sessions-hidden .outline a[href="#sessions"],
+.status-hidden.sessions-hidden .program > .body {
   display: none;
 }
 .kind-panel {
@@ -400,13 +407,6 @@ table.files td.d {
 .kind-panel .control-help {
   margin-bottom: 0;
 }
-.browser-controls fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0 0 0.8rem;
-  min-width: 0;
-}
-.browser-controls legend,
 .control-label {
   display: block;
   font-size: 0.85rem;
@@ -429,8 +429,7 @@ table.files td.d {
   border-radius: 5px;
   padding: 0.4rem 0.5rem;
 }
-.browser-controls button,
-.radio-options label {
+.browser-controls button {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -443,8 +442,7 @@ table.files td.d {
   border-radius: 5px;
   background: transparent;
 }
-.browser-controls button:hover,
-.radio-options label:hover {
+.browser-controls button:hover {
   background: #ecebe2;
 }
 .browser-controls button[aria-pressed="true"] {
@@ -457,38 +455,55 @@ summary:focus-visible {
   outline: 3px solid #387c60;
   outline-offset: 2px;
 }
-.sort-options,
-.radio-options {
+.arrangement {
   display: flex;
-  gap: 4px;
+  gap: 0.6rem;
+  margin-bottom: 0.7rem;
 }
-.sort-options > *,
-.radio-options > * {
+.segmented {
+  display: flex;
   flex: 1;
 }
-.radio-options label {
-  gap: 0.4rem;
-  font-size: 0.9rem;
+.segmented button {
+  flex: 1;
+  font-size: 0.85rem;
 }
-.browser-controls input[type="radio"] {
+.segmented button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.segmented button:last-child {
+  border-left: 0;
+  border-radius: 0 5px 5px 0;
+}
+.age-row,
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.age-row .control-label {
   margin: 0;
-  accent-color: #2f6b52;
+  flex: 1;
+}
+.browser-controls .age-row input {
+  width: 6.5rem;
 }
 .browser-controls input[type="range"] {
-  width: 100%;
-  margin: 0.5rem 0 0;
+  flex: 1;
+  min-width: 0;
+  margin: 0.5rem 0;
   accent-color: #2f6b52;
 }
 .control-help,
-.range-labels {
+.range-row {
   font-size: 0.75rem;
   color: #637066;
+}
+.control-help {
   margin: 0.3rem 0 0.8rem;
 }
-.range-labels {
-  display: flex;
-  justify-content: space-between;
-  margin: 0;
+.age-row ~ .control-help {
+  margin: 0.1rem 0 0;
 }
 .cutoff {
   font-variant-numeric: tabular-nums;
@@ -642,9 +657,8 @@ nav.outline .controls-link {
   .browser-header h1 span,
   .browser-header .fresh,
   .control-label,
-  .browser-controls legend,
   .control-help,
-  .range-labels,
+  .range-row,
   .view-status,
   .breadcrumbs {
     color: #a3ada5;
@@ -656,12 +670,10 @@ nav.outline .controls-link {
     color: #e6ebe4;
     border-color: #657764;
   }
-  .browser-controls button,
-  .radio-options label {
+  .browser-controls button {
     border-color: #657764;
   }
   .browser-controls button:hover,
-  .radio-options label:hover,
   .program > summary:hover,
   .kind > summary:hover,
   .more > summary:hover {

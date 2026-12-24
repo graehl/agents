@@ -60,7 +60,7 @@
     renderSessions(); // a papers page: no controls, the default cutoff
     return;
   }
-  const controls = document.getElementById("browser-controls");
+  const controls = document.querySelector(".browser-rail");
   const toc = document.getElementById("program-toc");
   const tree = toc.querySelector(".tree");
   const host = main.querySelector(".program-tree");
@@ -85,6 +85,7 @@
           body: group.querySelector(".kind-body"),
         }),
       ),
+      hasSessions: !!node.querySelector(":scope > .body .recent-sessions"),
     }),
   );
   const byId = new Map(programs.map((p) => [p.id, p]));
@@ -113,10 +114,13 @@
   let beforeSearch;
   const collapsedKinds = new Set();
   const hiddenKinds = new Set();
-  // Each program's description, links, last change, sessions and count chips.
+  // Each program's description, links, last change, handoff and count chips.
   const statusKind = "Status";
+  // Registered sessions, per program and project-wide.
+  const sessionsKind = "Sessions";
   const kinds = [
     statusKind,
+    ...(sessionLists.length ? [sessionsKind] : []),
     ...new Set(programs.flatMap((p) => p.groups.map((g) => g.kind))),
   ];
   for (const kind of kinds) {
@@ -216,7 +220,9 @@
       beforeSearch = undefined;
     }
     const showStatus = !hiddenKinds.has(statusKind);
-    main.classList.toggle("status-hidden", !showStatus);
+    const showSessions = !hiddenKinds.has(sessionsKind);
+    document.body.classList.toggle("status-hidden", !showStatus);
+    document.body.classList.toggle("sessions-hidden", !showSessions);
     const visible = new Set();
     let fileCount = 0;
     for (const p of programs) {
@@ -230,7 +236,8 @@
         0,
       );
       // Without its status, a program holding none of the shown kinds is empty.
-      if (matchingRows || (query ? ownMatch : showStatus)) visible.add(p.id);
+      const filled = showStatus || (showSessions && p.hasSessions);
+      if (matchingRows || (query ? ownMatch : filled)) visible.add(p.id);
       if (query) fileCount += matchingRows;
       p.node.querySelector(":scope > .breadcrumbs")?.remove();
       p.node.querySelector(":scope > .child-programs")?.remove();
@@ -326,7 +333,7 @@
       ? "Collapse all items"
       : "Expand all items";
     main.querySelector(".view-status").textContent =
-      `${order === "newest" ? "Newest first" : "A–Z"} · ${flat ? "flat list" : "each level"} · ${query ? "search results" : expandAll ? "all items expanded" : "older items collapsed"}`;
+      `${order === "newest" ? "Newest first" : "A–Z"} · ${flat ? "flat list" : "nested"} · ${query ? "search results" : expandAll ? "all items expanded" : "older items collapsed"}`;
   }
   function parseCutoff(value) {
     const duration = value.trim().match(/^(\d+(?:\.\d+)?)([hdw]?)$/i);
@@ -375,18 +382,13 @@
     query = search.value.trim().toLocaleLowerCase();
     render();
   });
-  controls.addEventListener("change", (e) => {
-    if (e.target.name === "grouping") {
-      flat = e.target.value === "flat";
-      render();
-    }
-  });
   controls.addEventListener("click", (e) => {
     const button = e.target.closest("button");
     if (!button) return;
-    if (button.dataset.order) {
-      order = button.dataset.order;
-      for (const b of controls.querySelectorAll("[data-order]"))
+    if (button.dataset.order || button.dataset.grouping) {
+      if (button.dataset.order) order = button.dataset.order;
+      else flat = button.dataset.grouping === "flat";
+      for (const b of button.parentElement.children)
         b.setAttribute("aria-pressed", b === button);
       render();
     }

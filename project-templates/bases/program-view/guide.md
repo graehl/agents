@@ -52,8 +52,9 @@ The initial age cutoff is seven days. Enter a duration (`7`, `7d`, `12h`,
 days slider. Older items and programs stay available behind counted folds.
 The **Show these kinds** checkboxes choose what appears across programs: each
 kind of file list, and **Status**, which is a program's description, links,
-last change, newest handoff, recent sessions and count chips. With Status off,
-programs with nothing of the shown kinds are left out too. Right-click a kind
+last change, newest handoff and count chips, and **Sessions**, which is each
+program's recent sessions and the project-wide list. With Status off, programs
+with nothing of the shown kinds are left out too. Right-click a kind
 to select it alone: on Talks, that leaves program names with their talks.
 A talk is listed under the nearest program whose directory contains it, so one
 in a directory without its own `PROGRAM.md` belongs to the enclosing program;
@@ -78,8 +79,9 @@ clears it. A breadcrumb to a parent excluded by search clears the query and
 reveals that parent. Hovering or focusing a document link shows a bounded
 plain-text source excerpt when available; `Esc` dismisses it.
 
-The kind checkboxes come first in the left rail. Search, sorting and age
-controls follow the outline. On phones, **Search & controls** jumps to them.
+The kind checkboxes come first in the left rail, then sorting, nesting and the
+age cutoff, which also arrange the outline below them. Search and the expand
+buttons follow the outline. On phones, **Search** jumps to them.
 Each program's summary retains
 expand/collapse buttons for its currently displayed branch. An outline link
 opens the program it points to and its ancestors. The
