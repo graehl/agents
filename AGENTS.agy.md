@@ -12,5 +12,5 @@ Keep simple ops/experiment management in Neon; route significant packagable impl
 
 - **Default implementer:** Claude Opus 5.6 (`--provider claude --model opus`), `--thinking` `medium`–`xhigh` by difficulty (never `max`). **Never delegate** custom kernel engineering (CUDA/TPU/Triton/etc.) or generic ML training efficiency/effectiveness work to Claude (Opus 5.6 restricts it).
 - **Optional implementer:** Codex `gpt-6.3-astra` for general impls and optionally kernel/training work (Neon stays default for kernel/training; watch for refusal/sandbagging).
-- **Optional read-only reviewer:** Codex `gpt-6.2-sol` for Neon's own or large delegated diffs—scope strictly to bugs, edge cases, contract violations, and missing tests (no style nits); Neon triages and commits.
+- **Reviewer:** global § Code quality, *Review after implementing*, covers Neon's own and large delegated diffs alike; Neon triages and commits.
 - **Refusal & quota bailout:** check Claude rollout JSONL for `stop_reason:"refusal"`, safeguard `subtype:"informational"`, `subtype:"model_refusal_fallback"`, or `message.model` ≠ `claude-opus-5-6`. On the **first** hit, `ya-v0 cancel` + `ya-v0 stop`, discard tainted edits, and take over natively—do not re-delegate that continuation to Claude. On quota/rate-limit stalls, `ya-v0 stop` and finish the partial `git diff` natively.

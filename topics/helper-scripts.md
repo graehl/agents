@@ -429,8 +429,8 @@ etc.), and Antigravity sessions on the operator's logged-in subscriptions
 `AGENT_YA_V0_URL`, or `AGENT_SERVER_URL` (`X-Yep-Anywhere: true`), and
 addresses remote peer YA servers via `--server <serverId>`.
 
-Use `ya-v0` for **supervised delegated implementation** across harnesses (in
-contrast to `document-annotate`, which is for tool-free fixed-prompt batch
+Use `ya-v0` for **supervised delegated implementation and independent review**
+across harnesses (in contrast to `document-annotate`, which is for tool-free fixed-prompt batch
 annotation). Requires `agentApiEnabled` and `agentApiManagementEnabled` on
 the target YA server (`ya-v0 status --text` reports `management=true`).
 Generally pass `--api-client <name>` named for the supervisor identity and/or
@@ -496,6 +496,46 @@ ya-v0 new --provider codex --cwd ~/agents --model gpt-6.2-astra --thinking high 
 ya-v0 send <sessionId> --wait-timeout 600 --prompt "Address review feedback."
 ya-v0 stop <sessionId> --text
 ```
+
+#### Independent review through `ya-v0`
+
+The global rule *Review after implementing* (`AGENTS.global.md` § Code
+quality) says when. Fresh context is most of the value: the reviewer has not
+absorbed the author's assumptions, and the author's context is not spent on
+the search. A second vendor's model may also notice what the author's model
+tends to miss in security, code taste, or tracing executions.
+
+1. Commit the work, so that the range is fixed: `<base>..<end>` as SHAs.
+2. Run `ya-v0 usage --text`. A provider shown `unavailable` probably has an
+   expired login, which only the user can renew: report it once and take the
+   other provider. Skip one with little left, too.
+3. Choose the model, by the newest version the provider accepts: Codex
+   `gpt-6.2-sol` for code Claude wrote, Claude `opus` for code Codex wrote,
+   either one for other authors. Prefer Codex for kernels and ML training,
+   which Opus 5.6 restricts. `ya-v0 models` can list older models than the
+   provider accepts; `~/.codex/config.toml` names the one in use.
+4. Launch it as a background command and go on with work that does not touch
+   the range's files:
+
+```bash
+ya-v0 new --provider codex --cwd <repo> --model gpt-6.2-sol --thinking high \
+  --routing direct --permission-mode bypassPermissions --boot-none \
+  --api-client <author>-review --wait-timeout 1800 --prompt "$(cat brief.md)"
+```
+
+The brief names the repository, the frozen range, what the change is for, any
+decision of the user's that is not up for review, the test command, and where
+scratch files go. It asks for `~/agents/skills/harsh-review/SKILL.md` over that
+range, with each finding reproduced where possible, and says to change no
+tracked file, commit nothing, and start no agents. Leave out your own doubts
+and conclusions, which would anchor the reviewer.
+
+5. Confirm each finding against the code before acting on it. Then
+   `ya-v0 stop <sessionId>`.
+
+If the launch fails, or the turn ends on a login, usage limit or refusal, stop
+that session and give the same brief to a subagent of your own model. Where
+there are none, review the range in your own session, reading the diff afresh.
 
 **Canonical source**: `~/ya/scripts/ya-v0.mjs` (tests: `~/ya/scripts/ya-v0.test.mjs`).
 **Install target**: `~/bin/ya-v0` (symlink).

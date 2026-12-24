@@ -7560,3 +7560,34 @@ Contributing-model: opus-5.6
   as incremental builds; "blindly copying all (costly) or symlinking
   (dangerous) does not fix", so "link for read items, copy for written".
 - **Status** — `assumed`.
+
+## 2026-12-24 — independent review after implementing is a global default
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — the user pointed at the cross-harness reviewer
+  text in `AGENTS.agy.md`: "promote those instructions as standard for
+  significant impl items regardless of any 'review due' marker since the best
+  time to adjust course is after implementing (but without dirtying one's own
+  context finding issues)"; "this is a global default for non-exploratory
+  coding"; "fallback to own model subagent or own session on failure (e.g. sub
+  limit)". Reviewers named: latest Sol, or Opus. On why: independent context
+  is most valuable, "but in theory each model could have deficits in its
+  default security, code taste, imagining / tracing execution possibilites
+  type knowledge".
+- **Observed** — the same day a same-model fresh-context review of
+  `4c1d990c..ab585df2` found six blockers that 113 passing tests and the
+  author had missed. A Sol launch then failed on an expired Codex login, which
+  `ya-v0 usage` had shown only as `codex unavailable`.
+- **Change** — the rule is in `AGENTS.global.md` § Code quality, the procedure
+  in `topics/helper-scripts.md` § ya-v0, and `AGENTS.agy.md` now points at the
+  rule in place of its optional reviewer. The reviewer's scope widened from
+  bugs only to `harsh-review`, since the user named code taste.
+- **Scope (user, same day)** — "exploratory includes throwaway scripting to
+  achieve job control, edit, other routine computer use".
+- **Traces** — a delegated worker that reviews its own part would nest agents:
+  left to the parent. A trivial fix or exploratory prototype: outside the
+  rule. `review-due` firing on the same commits: `harsh-review` advances its
+  marker when the range is contiguous, so they are not reviewed twice.
+- **Status** — `assumed`; the cross-vendor route has not completed a review
+  under this rule yet.
