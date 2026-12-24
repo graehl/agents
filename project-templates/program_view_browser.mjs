@@ -175,6 +175,12 @@ try {
 	await sinceHelp.waitFor({ state: "hidden" });
 	await page.keyboard.press("Escape");
 	await searchHelp.waitFor({ state: "hidden" });
+	await blur();
+	await box.focus();
+	await searchHelp.waitFor();
+	await page.keyboard.type("big"); // the panel must not cover the results
+	await searchHelp.waitFor({ state: "hidden" });
+	await box.fill("");
 	await since.fill("nonsense");
 	await blur();
 	await page.locator("#since-date.invalid").waitFor();

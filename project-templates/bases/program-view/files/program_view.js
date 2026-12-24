@@ -121,7 +121,18 @@
   const kinds = [
     statusKind,
     ...(sessionLists.length ? [sessionsKind] : []),
-    ...new Set(programs.flatMap((p) => p.groups.map((g) => g.kind))),
+    ...[
+      "Papers",
+      "Talks",
+      "Field surveys",
+      "Sketches",
+      "Handouts",
+      "Documents",
+      "Gaps",
+      "Handoffs",
+    ].filter((kind) =>
+      programs.some((p) => p.groups.some((g) => g.kind === kind)),
+    ),
   ];
   for (const kind of kinds) {
     const label = document.createElement("label");
@@ -341,7 +352,7 @@
     if (!visible.size) host.textContent = "No matching programs or files.";
     status.textContent = query
       ? `${plural(visible.size, "program")} · ${plural(fileCount, "file")} · Esc to clear`
-      : "/ to focus · Esc to clear";
+      : "";
     for (const checkbox of kindControls.querySelectorAll("input"))
       checkbox.checked = !hiddenKinds.has(checkbox.value);
     controls.querySelector("[data-action=expand]").textContent = expandAll
@@ -427,6 +438,9 @@
   });
   search.addEventListener("input", () => {
     query = search.value.trim().toLocaleLowerCase();
+    // The panel would cover the results.
+    helps.find((h) => h.node.contains(search)).dismissed = true;
+    updateHelp();
     render();
   });
   controls.addEventListener("click", (e) => {

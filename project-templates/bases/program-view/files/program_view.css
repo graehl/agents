@@ -458,7 +458,7 @@ summary:focus-visible {
 .arrangement {
   display: flex;
   gap: 0.6rem;
-  margin-bottom: 0.7rem;
+  margin: 0.7rem 0;
 }
 .segmented {
   display: flex;
@@ -616,7 +616,7 @@ nav.outline a {
 .browser-controls [name="search"] {
   font-size: 1rem;
 }
-nav.outline .controls-link {
+[role="status"]:empty {
   display: none;
 }
 .program > summary::before {
@@ -667,11 +667,6 @@ nav.outline .controls-link {
     width: auto;
     margin-top: 0.4rem;
     box-shadow: none;
-  }
-  nav.outline .controls-link {
-    display: block;
-    font-size: 0.8rem;
-    float: right;
   }
   .browser-header .fresh {
     margin-left: 0;

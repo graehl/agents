@@ -70,9 +70,16 @@ SUBTREE_TOOLS = (
 )
 
 # The page embeds every row so the browser can regroup them without a fetch.
-# These controls also order, nest and fold the program outline, so they precede it.
-OUTLINE_CONTROLS = """
-<section class="browser-controls" aria-label="Order, grouping and age">
+# Every control also filters, orders or folds the program outline, so they precede it.
+BROWSER_CONTROLS = """
+<section class="browser-controls" aria-label="Search, order, grouping and age">
+<div class="with-help"><input type="search" name="search" id="browser-search" placeholder="Filter by name, title or path" aria-label="Filter by name, title or path" autocomplete="off" aria-describedby="search-help search-status">
+<div class="help-panel" role="tooltip" hidden><dl id="search-help">
+<dt>speech fleet</dt><dd>every word, in any order, in the title, path or kind</dd>
+<dt>talk.md</dt><dd>part of a source or built file’s path</dd>
+<dt>~/…/talk/talk.md</dt><dd>a whole pasted path or URL</dd></dl>
+<p>Searches the checked kinds, and program names. File contents are not searched. <kbd>/</kbd> focuses the box, <kbd>Esc</kbd> clears it.</p></div></div>
+<p class="control-help" id="search-status" role="status" aria-live="polite"></p>
 <div class="arrangement">
 <div class="segmented" role="group" aria-label="Sort">
 <button type="button" data-order="newest" aria-pressed="true">Newest</button>
@@ -88,21 +95,8 @@ OUTLINE_CONTROLS = """
 <dt>11-01</dt><dd>since that date this year</dd>
 <dt>2026-11-01</dt><dd>since that date</dd></dl>
 <p class="cutoff" id="since-date"></p></div></div>
-</section>
-"""
-BROWSER_CONTROLS = """
-<section class="browser-controls" id="browser-controls" aria-label="Search and expand">
-<div class="with-help"><label class="control-label" for="browser-search">Filter by name, title or path</label>
-<input type="search" name="search" id="browser-search" placeholder="e.g. speech talk.md" autocomplete="off" aria-describedby="search-help search-status">
-<div class="help-panel" role="tooltip" hidden><dl id="search-help">
-<dt>speech fleet</dt><dd>every word, in any order, in the title, path or kind</dd>
-<dt>talk.md</dt><dd>part of a source or built file’s path</dd>
-<dt>~/…/talk/talk.md</dt><dd>a whole pasted path or URL</dd></dl>
-<p>Searches the checked kinds, and program names. File contents are not searched.</p></div></div>
-<p class="control-help" id="search-status" role="status" aria-live="polite"></p>
-<div class="list-actions"><button type="button" data-action="expand">Expand all items</button>
+<div class="list-actions"><button type="button" data-action="expand" title="Includes older items and “more” lists">Expand all items</button>
 <button type="button" data-action="recent">Reapply age cutoff</button></div>
-<p class="control-help">Expand all includes older items and “more” lists.</p>
 </section>
 """
 
@@ -830,23 +824,19 @@ class Dashboard:
     # -- per-program collections ---------------------------------------------
 
     def papers(self, program: Program) -> list[dict[str, object]]:
-        """Papers in this program's subtree: `papers/<slug>.md` outlines, then
+        """Papers this program owns: `papers/<slug>.md` outlines, then
         `papers/<slug>/index.qmd` projects. Each record's `source` is the file
         to read and `scope` the path prefixes whose changes count as the
         paper's."""
-        prefix = program.rel + "/" if program.rel else ""
         paper_files = [
             f
-            for f in self.project.files
-            if f.startswith(prefix)
-            and Path(f).name == "index.qmd"
-            and Path(f).parent.parent.name == "papers"
+            for f in program.files
+            if Path(f).name == "index.qmd" and Path(f).parent.parent.name == "papers"
         ]
         outline_files = [
             f
-            for f in self.project.files
-            if f.startswith(prefix)
-            and f.endswith(".md")
+            for f in program.files
+            if f.endswith(".md")
             and Path(f).parent.name == "papers"
             and not NOT_DOCUMENTS.search(Path(f).name)
             # `git ls-files` still names a tracked file deleted from the worktree.
@@ -918,7 +908,7 @@ class Dashboard:
         return found
 
     def surveys(self, program: Program) -> list[dict[str, object]]:
-        prefix = program.rel + "/" if program.rel else ""
+        """Field surveys this program owns, each with its manifest size."""
         dirs = sorted(
             {
                 str(
@@ -926,9 +916,8 @@ class Dashboard:
                     if f.endswith("/survey.md")
                     else Path(f).parent.parent
                 )
-                for f in self.project.files
-                if f.startswith(prefix)
-                and (
+                for f in program.files
+                if (
                     (
                         f.endswith("/survey.md")
                         and Path(f).parent.parent.name == "surveys"
@@ -1417,7 +1406,6 @@ class Dashboard:
             )
         sidebar = (
             '<nav class="outline" id="program-toc" aria-label="Programs">'
-            '<a class="controls-link" href="#browser-controls">Search ↓</a>'
             "<details open><summary>Programs</summary>"
             f'<ul class="tree">{outline(root)}</ul><ul class="extra">{extra_nav}</ul></details></nav>'
         )
@@ -1434,7 +1422,7 @@ class Dashboard:
             '<fieldset class="kind-panel"><legend>Show these kinds</legend>'
             '<div class="kind-controls"></div>'
             '<p class="control-help">Right-click a kind to show only that kind.</p></fieldset>'
-            f"{OUTLINE_CONTROLS}{sidebar}{BROWSER_CONTROLS}</aside>"
+            f"{BROWSER_CONTROLS}{sidebar}</aside>"
             f"<main data-program-browser>{main}</main></div>",
             header,
         )

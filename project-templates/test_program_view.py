@@ -375,6 +375,13 @@ class ProgramViewTest(unittest.TestCase):
             )
         self.assertNotIn("big-unbuilt.html", catalog)
 
+    def test_papers_and_surveys_belong_only_to_the_nearest_program(self) -> None:
+        records = self.records()
+        for kind in ("papers", "surveys"):
+            self.assertTrue(records["research/mt"][kind])
+            for parent in ("", "research"):
+                self.assertEqual(records[parent][kind], [])
+
     def test_top_level_links_surveys_and_built_papers(self) -> None:
         paper = self.repo / "research/mt/papers/big"
         (paper / "index.qmd").write_text(

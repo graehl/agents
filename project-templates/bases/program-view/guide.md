@@ -57,9 +57,9 @@ last change, newest handoff and count chips, and **Sessions**, which is each
 program's recent sessions and the project-wide list. With Status off, programs
 with nothing of the shown kinds are left out too. Right-click a kind
 to select it alone: on Talks, that leaves program names with their talks.
-A talk is listed under the nearest program whose directory contains it, so one
-in a directory without its own `PROGRAM.md` belongs to the enclosing program;
-a program's Papers list also includes the papers of programs below it. **Expand all
+Every item is listed once, under the nearest program whose directory contains
+it; one in a directory without its own `PROGRAM.md` belongs to the enclosing
+program. **Expand all
 items** opens older content and every "N more" list for the selected kinds; **Reapply age cutoff**
 restores the selected age and kind settings. All documents remain searchable
 and expandable, including those beyond the initial preview limit.
@@ -83,9 +83,9 @@ clears it. A breadcrumb to a parent excluded by search clears the query and
 reveals that parent. Hovering or focusing a document link shows a bounded
 plain-text source excerpt when available; `Esc` dismisses it.
 
-The kind checkboxes come first in the left rail, then sorting, nesting and the
-age cutoff, which also arrange the outline below them. Search and the expand
-buttons follow the outline. On phones, **Search** jumps to them.
+The kind checkboxes come first in the left rail, then search, sorting, nesting,
+the age cutoff and the expand buttons. All of them also change which programs
+the outline below them shows, or how.
 Each program's summary retains
 expand/collapse buttons for its currently displayed branch. An outline link
 opens the program it points to and its ancestors. The
@@ -93,11 +93,11 @@ repository root is the root program even without a `PROGRAM.md`. The
 shallowest `ROOT.md` focus heads the page as the project's current focus.
 
 The papers page lists each `papers/<slug>.md` outline and each
-`papers/<slug>/index.qmd` project below the program: built outputs (or
+`papers/<slug>/index.qmd` project the program owns: built outputs (or
 "outline"), latest `CHANGELOG.md` entry, last commit, open `` `TBD` `` count
 in the outline or the project's section fragments, and recent sessions; then
 the field
-surveys below the program with their manifest sizes.
+surveys it owns with their manifest sizes.
 
 ## Optional sections
 
