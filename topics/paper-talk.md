@@ -248,7 +248,8 @@ projector; either window moves both. The speaker sees:
 - the pace, under the slides and with no seconds: a bar for how much is said, a
   mark for where the clock is, and "On pace" or about how many minutes off. The
   target time is spread over the planned notes by their words, and the clock
-  starts at the first step;
+  starts at the first step. Going back for a question loses nothing, and
+  closing the window does not stop the clock; "Restart clock" begins a new run;
 - when behind, which beats to skip, by priority. Shift → passes them.
 
 It needs popups, which a YA artifact refuses, so

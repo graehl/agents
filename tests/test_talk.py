@@ -482,7 +482,7 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert seen["stepped_to"] == [first, second, first, "Shrink it.", ""]
     assert seen["dimmed"]
     assert seen["detail"] == {"open": True, "summary": True, "seen": True}
-    assert seen["tabbed_to"][:2] == ["how", "last"]
+    assert seen["tabbed_to"] == ["how", "last", "SUMMARY", "#fades"]
     assert seen["tip"] == "Pull it to zero."
     # The audience window kept its click; the speaker sees it and the next one.
     assert seen["presenting"] == {
@@ -503,10 +503,17 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert "min behind" in behind and "min ahead" in ahead
     # Far behind, everything that can be cut is, and a skip passes it.
     assert seen["cut"] == ["Beat two", "Beat three"]
-    assert "minutes=45" in seen["target"]
-    # The longer target puts the talk back on pace, so nothing is passed over.
-    assert seen["skipped_to"] in ("two.0", "four.0")
-    assert seen["wheel"] == [True, seen["skipped_to"]]
+    assert seen["skipped_to"] == ["four.0", "two.0"]
+    assert seen["cut_after_going_back"] == []
+    assert seen["restarted_at"] == "fades.3"
+    everything, said, pace, said_in_detail, pace_in_detail = seen["said"]
+    assert everything == "100%"
+    assert said == said_in_detail != "0%"
+    assert pace == "On pace" and "behind" not in pace_in_detail
+    assert "minutes=90" in seen["target"]
+    assert not seen["audience_tip"]
+    assert seen["reopened"] == "88"
+    assert seen["wheel"] == [True, "two.0"]
 
 
 def test_priorities_plan_the_time(talk):
@@ -516,6 +523,11 @@ def test_priorities_plan_the_time(talk):
     assert [b.priority for b in deck_.beats] == [1, 3]
     assert deck_.spoken_minutes() > deck_.spoken_minutes(lowest=1)
     assert talk().spoken_minutes() == deck_.spoken_minutes(lowest=1)
+    # A detail goes with its beat, whatever its own priority.
+    both = planned.replace("{#fades}", "{#fades priority=2}").replace(
+        "priority=3", "priority=1"
+    )
+    assert talk(both).spoken_minutes(lowest=1) == 0
     with pytest.raises(deck.DeckError, match="not 1, 2 or 3"):
         talk(TALK.replace("{#how .down}", "{#how .down priority=high}"))
 

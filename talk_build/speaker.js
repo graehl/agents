@@ -12,32 +12,29 @@ const talkPace = (beats) => {
   const order = new Map(beats.map((beat, i) => [beat.id, i]));
 
   // The shares of the plan, 0 to 1, that end before and with the note being said.
-  // reached has the last click seen on each beat, which credits a detail once left.
+  // reached has the furthest click seen on each beat, so going back to answer a question
+  // loses nothing. A beat passed without being shown is done with too.
   const span = (at, reached) => {
-    const here = beats[order.get(at.beat)];
-    if (!here) return [0, 0];
-    let before = 0;
-    let now = 0;
+    const here = order.get(at.beat) ?? -1;
+    let done = 0;
     for (const beat of planned) {
-      if (beat === here) {
-        before += words(beat, Math.max(0, at.click - 1));
-        now = at.click ? beat.words[at.click - 1] : 0;
-      } else if (main(beat) === main(here)) before += words(beat, reached.get(beat.id) ?? 0);
-      else if (order.get(beat.id) < order.get(here.id)) before += words(beat);
+      const skipped = order.get(beat.id) < here && main(beat) !== main(beats[here]);
+      done += words(beat, reached.get(beat.id) ?? (skipped ? beat.notes : 0));
     }
-    return [before / total, (before + now) / total];
+    const saying = beats[here]?.priority && at.click > 0 && at.click === reached.get(at.beat);
+    return [(done - (saying ? beats[here].words[at.click - 1] : 0)) / total, done / total];
   };
 
   // The beats to leave out to win back this share of the plan: the lowest priority
   // first, the nearest first, a slide with its details, and nothing already begun.
   const cuts = (at, reached, over) => {
-    const here = beats[order.get(at.beat)];
+    const here = order.get(at.beat) ?? -1;
     const chosen = new Set();
     let saved = 0;
-    const ahead = planned.filter((beat) =>
-      !here || (main(beat) === main(here)
-        ? beat.parent && beat !== here && !reached.has(beat.id)
-        : order.get(beat.id) > order.get(here.id)));
+    const ahead = planned.filter((beat) => {
+      const own = here >= 0 && beat.parent && main(beat) === main(beats[here]);
+      return !reached.has(beat.id) && (own || order.get(beat.id) > here);
+    });
     for (const priority of [3, 2])
       for (const beat of ahead) {
         if (saved >= over) return chosen;
@@ -73,11 +70,9 @@ const SPEAKER_WINDOW = `<!doctype html><html lang="en"><head><meta charset="utf-
 <section class="script" id="script" tabindex="-1" aria-label="Notes"></section>
 </body></html>`;
 
-// Open the window, or return null where the browser refuses one. talk is what talk.js
-// lends it: the beats and place, and the functions that draw and move.
-const openSpeaker = (talk) => {
-  const win = window.open("", "", "popup,width=1240,height=780");
-  if (!win) return null;
+// Fill a newly opened window. talk is what talk.js lends it: the beats and place, the
+// functions that draw and move, and the delivery, which outlives a closed window.
+const openSpeaker = (win, talk) => {
   const doc = win.document;
   doc.write(SPEAKER_WINDOW);
   doc.close();
@@ -146,7 +141,7 @@ const openSpeaker = (talk) => {
       row.hidden = !beat.priority && !here;
       row.classList.toggle("here", here);
       if (details) details.hidden = !here;
-      talk.markNotes(row.querySelector(".notes"), here ? talk.at.click : place.passed(beat) ? Infinity : 0);
+      talk.markNotes(row.querySelector(".notes"), here ? talk.at.click : passed(beat));
     }
     // Hold the page still while the place moves down it, and turn it before the place
     // runs out of what follows.
@@ -161,26 +156,32 @@ const openSpeaker = (talk) => {
 
   // ---- the pace -----------------------------------------------------------
 
-  const reached = new Map();
-  const place = {
-    span: [0, 0],
-    passed: (beat) => {
-      const ids = talk.beats.map((b) => b.id);
-      const here = talk.beats[ids.indexOf(talk.at.beat)];
-      if (!here || beat.id === here.id) return false;
-      const family = (beat.parent ?? beat.id) === (here.parent ?? here.id);
-      return family ? reached.get(beat.id) === beat.notes : ids.indexOf(beat.id) < ids.indexOf(here.id);
-    },
+  const { delivery } = talk; // {started, reached}: the clock waits for the first step
+  const { reached } = delivery;
+  let span = [0, 0];
+  const order = new Map(talk.beats.map((beat, i) => [beat.id, i]));
+  // Where the notes said on another beat end, between two notes so that none is current.
+  const passed = (beat) => {
+    if (reached.has(beat.id)) return reached.get(beat.id) + 0.5;
+    const here = talk.beats[order.get(talk.at.beat)];
+    return here && order.get(beat.id) < order.get(here.id) && !beat.parent ? Infinity : 0;
   };
-  let started = null; // the clock waits for the first step, not for the window
+  const arrive = () => {
+    const { beat, click } = talk.at;
+    const parent = talk.beats[order.get(beat)]?.parent;
+    if (parent && !reached.has(parent)) reached.set(parent, talk.leftAt(beat));
+    reached.set(beat, Math.max(click, reached.get(beat) ?? 0));
+    span = pace.span(talk.at, reached);
+  };
   let cut = new Set();
   const target = () => talk.minutes() * 60000;
-  const onPaceFrom = ([before]) => (started = Date.now() - before * target());
+  const onPaceFrom = ([before]) => (delivery.started = Date.now() - before * target());
 
   // Nothing here ticks: the minute and the words change about once a minute.
   const tick = () => {
+    const { started } = delivery;
     const elapsed = started === null ? 0 : (Date.now() - started) / target();
-    const [before, after] = place.span;
+    const [before, after] = span;
     const drift = elapsed > after ? elapsed - after : Math.min(0, elapsed - before);
     const minutes = drift * talk.minutes();
     const off = Math.abs(minutes) >= Math.max(0.5, 0.08 * talk.minutes());
@@ -212,9 +213,10 @@ const openSpeaker = (talk) => {
     tick();
   });
   $("restart").addEventListener("click", (event) => {
-    if (talk.at.beat) onPaceFrom(place.span);
-    else started = null;
-    reached.clear();
+    reached.clear(); // a new run of the talk, from here
+    arrive();
+    if (talk.at.beat) onPaceFrom(span);
+    else delivery.started = null;
     event.target.blur(); // or Space would press it again
     tick();
   });
@@ -226,10 +228,9 @@ const openSpeaker = (talk) => {
   const update = () => {
     const now = `${talk.at.beat}.${talk.at.click}`;
     if (now !== last) {
-      if (last !== null && started === null) onPaceFrom(place.span);
+      if (last !== null && delivery.started === null) onPaceFrom(span);
       last = now;
-      reached.set(talk.at.beat, talk.at.click);
-      place.span = pace.span(talk.at, reached);
+      arrive();
       showSlides();
       showScript();
     }
@@ -237,8 +238,13 @@ const openSpeaker = (talk) => {
     tick();
   };
   doc.addEventListener("click", talk.followLink);
+  doc.addEventListener("click", (event) => {
+    const a = event.composedPath().find((node) => node.matches?.("a[href]"));
+    if (a && !a.getAttribute("href").startsWith("#")) a.target = "_blank"; // or it would replace the notes
+  }, true);
   win.addEventListener("keydown", (event) => {
     if (event.target.matches?.("input")) return event.key === "Enter" && event.target.blur();
+    if (event.target.matches?.("button") && (event.key === " " || event.key === "Enter")) return;
     const reload = event.key === "F5" || ((event.ctrlKey || event.metaKey) && event.key === "r");
     if (reload || (!event.ctrlKey && !event.metaKey && !event.altKey && talk.press(event)))
       event.preventDefault(); // a reload would empty this window
@@ -246,5 +252,5 @@ const openSpeaker = (talk) => {
   watchTips(doc);
   addEventListener("pagehide", () => win.close()); // nothing would answer its keys
   update();
-  return { win, ready, update, isCut: (beat) => cut.has(beat.id), startedAt: (time) => ((started = time), tick()) };
+  return { win, ready, update, isCut: (beat) => !win.closed && cut.has(beat.id), startedAt: (time) => ((delivery.started = time), tick()) };
 };

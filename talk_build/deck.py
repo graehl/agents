@@ -100,8 +100,17 @@ class Deck:
     beats: list[Beat]
 
     def spoken_minutes(self, lowest: int = 3) -> float:
-        """How long the words of the planned beats take, down to this priority."""
-        planned = [b for b in self.beats if b.priority and b.priority <= lowest]
+        """How long the words of the planned beats take, down to this priority.
+
+        A detour is given up with the beat it hangs from.
+        """
+
+        def said(beat: Beat) -> bool:
+            over = self.parent(beat)
+            kept = beat.priority is not None and beat.priority <= lowest
+            return kept and (over is None or said(over))
+
+        planned = [b for b in self.beats if said(b)]
         words = sum(n.words for b in planned for n in b.notes)
         return words / SPOKEN_WORDS_PER_MINUTE
 

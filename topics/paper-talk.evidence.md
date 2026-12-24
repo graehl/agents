@@ -143,4 +143,8 @@ Contributing-model: opus-5.6
   trackpad would show the audience several clicks at once.
 - **Pace, a choice:** it is off only beyond half a minute or 8% of the target,
   and suggests cutting only what the author marked.
-- **Not tested:** a real projector, a clicker, Firefox, Safari, or an audience.
+- **Review:** a second reader's probes found ten defects that the tests had
+  passed, among them that going back for a question marked delivered slides to
+  be skipped, and that closing the window lost the clock. All are fixed; the
+  views and the window had also run in Firefox before the fixes.
+- **Not tested:** a real projector, a clicker, Safari, or an audience.

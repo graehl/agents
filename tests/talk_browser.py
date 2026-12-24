@@ -142,6 +142,10 @@ async def reading(page, seen: dict) -> None:
     await page.mouse.move(5, 200)
     await page.keyboard.press("Tab")
     seen["tabbed_to"].append(await page.evaluate(tab))
+    # An open detail with links gives Tab to them first.
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("Tab")
+    seen["tabbed_to"].append(await page.evaluate("document.activeElement.hash"))
     await page.hover("#how [data-tip]")
     seen["tip"] = await page.inner_text(".tip")
     await page.set_viewport_size({"width": 1400, "height": 900})
@@ -185,15 +189,49 @@ async def presenting(context, address: str, seen: dict) -> None:
             "(m) => talk.speaker().startedAt(Date.now() - m * 60000)", minutes
         )
         seen["pace"].append(await speaker.evaluate(drift))
-    await page.evaluate("talk.speaker().startedAt(Date.now() - 30 * 60000)")
-    seen["cut"] = await speaker.evaluate(
-        "() => [...document.querySelectorAll('.script .cut h2 a')].map((a) => a.textContent)"
-    )
-    await speaker.fill("#minutes", "45")
+    late = "talk.speaker().startedAt(Date.now() - 30 * 60000)"
+    marked = "() => [...document.querySelectorAll('.script .cut h2 a')].map((a) => a.textContent)"
+    await page.evaluate(late)
+    seen["cut"] = await speaker.evaluate(marked)
+    # A question takes the talk back; what was shown is still done.
+    await speaker.keyboard.press("Shift+ArrowRight")
+    seen["skipped_to"] = [await page.evaluate(PLACE)]
+    for beat in ("two", "three", "four"):
+        await page.evaluate("(beat) => talk.go(beat, 1)", beat)
+    await page.evaluate("talk.go('fades', 1)")
+    seen["cut_after_going_back"] = await speaker.evaluate(marked)
+    seen["said"] = [
+        await speaker.evaluate("document.querySelector('#said').style.width")
+    ]
+    # Starting again counts from this note, and a detail outside the plan adds nothing.
+    await page.evaluate("talk.go('fades', 3)")
+    await speaker.focus("#restart")
+    await speaker.keyboard.press("Space")
+    seen["restarted_at"] = await page.evaluate(PLACE)
+    for key in (None, "ArrowDown"):
+        if key:
+            await speaker.keyboard.press(key)
+        seen["said"].append(
+            await speaker.evaluate("document.querySelector('#said').style.width")
+        )
+        seen["said"].append(await speaker.evaluate(drift))
+    await speaker.keyboard.press("ArrowUp")
+    await page.evaluate(late)
+    await speaker.fill("#minutes", "90")
     await speaker.keyboard.press("Enter")
     seen["target"] = await page.evaluate("location.search")
-    await speaker.keyboard.press("Shift+ArrowRight")
-    seen["skipped_to"] = await page.evaluate(PLACE)
+    await page.mouse.move(700, 500)
+    seen["audience_tip"] = await page.is_visible(".tip")
+    # A closed window leaves no advice behind, and a new one goes on with its clock.
+    await page.evaluate("talk.speaker().startedAt(Date.now() - 88 * 60000)")
+    await speaker.close()
+    await page.keyboard.press("Shift+ArrowRight")
+    seen["skipped_to"].append(await page.evaluate(PLACE))
+    async with context.expect_page() as opened:
+        await page.keyboard.press("s")
+    speaker = await opened.value
+    await page.evaluate("talk.speaker().ready")
+    seen["reopened"] = await speaker.inner_text("#elapsed")
     before = await speaker.evaluate("document.querySelector('.script').scrollTop")
     await speaker.set_viewport_size({"width": 1100, "height": 300})
     await speaker.hover(".script")

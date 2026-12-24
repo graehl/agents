@@ -38,8 +38,9 @@ section.talk > h2 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 1.25; }
 .notes li.lit { background: #eff2fa; }
 .notes li:focus { outline: none; } /* .lit shows it */
 .dim { opacity: 0.25; }
-/* Words with a tooltip. The audience is not told of one it cannot point at. */
+/* Words with a tooltip. The audience is shown neither the mark nor the box. */
 .bare { --tip-line: transparent; }
+.bare > .tip { display: none; }
 .tip { position: fixed; z-index: 60; box-sizing: border-box; width: max-content; max-width: min(24rem, calc(100vw - 16px)); padding: 0.5rem 0.7rem; border-radius: 6px; background: #1f2937; color: #fff; font: 0.9375rem/1.4 var(--sans); pointer-events: none; }
 #ui-read .picture [id] { transition: opacity 0.15s; }
 #ui-read .tbd { font-size: 0.95rem; }
@@ -102,7 +103,8 @@ body.speaker { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2f
 .speaker .next h2 { margin: 0 0 0.3rem; color: var(--muted); font-size: 0.875rem; font-weight: 400; }
 .speaker .pace { color: var(--muted); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .speaker .pace p { margin: 0.5rem 0 0; }
-.speaker .pace input { appearance: textfield; field-sizing: content; width: auto; padding: 0.1rem 0.15rem; text-align: center; border: 1px solid transparent; border-radius: 4px; background: none; color: inherit; font: inherit; }
+.speaker .pace input { appearance: textfield; width: 2.4em; padding: 0.1rem 0.15rem; text-align: center; border: 1px solid transparent; border-radius: 4px; background: none; color: inherit; font: inherit; }
+@supports (field-sizing: content) { .speaker .pace input { field-sizing: content; width: auto; } }
 .speaker .pace input::-webkit-inner-spin-button { display: none; }
 .speaker .pace input:is(:hover, :focus) { border-color: var(--context); background: #fff; }
 .speaker #drift { min-height: 2.9em; }
@@ -161,6 +163,7 @@ body.speaker { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2f
 @media (prefers-reduced-motion: reduce) { #ui-read .picture [id] { transition: none; } }
 @media print {
   #ui-views, #ui-views-show, #ui-slides, #ui-clicks, #ui-hint, #ui-exit, .tip, .contents { display: none !important; }
+  .dim { opacity: 1; } /* a note still pointed at */
   #ui-read { display: block !important; max-width: none; padding: 0; }
   /* Without scripts, too. A detail starts where its beat stops fitting. */
   #ui-read details::details-content { content-visibility: visible; height: auto; }

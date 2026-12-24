@@ -30,7 +30,9 @@
   // The notes of a beat, for the panel and the speaker's window: a click goes to one.
   const noteList = (beat) => {
     const list = $(beat.id).querySelector(".notes").cloneNode(true);
-    [...list.children].forEach((li, i) => li.addEventListener("click", () => go(beat.id, i + 1)));
+    [...list.children].forEach((li, i) => 
+      li.addEventListener("click", (event) => event.target.closest("a") || go(beat.id, i + 1)),
+    );
     return list;
   };
   const markNotes = (list, click) =>
@@ -289,6 +291,7 @@
   // ---- presenting ---------------------------------------------------------
 
   let speaker = null;
+  const delivery = { started: null, reached: new Map() };
   let hiding;
   const hint = (text) => {
     $("ui-hint").textContent = text;
@@ -306,17 +309,20 @@
     deck?.layout();
   };
   async function present() {
+    const open = speaker && !speaker.win.closed;
+    // Before anything is awaited, or a browser may no longer count this as the click's.
+    const win = open ? speaker.win : window.open("", "", "popup,width=1240,height=780");
     await show("slides");
-    if (speaker && !speaker.win.closed) speaker.win.focus();
-    else
-      speaker = openSpeaker({
-        title, beats, css, at, slide: (id) => slide(byId.get(id)), beatLink, noteList, markNotes,
+    if (open) win.focus();
+    else if (win)
+      speaker = openSpeaker(win, {
+        title, beats, css, at, delivery, leftAt: (id) => above(byId.get(id)).click, slide: (id) => slide(byId.get(id)), beatLink, noteList, markNotes,
         detailList, following, go, press, followLink,
         isBlack: () => deck.isPaused(),
         minutes: () => Number(params.get("minutes")) || minutes,
         setMinutes: (value) => setParam("minutes", value === minutes ? null : value),
       });
-    if (!speaker)
+    if (!win)
       return hint(
         "This viewer does not allow a second window. Open the talk's file, or its page in the " +
           "project browser, in a browser tab of its own to present with notes on another screen.",
@@ -585,7 +591,9 @@
     if (view !== "read" || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Tab") {
       // Someone tabbing through the bar or the links goes on as in any page.
-      if (!document.activeElement.matches("body, #ui-read .notes > li, #ui-read summary")) return;
+      const from = document.activeElement;
+      if (!from.matches("body, #ui-read .notes > li, #ui-read summary")) return;
+      if (from.parentNode.open && from.parentNode.querySelector("a")) return; // its links come next
       if (!stepDetail(event.shiftKey ? -1 : 1)) return;
     } else if (event.shiftKey) return;
     else if (event.key === "ArrowRight") stepNote(1);
