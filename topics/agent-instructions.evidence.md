@@ -7585,6 +7585,7 @@ Contributing-model: opus-5.6
   bugs only to `harsh-review`, since the user named code taste.
 - **Scope (user, same day)** — "exploratory includes throwaway scripting to
   achieve job control, edit, other routine computer use".
+- **Timing (user, same day)** — "this sort of review can precede commit".
 - **Traces** — a delegated worker that reviews its own part would nest agents:
   left to the parent. A trivial fix or exploratory prototype: outside the
   rule. `review-due` firing on the same commits: `harsh-review` advances its

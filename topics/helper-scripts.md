@@ -505,7 +505,10 @@ absorbed the author's assumptions, and the author's context is not spent on
 the search. A second vendor's model may also notice what the author's model
 tends to miss in security, code taste, or tracing executions.
 
-1. Commit the work, so that the range is fixed: `<base>..<end>` as SHAs.
+1. Fix what is reviewed. The review can come before the commit, which spares
+   fix-up commits: save `git diff HEAD -- <paths>` to a patch file, name any
+   new untracked files, and leave those paths alone until the review ends. For
+   committed work, give the range `<base>..<end>` as SHAs.
 2. Run `ya-v0 usage --text`. A provider shown `unavailable` probably has an
    expired login, which only the user can renew: report it once and take the
    other provider. Skip one with little left, too.
@@ -515,7 +518,7 @@ tends to miss in security, code taste, or tracing executions.
    which Opus 5.6 restricts. `ya-v0 models` can list older models than the
    provider accepts; `~/.codex/config.toml` names the one in use.
 4. Launch it as a background command and go on with work that does not touch
-   the range's files:
+   the reviewed files:
 
 ```bash
 ya-v0 new --provider codex --cwd <repo> --model gpt-6.2-sol --thinking high \
@@ -523,10 +526,11 @@ ya-v0 new --provider codex --cwd <repo> --model gpt-6.2-sol --thinking high \
   --api-client <author>-review --wait-timeout 1800 --prompt "$(cat brief.md)"
 ```
 
-The brief names the repository, the frozen range, what the change is for, any
+The brief names the repository, the patch file or range, what the change is for, any
 decision of the user's that is not up for review, the test command, and where
 scratch files go. It asks for `~/agents/skills/harsh-review/SKILL.md` over that
-range, with each finding reproduced where possible, and says to change no
+change (for a patch, without the skill's marker and range records, which need
+commits), with each finding reproduced where possible, and says to change no
 tracked file, commit nothing, and start no agents. Leave out your own doubts
 and conclusions, which would anchor the reviewer.
 
@@ -535,7 +539,7 @@ and conclusions, which would anchor the reviewer.
 
 If the launch fails, or the turn ends on a login, usage limit or refusal, stop
 that session and give the same brief to a subagent of your own model. Where
-there are none, review the range in your own session, reading the diff afresh.
+there are none, review the change in your own session, reading the diff afresh.
 
 **Canonical source**: `~/ya/scripts/ya-v0.mjs` (tests: `~/ya/scripts/ya-v0.test.mjs`).
 **Install target**: `~/bin/ya-v0` (symlink).
