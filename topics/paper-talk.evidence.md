@@ -153,9 +153,11 @@ Contributing-model: opus-5.6
 
 Contributing-model: 4-neon-high
 
-- **Incident (`~/draft/research/speech-recognition/papers/multilingual-asr-consolidation/talk/talk.md`):**
-  Reviewing the built talk surfaced four recurring LLM spoken-note habits that
-  read poorly aloud:
+- **Directive (graehl, 2026-12-24):** Explicitly directed adding spoken-note
+  language notes (*"ok, add some (not too specific but examples permitted)
+  language notes for talks"*) after reviewing
+  `~/draft/research/speech-recognition/papers/multilingual-asr-consolidation/talk/talk.md`,
+  which surfaced four recurring LLM spoken-note habits that read poorly aloud:
   1. Imperative punchlines (`"Do X, and [Y]"`: *"Add Romance languages without
      replaying Swedish and..."*, *"Average specialists and..."*) introduced
      during editorial rewrites and copied forward.
