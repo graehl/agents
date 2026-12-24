@@ -86,7 +86,10 @@ details .pair { margin-top: 1rem; }
   #ui-read .picture svg { min-width: 38rem; }
   #ui-read .picture table { font-size: 0.8rem; line-height: 1.35; }
   #ui-read .picture :is(th, td) { padding: 0.4em 0.35em; }
+  #ui-read .picture { overflow-x: auto; } /* a wide table scrolls by itself */
   #ui-read .picture .card { font-size: 0.9rem; }
+  #ui-read .picture .card p:has(> .label:first-child) { padding-left: 0; }
+  #ui-read .picture .card p > .label:first-child { position: static; width: auto; }
   #ui-views { padding: 0 0.35rem; gap: 0; }
   #ui-views .title, #ui-present { display: none; }
   #ui-views .dismiss { margin-left: auto; }

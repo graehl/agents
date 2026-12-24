@@ -26,6 +26,10 @@ form and color, use the `dataviz` skill where it is installed.
   method. In the pilot, a paper's box-and-arrow pipeline was replaced by the
   same four reviews with the model's confidence before and after. It explains
   the method and shows that it works.
+- **Point at every row that has an id.** Parts that notes name stay hidden
+  until their note, so an unnamed row is the brightest thing on the slide.
+  `talk check` reports it (`unmentioned`). Name the row in the note that
+  covers it, and say in that note why it is there.
 - **One comparison per picture.** Split a multi-panel paper figure into beats,
   and keep the full version in a detour.
 - **Do not reuse a paper figure unchanged.** Redraw it from the same data with

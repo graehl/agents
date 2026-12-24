@@ -72,12 +72,12 @@ def visible(beat: Beat) -> str:
 def unseen_percentages(beat: Beat) -> list[tuple[int, str]]:
     """Percentages a note says that its slide does not show, with the note's number."""
     percentage = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?=\s?\\?%)")
-    shown = set(re.findall(r"(?<![\d.])\d+(?:\.\d+)?", visible(beat)))
+    shown = {float(n) for n in re.findall(r"(?<![\d.])\d+(?:\.\d+)?", visible(beat))}
     return [
         (index, number)
         for index, note in enumerate(beat.notes, 1)
         for number in percentage.findall(plain(note.blocks))
-        if number not in shown
+        if float(number) not in shown
     ]
 
 
@@ -154,6 +154,16 @@ def problems(deck: Deck) -> list[dict]:
         for name in beat.names:
             if name and name not in spoken_of and not beat.is_tbd(name):
                 report("warning", beat, "unmentioned", f"no note points at #{name}")
+        for figure in figures.values():
+            named = {t.split(".")[1] for t in targets if t.startswith(figure.id + ".")}
+            # Parts that notes name stay hidden until named, so the others would lead.
+            if figure.drawn and named:
+                for part in sorted(parts[figure.id] - named):
+                    message = (
+                        f"no note points at {figure.id}.{part}, so it shows "
+                        "before the parts notes name"
+                    )
+                    report("warning", beat, "unmentioned", message)
         if not beat.stage:
             message = "the slide is blank: bullets are only spoken, so show something"
             report("warning", beat, "empty-slide", message)

@@ -24,6 +24,12 @@ KEYS = {
 
 ITEM_KEYS = {"id", "name", "role", "note", "value", "values", "points", "labels"}
 
+# Words on a white edge, where a line may pass behind them.
+HALO = (
+    '<g stroke-width="10" stroke-linejoin="round" '
+    'style="stroke:#fff;paint-order:stroke">'
+)
+
 
 class ChartError(ValueError):
     """The block does not describe a chart; the message says what is wrong."""
@@ -325,11 +331,20 @@ def lines(spec: dict) -> tuple[list[str], int]:
             higher = any(v is not None and v > at_x[i] for v in at_x)
             base = py(at_x[i]) + (46 if higher else -24)
             words = number(at_x[i], unit, places)
-            anchor = "start" if x == left_x else "middle"
+            before = [y for at, y in points[i] if at < x]
+            # The side a falling line comes from is taken; so is the axis's.
+            aside = not before or before[-1] > at_x[i]
             out.append(
-                text(px(x) + 18 * (x == left_x), base, words, SMALL, 600, anchor=anchor)
+                text(
+                    px(x) + 16 * aside,
+                    base,
+                    words,
+                    SMALL,
+                    weight=600,
+                    anchor="start" if aside else "middle",
+                )
             )
-        return "".join(out)
+        return HALO + "".join(out) + "</g>" if out else ""
 
     at = [py(line[-1][1]) for line in points] + (
         [py(reference["value"])] if reference else []
@@ -347,9 +362,8 @@ def lines(spec: dict) -> tuple[list[str], int]:
         name, value = ends[i]
         if i not in heights:
             x, y = inside[i]
-            return [  # on a white edge, since a grid line may pass behind the words
-                '<g stroke-width="10" stroke-linejoin="round" '
-                'style="stroke:#fff;paint-order:stroke">',
+            return [
+                HALO,
                 text(x, y, value, VALUE, weight=700),
                 text(x + width(value, VALUE) + 16, y, name, SMALL, tone="muted"),
                 "</g>",

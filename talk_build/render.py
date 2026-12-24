@@ -100,7 +100,9 @@ class Html:
             groups.append([{"t": "Plain", "c": beat.title}])
             groups += [[block] for block in table.dress(beat.stage_blocks())]
             groups += [n.blocks for n in beat.notes]
-        made = iter(fragments(groups, "-t", "html", "--mathml", "--wrap=none"))
+        parts = fragments(groups, "-t", "html", "--mathml", "--wrap=none")
+        # A range such as 3–6x stays on one line.
+        made = (re.sub(r"(?<=\d)–(?=\d)", "–\u2060", part) for part in parts)
         self.unnamed = 0
         self.title: dict[str, str] = {}
         self.stage: dict[str, str] = {}

@@ -138,6 +138,11 @@ def plain(node) -> str:
         rows = [*head[1], *(r for b in bodies for r in [*b[2], *b[3]]), *foot[1]]
         cells = [cell[4] for row in rows for cell in row[1]]
         return " ".join(map(plain, [caption, *cells]))
+    if isinstance(node, dict) and node.get("t") in ("Div", "BlockQuote"):
+        return plain(node["c"][-1] if node["t"] == "Div" else node["c"])
+    if isinstance(node, dict) and node.get("t") in ("BulletList", "OrderedList"):
+        items = node["c"] if node["t"] == "BulletList" else node["c"][1]
+        return " ".join(map(plain, items))
     if isinstance(node, list) and any(
         isinstance(i, dict) and i.get("t") in BLOCKS for i in node
     ):

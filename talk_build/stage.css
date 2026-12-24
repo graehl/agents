@@ -2,7 +2,7 @@
 :host { display: block; position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #fff; text-align: left; }
 /* Every slide starts at the same height, so titles do not jump between beats. */
 .beat, .opening { box-sizing: border-box; height: 1080px; padding: 64px 110px 56px; font: 40px/1.35 var(--sans); color: var(--ink); }
-.beat h1 { margin: 0 0 0.6em; font-size: 60px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.beat h1 { margin: 0 0 0.6em; font-size: 60px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
 .beat .picture svg, .beat .picture img { max-height: 800px; }
 .beat .picture img { object-fit: contain; object-position: left top; }
 .beat .picture .card { font-size: 31px; line-height: 1.32; padding: 20px 28px; margin-bottom: 18px; }

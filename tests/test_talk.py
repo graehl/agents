@@ -223,6 +223,11 @@ def run(*args: str) -> subprocess.CompletedProcess:
     )
 
 
+def test_range_stays_on_one_line(talk):
+    source = re.sub(r"(?m)^# .*?(?= \{#|$)", "# Runs 3–6x shorter", TALK, count=1)
+    assert "3–\u20606x" in render.page(talk(source))
+
+
 def test_check_exit_code_follows_errors(talk, tmp_path):
     talk()
     good = run("check", str(tmp_path), "--json")
@@ -531,6 +536,18 @@ def test_a_slide_with_only_bullets_is_reported_blank(talk):
     assert "empty-slide" in codes(check.problems(talk_), "warning")
 
 
+def test_chart_part_no_note_names_is_reported(talk):
+    rows = "rows: [{id: a, name: A, value: 1}, {id: b, name: B, value: 2}]"
+    drawn = f"```{{#c .chart}}\nform: bars\nalt: A is less.\n{rows}\n```"
+    source = f"---\ntitle: T\nminutes: 1\n---\n\n# One {{#one}}\n\n{drawn}\n\n"
+    half = check.problems(talk(source + '- [A.]{at="c.a"}\n'))
+    assert [p["message"][:22] for p in half if p["code"] == "unmentioned"] == [
+        "no note points at c.b,"
+    ]
+    both = check.problems(talk(source + '- [A, B.]{at="c.a c.b"}\n'))
+    assert "unmentioned" not in codes(both, "warning")
+
+
 def test_dots_need_a_value_inside_its_range():
     spec = (
         "form: dots\nalt: A.\nrows: [{name: A, value: [5, 4, 6]}, {name: B, value: 9}]"
@@ -549,6 +566,10 @@ def test_lines_can_have_a_band_and_equal_ratios_equally_apart():
     assert svg.count('opacity="0.14"') == 1
     one, two, four = (float(x) for x in re.findall(r'<circle cx="([\d.]+)"', svg))
     assert two - one == pytest.approx(four - two, abs=0.2)
+    named, _ = chart.draw(spec.replace("4: 7}", "4: 7}, labels: [2]"))
+    assert named.count(">6<") == svg.count(">6<") + 1
+    with pytest.raises(chart.ChartError, match="no point"):
+        chart.draw(spec.replace("4: 7}", "4: 7}, labels: [3]"))
     with pytest.raises(chart.ChartError, match="above zero"):
         chart.draw(spec.replace("1: 5", "0: 5"))
 
