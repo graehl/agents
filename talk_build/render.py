@@ -10,9 +10,10 @@ import re
 from html import escape
 from pathlib import Path
 
-from talk_build import fonts, mathfont, reveal, table
+from talk_build import chart, fonts, mathfont, reveal, table
 from talk_build.deck import (
     Beat,
+    Compare,
     Deck,
     DeckError,
     Figure,
@@ -20,17 +21,20 @@ from talk_build.deck import (
     dom_id,
     fragments,
     lighting,
+    poses,
     plain,
     walk,
 )
 
 ASSETS = Path(__file__).resolve().parent
 # The look of each lighting state on a slide. "future" is blurred, so the audience
-# sees that something is coming but cannot read ahead of the speaker.
+# sees that something is coming but cannot read ahead of the speaker. "marked" is one
+# cell of a table; the style sheets draw its outline.
 LIGHT = {
     "future": {"filter": "blur(18px)", "opacity": "0.18"},
     "current": {"filter": "none", "opacity": "1"},
-    "past": {"filter": "none", "opacity": "0.5"},
+    "past": {"filter": "none", "opacity": "0.67"},
+    "marked": {"filter": "none", "opacity": "1"},
 }
 
 
@@ -106,7 +110,8 @@ class Html:
         groups: list[list] = []
         for beat in deck.beats:
             groups.append([{"t": "Plain", "c": beat.title}])
-            groups += [[block] for block in table.dress(beat.stage_blocks())]
+            dressed = table.dress(beat.stage_blocks(), beat.targets())
+            groups += [[block] for block in dressed]
             groups += [n.blocks for n in beat.notes]
         parts = fragments(groups, "-t", "html", "--mathml", "--wrap=none")
         # Pandoc writes tip="..." as data-tip. A title shows it where no script runs.
@@ -124,6 +129,8 @@ class Html:
             shown = [
                 figure_html(item, self.figure_id(item))
                 if isinstance(item, Figure)
+                else self.compare(item)
+                if isinstance(item, Compare)
                 else self.named(next(made), beat)
                 for item in beat.stage
             ]
@@ -136,6 +143,25 @@ class Html:
                 raise DeckError(
                     f"#{beat.id}: {', '.join(sorted(lost))} is not in the page"
                 )
+
+    def compare(self, side: Compare) -> str:
+        """Pictures side by side. Charts keep the widths they were drawn for, so that
+        their words are one size and their scales one length."""
+        drawn = [f.chart.wide if f.chart else 0 for f in side.figures]
+        spare = [chart.WIDTH - chart.BETWEEN * (len(drawn) - 1) - sum(drawn)]
+        images = drawn.count(0)
+        wides = [wide or spare[0] / images for wide in drawn]
+        columns = " ".join(f"{wide:.0f}fr" for wide in wides)
+        panels = ""
+        for picture, wide in zip(side.figures, wides, strict=True):
+            made = figure_html(picture, self.figure_id(picture))
+            label = f'<p class="panel">{escape(picture.label)}</p>'
+            share = f' style="--share:{100 * wide / max(wides):.1f}%"'
+            panels += made.replace(
+                "<figure>", f"<figure{share}>{label if picture.label else ''}", 1
+            )
+        ident = f' id="{dom_id(side.id)}"' if side.id else ""
+        return f'<div class="compare"{ident} style="grid-template-columns:{columns}">{panels}</div>'
 
     def figure_id(self, figure: Figure) -> str:
         """An unnamed figure still needs an id of its own, to keep its styles to itself."""
@@ -176,6 +202,13 @@ def tips(block: dict) -> list[str]:
     return [f"- *{plain(s['c'][1])}:* {attributes(s)[2]['tip']}" for s in spans]
 
 
+def told(figure: Figure) -> str:
+    """A picture for a reader who sees only text."""
+    if not figure.chart:
+        return f"![{figure.alt}]({figure.src})"
+    return f"[Chart: {figure.alt}]"
+
+
 def markdown(deck: Deck, only: str | None = None) -> str:
     """Plain Markdown for reading in a chat: figures, notes in order, detours."""
     beats = [b for b in deck.beats if only in (None, b.id)]
@@ -197,16 +230,16 @@ def markdown(deck: Deck, only: str | None = None) -> str:
             "",
         ]
         for item in beat.stage:
-            shown = (
-                (f"[Chart: {item.alt}]" if item.chart else f"![{item.alt}]({item.src})")
-                if isinstance(item, Figure)
-                else next(made)
-            )
-            out += [shown.strip("\n"), ""]
-            if not isinstance(item, Figure) and (said := tips(item)):
+            if isinstance(item, (Figure, Compare)):
+                figures = item.figures if isinstance(item, Compare) else [item]
+                out += [*map(told, figures), ""]
+                continue
+            out += [next(made).strip("\n"), ""]
+            if said := tips(item):
                 out += [*said, ""]
         for number, spoken in enumerate(beat.notes, 1):
             look = f" *(look: {', '.join(spoken.targets)})*" if spoken.targets else ""
+            look += f" *(moves to: {', '.join(spoken.moves)})*" if spoken.moves else ""
             words = next(made).strip().replace("\n", "\n   ").replace(r"\[?\]", "[?]")
             out.append(f"{number}. {words}{look}")
         out.append("")
@@ -284,6 +317,10 @@ def slide_data(deck: Deck, html: Html) -> str:
                 "states": states,
             }
         )
+        moving = {dom_id(f.id): f.motion.data() for f in beat.figures() if f.motion}
+        if moving:
+            places = [{dom_id(f): s for f, s in pose.items()} for pose in poses(beat)]
+            beats[-1] |= {"motions": moving, "poses": places}
     css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
     data = {
         "title": deck.title,

@@ -103,9 +103,19 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
 - A target is a figure (`fades`), a part of an SVG figure (`fades.loss`, from
   `<g id="loss">` in the file), a series or row of a chart (`repair.average`), a span (`[80%]{#equal}`), a card, or a whole table row
   or column when the span has `.row` or `.col`. A target on a whole figure lights all of its parts.
+- `at="merged:noisy"` is one cell: the row `merged` in the column `noisy`. It gets
+  an outline, and where rows are shown one by one its row lights with it.
+  `at="*.merged"` is the part `merged` of every picture on the slide that has one.
+- `[words]{at="target" to="after"}` also moves a picture to its state `after`; see
+  [Motion](#motion).
 - What a bullet names is blurred until that bullet: the words cannot be read,
   though a dot's place or a bar's length can be guessed. So a result cannot be read
   before it is said, and moving the bullet moves the reveal.
+- **A picture is not blurred in pieces (2026-12-24).** The one that the first bullet
+  is about, or the panels of a `.compare` that it points into together, opens clear,
+  so that viewers can begin to read it at once. Bullets then light a part and dim
+  the rest a little. Only a second picture, which comes up later, is blurred until
+  a bullet first points into it.
 - Alt text states what the picture shows, with its numbers. It is what `talk
   md` prints and what a screen reader says.
 - Math is `\( ... \)` and `\[ ... \]`. The page embeds a math font when there is
@@ -178,6 +188,53 @@ series:
 reference: {id: separate, name: Separate models, value: 16.4}
 ```
 ````
+
+Two or three pictures that must be seen at once go in `::: {.compare}`
+([`slide-visuals`](slide-visuals.md#side-by-side)).
+
+### Motion
+
+A picture moves only when a note says so, and only where the move is the point:
+values that fall, rows that change order, a cloud seen from another side. Two in
+one talk are plenty, and `talk check` says when there are more (`much-motion`).
+
+A chart of `bars` or `dots` names its later states. Each says what changes from
+the state before it, and `order` moves the rows:
+
+````markdown
+```{#rate .chart}
+form: bars
+rows: [{id: a, name: Dialects, value: 8.1}, {id: b, name: Strangers, value: 48.5}]
+states:
+  repaired: {a: 7.2, b: 18.0}
+  sorted: {order: [b, a]}
+```
+
+- [Averaging fails on strangers, at 48.5%.]{at="rate"}
+- [Training takes that to 18%.]{at="rate" to="repaired"}
+````
+
+Anything else, flat or in space, is a **scene**: a module that returns the picture
+as SVG for any position, and names the positions a note can move to. It is an
+image in the talk, `![What it shows.](figures/tilt.scene.js){#tilt}`.
+
+```js
+export const states = { above: { tilt: 90 }, side: { tilt: 14 } };
+export const seconds = 1.6; // 0.8 unless said
+export default ({ tilt }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 660">…</svg>`;
+```
+
+- The first state shows until a note moves it. The slide shows the state that the
+  notes so far lead to, however it was reached: a step plays the move, a step back
+  plays it backwards, and a jump shows where it ends.
+- Reading, print and a viewer who asked for reduced motion get still pictures.
+  Reading and print show the last state, so the notes must make sense beside it. A chart marks
+  where each value began; a scene has to draw such a mark itself.
+- A scene returns the same elements in the same order for every position. Hide one
+  with `opacity`. Things sorted by distance may trade places if they are of one
+  kind and have no ids. For the same position it must return the same picture.
+- The build draws every position, 30 a second, so the page holds no code of the
+  scene. A cloud of 300 points over two moves adds about 200 kB.
 
 ### Evidence
 

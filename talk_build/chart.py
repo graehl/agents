@@ -3,27 +3,37 @@
 A `.chart` block in talk.md gives series, values and roles; type, spacing,
 label placement and color are decided here, once, so every talk gets the same
 careful picture and a theme can change it. Each series is a group with its own
-id, so a note can point at it. Any other picture is an SVG file drawn by hand.
+id, so a note can point at it. Charts to be compared are drawn together, on one
+scale. A chart with `states` is drawn once in each, and the page moves between
+them. Any other picture is an SVG file or a scene, drawn by hand.
 """
 
 from __future__ import annotations
 
+import copy
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from html import escape
 
+from talk_build.motion import Motion, MotionError, changes
+
 WIDTH = 1700
+BETWEEN = 60  # the room between charts drawn together
+START = "start"  # the state a chart with states has before any note moves it
 # What a thing is to the argument. Charts, words, rows and cards share these colors.
 ROLES = ("focus", "rival", "good", "wrong", "context")
 NAME, VALUE, SMALL = 36, 38, 30  # type sizes: a name, a value, an axis
 KEYS = {
-    "bars": {"form", "title", "alt", "unit", "max", "rows", "reference"},
-    "lines": {"form", "title", "alt", "unit", "x", "y", "log", "series", "reference"},
-    "dots": {"form", "title", "alt", "unit", "scale", "series", "rows", "reference"},
+    "bars": {"max", "rows", "states"},
+    "lines": {"x", "y", "log", "series"},
+    "dots": {"scale", "series", "rows", "states"},
 }
+for _keys in KEYS.values():
+    _keys |= {"form", "title", "alt", "unit", "better", "reference"}
 
 ITEM_KEYS = {"id", "name", "role", "note", "value", "values", "points", "labels"}
+ITEM_KEYS |= {"estimated"}
 
 # Words on a white edge, where a line may pass behind them.
 HALO = (
@@ -45,6 +55,26 @@ class Chart:
     series: frozenset[str]  # the ids a note can point at
     rows: frozenset[str]  # the same for rows, and for a reference
     crowded: tuple[str, ...]  # rows with too many dots to follow
+    motion: Motion | None = None  # how it moves; the svg shows its last state
+    wide: float = WIDTH
+
+
+@dataclass(frozen=True)
+class Layout:
+    """What is settled for a chart beyond its own numbers, by its states and neighbors."""
+
+    wide: float = WIDTH
+    named: bool = True  # False when the chart beside it names the same rows
+    over: bool = False  # leave the room of a reference's label, to line up with it
+    heading: int = 0  # the height to leave for a title
+    slots: tuple[int, ...] = ()  # where each row stands, when states reorder them
+    also: tuple[float, ...] = ()  # values of the other states, for one scale
+    first: dict | None = None  # {(row, series): value at the start} for what moves
+    # What charts drawn together share, so that a unit is one length in all of them:
+    column: float | None = None  # the width of the names, 0 where they are not drawn
+    again: float = 0  # how far to the left the names are, where they are not drawn
+    across: tuple[float, float] | None = None  # the x range of lines
+    trail: float = 0  # the width of what stands after the lines
 
 
 def width(text: str, size: float) -> float:
@@ -87,6 +117,14 @@ STROKES = {
     "good": 'stroke-width="3"',
     "wrong": 'stroke-width="5" stroke-dasharray="26 12 1 12"',
 }
+
+
+def dashed(item: dict, x: float, y: float) -> str:
+    """The mark of an estimate, whatever its role: a dashed ring, since nothing was measured."""
+    return (
+        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="15.0" stroke-width="4" stroke-dasharray="6 5" '
+        f'style="fill:#fff;stroke:{color(item)}"/>'
+    )
 
 
 def marker(item: dict, x: float, y: float, size: float = 16) -> str:
@@ -160,6 +198,27 @@ def ticks(low: float, high: float) -> list[float]:
     return [int(t) if float(t).is_integer() else t for t in found]
 
 
+def naming(rows: list[dict]) -> float:
+    """The width of a column that names these rows."""
+    return max(
+        max(width(str(r["name"]), NAME), width(r.get("note", ""), SMALL)) for r in rows
+    )
+
+
+def naming_marks(row: dict, middle: float, layout: Layout) -> list[str]:
+    note = row.get("note")
+    marks = [text(0, middle + (-4 if note else 12), row["name"], NAME, weight=600)]
+    if note:
+        marks.append(text(0, middle + 34, note, SMALL, tone="muted"))
+    if layout.named:
+        return marks
+    # Named by the chart before it. On a phone the two are stacked, and these then
+    # show in the margin where that chart has its names.
+    return [
+        f'<g class="again" transform="translate({-layout.again:.0f} 0)">{"".join(marks)}</g>'
+    ]
+
+
 def fitting(rows: list[dict], most: float, pitch: float) -> None:
     """Refuse rows whose words would run into each other or into the marks."""
     for row in rows:
@@ -171,58 +230,72 @@ def fitting(rows: list[dict], most: float, pitch: float) -> None:
         raise ChartError(f"{len(rows)} rows do not fit on a slide; split it")
 
 
-def bars(spec: dict) -> tuple[list[str], int, list[str]]:
+def bars(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     """One bar per row, its name at the left and its value at its end."""
-    unit, rows = spec.get("unit", ""), spec["rows"]
+    unit, rows, wide = spec.get("unit", ""), spec["rows"], layout.wide
     values = reals((r.get("value") for r in rows), "rows")
     reference = spec.get("reference")
     extra = reals([reference.get("value")], "reference") if reference else []
-    top = spec.get("max") or max(values + extra) or 1
-    if min(values) < 0:
+    every = [*values, *layout.also]
+    top = spec.get("max") or max(every + extra) or 1
+    if min(every) < 0:
         raise ChartError("rows: a bar starts at zero, so no value may be below it")
-    if max(values) > top:
+    if max(every) > top:
         raise ChartError(f"max: {top} is below the largest value")
     if extra and not 0 <= extra[0] <= top:
         raise ChartError(f"reference: {extra[0]} is outside 0 to {top}")
-    names = max(
-        max(width(str(r["name"]), NAME), width(r.get("note", ""), SMALL)) for r in rows
-    )
-    left = min(names + 36, WIDTH * 0.45)
-    places = decimals(values + extra)
+    left = min(naming(rows) + 36, wide * 0.45)
+    if layout.column is not None:
+        left = layout.column + 4
+    places = decimals(every + extra)
     shown = [number(v, unit, places) for v in values]
-    room = WIDTH - left - max(width(s, VALUE) for s in shown) - 30
+    room = wide - left - max(width(number(v, unit, places), VALUE) for v in every) - 30
     has_note = any(r.get("note") for r in rows)
     pitch = min(130 if has_note else 104, 660 / len(rows))
-    fitting(rows, left, pitch)
+    if layout.named:
+        fitting(rows, left, pitch)
     thick = min(44, pitch * 0.45)
-    out, y = [], 62 if reference else 8
-    start = y
-    for row, value, label in zip(rows, values, shown, strict=True):
-        middle = y + pitch / 2
+    out, start = [], 62 if reference or layout.over else 8
+    slots = layout.slots or range(len(rows))
+    wins = winners(rows, values, spec.get("better"))
+    for row, value, label, slot, won in zip(
+        rows, values, shown, slots, wins, strict=True
+    ):
+        middle = start + pitch * (slot + 0.5)
         long = max(room * value / top, 3)
         curve = min(6, long)  # round at the value, square at zero
-        marks = [
-            text(
-                0,
-                middle + (-4 if row.get("note") else 12),
-                row["name"],
-                NAME,
-                weight=600,
-            ),
-            text(0, middle + 34, row["note"], SMALL, tone="muted")
-            if row.get("note")
-            else "",
+        marks = naming_marks(row, middle, layout)
+        shape = (
             f'<path d="M{left:.0f} {middle - thick / 2:.1f}h{long - curve:.1f}'
             f"q{curve} 0 {curve} {curve}v{thick - 2 * curve:.1f}q0 {curve} -{curve} {curve}"
-            f'h-{long - curve:.1f}z" style="fill:{color(row)}"/>',
-            text(left + long + 16, middle + 13, label, VALUE, weight=700),
-        ]
+            f'h-{long - curve:.1f}z"'
+        )
+        if row.get("estimated"):
+            shape += ' stroke-width="4" stroke-dasharray="12 9"'
+            marks.append(f'{shape} style="fill:#fff;stroke:{color(row)}"/>')
+        else:
+            marks.append(f'{shape} style="fill:{color(row)}"/>')
+        began = (layout.first or {}).get((row.get("id"), None))
+        if began is not None:  # a tick where a bar that moves began
+            at = left + room * began / top
+            marks.append(
+                f'<path d="M{at:.1f} {middle - thick / 2 - 9:.1f}v{thick + 18:.1f}" stroke-width="5" '
+                f'opacity="{int(value != began)}" style="stroke:var(--muted)"/>'
+            )
+        beside = left + long + 16
+        if began not in (None, value) and beside - 32 < at < beside + width(
+            label, VALUE
+        ):
+            beside = at + 16  # past the tick, which would run through the number
+        marks.append(
+            text(beside, middle + 13, label, VALUE, weight=700 if won else 400)
+        )
         out.append(group(row, marks))
-        y += pitch
+    y = start + pitch * len(rows)
     if reference:
         at = left + room * reals([reference.get("value")], "reference")[0] / top
         words = f"{reference['name']}: {number(reference['value'], unit, places)}"
-        anchor = "end" if at + width(words, SMALL) / 2 > WIDTH else "middle"
+        anchor = "end" if at + width(words, SMALL) / 2 > wide else "middle"
         out.append(
             group(
                 reference,
@@ -253,7 +326,7 @@ def spread(wanted: list[float], gap: float, low: float, high: float) -> list[flo
     return placed
 
 
-def lines(spec: dict) -> tuple[list[str], int, list[str]]:
+def lines(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     """Up to four lines, each named at its right end with its last value."""
     unit, series, axis = spec.get("unit", ""), spec["series"], spec.get("y") or {}
     if len(series) > 4:
@@ -287,8 +360,8 @@ def lines(spec: dict) -> tuple[list[str], int, list[str]]:
     if low > min(every) or high < max(every) or low >= high:
         raise ChartError(f"y: {low} to {high} does not hold every value")
     marks_y = ticks(low, high)
-    left_x = min(x for line in points for x, _ in line)
-    right_x = max(x for line in points for x, _ in line)
+    every_x = [x for line in points for x, _ in line]
+    left_x, right_x = layout.across or (min(every_x), max(every_x))
 
     ends = [
         (item["name"], number(line[-1][1], unit, places))
@@ -298,7 +371,8 @@ def lines(spec: dict) -> tuple[list[str], int, list[str]]:
         ends.append((reference["name"], number(reference["value"], unit, places)))
     left = max(width(number(t, unit), SMALL) for t in marks_y) + 24
     aside = max(max(width(n, SMALL), width(v, VALUE)) for n, v in ends)
-    right, top, bottom = WIDTH - min(aside + 44, 620), 24, 600
+    aside, wide = max(aside, layout.trail), layout.wide
+    right, top, bottom = wide - min(aside + 44, wide * 0.42), 24, 600
     height = bottom + (112 if spec.get("x") else 60)
 
     along = math.log if spec.get("log") else float
@@ -417,7 +491,7 @@ def lines(spec: dict) -> tuple[list[str], int, list[str]]:
     )
     outer = [i for i in range(len(ends)) if i >= len(points) or not inside[i]]
     for name in (ends[i][0] for i in outer):
-        if right + 44 + width(name, SMALL) > WIDTH:
+        if right + 44 + width(name, SMALL) > wide:
             raise ChartError(f"{name}: shorten the name, or say part of it in a note")
     heights = dict(
         zip(
@@ -489,9 +563,10 @@ def lines(spec: dict) -> tuple[list[str], int, list[str]]:
     return out, height, []
 
 
-def dots(spec: dict) -> tuple[list[str], int, list[str]]:
+def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     """Rows of dots on one scale, each with the range it was seen in when given."""
     unit, rows, scale = spec.get("unit", ""), spec["rows"], spec.get("scale") or {}
+    all_wide = layout.wide
     series = spec.get("series")
     if series and not all(s.get("id") for s in series):
         raise ChartError("series: each needs an id, which the rows' values name")
@@ -515,19 +590,22 @@ def dots(spec: dict) -> tuple[list[str], int, list[str]]:
     shown = [seen(row) for row in rows]
     reference = spec.get("reference")
     extra = reals([reference.get("value")], "reference") if reference else []
-    every = [v for row in shown for _, three in row for v in three] + extra
-    places = decimals([three[0] for row in shown for _, three in row] + extra)
+    every = [v for row in shown for _, three in row for v in three]
+    every += [*extra, *layout.also]
+    places = decimals(
+        [three[0] for row in shown for _, three in row] + extra + [*layout.also]
+    )
     low, high = scale.get("min", min(every)), scale.get("max", max(every))
     if low > min(every) or high < max(every) or low >= high:
         raise ChartError(f"scale: {low} to {high} does not hold every value")
-    names = max(
-        max(width(str(r["name"]), NAME), width(r.get("note", ""), SMALL)) for r in rows
-    )
-    left = min(names + 60, WIDTH * 0.5)
+    left = min(naming(rows) + 60, all_wide * 0.5)
+    if layout.column is not None:
+        left = layout.column + 30
     widest = max(width(number(v, unit, places), VALUE) for v in every)
-    right = WIDTH - (widest / 2 if series else widest + 56)
+    right = all_wide - (widest / 2 if series else widest + 56)
     pitch = min(116, (820 if series else 700) / len(rows))
-    fitting(rows, left, pitch - (28 if series else 0))
+    if layout.named:
+        fitting(rows, left, pitch - (28 if series else 0))
     out, top, crowded = [], 0.0, []
 
     def px(value: float) -> float:
@@ -543,14 +621,14 @@ def dots(spec: dict) -> tuple[list[str], int, list[str]]:
             for item, w in zip(series, wide, strict=True)
         ]
         order = sorted(range(len(series)), key=wanted.__getitem__)
-        room = WIDTH - left - sum(wide)
+        room = all_wide - left - sum(wide)
         gap = min(48.0, room / max(1, len(series) - 1))
         x = left
         placed = [0.0] * len(series)
         for i in order:
             x = placed[i] = max(wanted[i], x)
             x += wide[i] + gap
-        stop = float(WIDTH)
+        stop = float(all_wide)
         for i in reversed(order):
             placed[i] = min(placed[i], stop - wide[i])
             stop = placed[i] - gap
@@ -558,12 +636,14 @@ def dots(spec: dict) -> tuple[list[str], int, list[str]]:
     if reference:
         words = f"{reference['name']}: {number(reference['value'], unit, places)}"
         half = width(words, SMALL) / 2
-        at = min(max(px(extra[0]), half), WIDTH - half)
+        at = min(max(px(extra[0]), half), all_wide - half)
         out.append(text(at, 26, words, SMALL, tone="muted", anchor="middle"))
         if not named or any(
             a - 24 < at + half and at - half - 24 < b for a, b in named
         ):
             top = 44
+    if layout.over:
+        top = 44
     if series:
         for item, (x, _) in zip(series, named, strict=True):
             out.append(marker(item, x + 12, top + 16, 13))
@@ -592,12 +672,13 @@ def dots(spec: dict) -> tuple[list[str], int, list[str]]:
                 ],
             )
         )
+    better = spec.get("better")
+    alone = [found[0][1][0] for found in shown]
+    wins = winners(rows, alone, None if series else better)
     for i, (row, found) in enumerate(zip(rows, shown, strict=True)):
-        y = top + pitch * (i + 0.5) + (14 if series else 0)
-        note = row.get("note")
-        marks = [text(0, y + (-4 if note else 12), row["name"], NAME, weight=600)]
-        if note:
-            marks.append(text(0, y + 32, note, SMALL, tone="muted"))
+        slot = layout.slots[i] if layout.slots else i
+        y = top + pitch * (slot + 0.5) + (14 if series else 0)
+        marks = naming_marks(row, y, layout)
         words = [number(three[0], unit, places) for _, three in found]
         at = [px(three[0]) for _, three in found]
         # Marks that would cover each other are stacked, each still at its value.
@@ -616,6 +697,8 @@ def dots(spec: dict) -> tuple[list[str], int, list[str]]:
             crowded.append(row["name"])
         main = any(item.get("role") == "focus" for item, _ in found)
         strong = [not main or item.get("role") == "focus" for item, _ in found]
+        if series and better:
+            strong = winners([{}] * len(found), [v[0] for _, v in found], better)
         # Equal values of equal weight share one label.
         labels = list(dict.fromkeys(zip(words, strong, strict=True)))
         gap = max(width(w, SMALL) for w in words) + 8
@@ -651,7 +734,19 @@ def dots(spec: dict) -> tuple[list[str], int, list[str]]:
                     f'<path d="M{px(least):.1f} {level:.1f}H{px(most):.1f}" stroke-width="7" '
                     f'stroke-linecap="round" opacity="0.45" style="stroke:{color(item)}"/>'
                 )
-            mark += marker(item, px(value), level)
+            began = (layout.first or {}).get(
+                (row.get("id"), item.get("id") if series else None)
+            )
+            if (
+                began is not None
+            ):  # where a dot that moves began, and its way from there
+                gone = 0.5 * (value != began)
+                mark += (
+                    f'<g opacity="{gone:.1f}"><path d="M{px(began):.1f} {level:.1f}H{px(value):.1f}" '
+                    f'stroke-width="5" style="stroke:{color(item)}"/>'
+                    f'<circle cx="{px(began):.1f}" cy="{level:.1f}" r="9" style="fill:{color(item)}"/></g>'
+                )
+            mark += (dashed if row.get("estimated") else marker)(item, px(value), level)
             if series:
                 mark += text(
                     above[words[k], strong[k]],
@@ -663,14 +758,15 @@ def dots(spec: dict) -> tuple[list[str], int, list[str]]:
                 )
                 mark = f'<g data-part="{escape(str(item["id"]))}">{mark}</g>'
             else:
-                mark += text(right + 40, y + 13, words[k], VALUE, weight=700)
+                heavy = 700 if wins[i] else 400
+                mark += text(right + 40, y + 13, words[k], VALUE, weight=heavy)
             marks.append(mark)
         out.append(group(row, marks))
     return out, math.ceil(bottom + 56), crowded
 
 
-def draw(source: str) -> Chart:
-    """Draw one `.chart` block."""
+def read(source: str) -> dict:
+    """The numbers of one `.chart` block, checked and in one spelling."""
     try:
         import yaml
     except ImportError as error:
@@ -701,6 +797,8 @@ def draw(source: str) -> Chart:
         ):
             raise ChartError(f"{key}: give {words}")
     spec["unit"] = str(spec.get("unit") or "")
+    if spec.get("better") not in (None, "lower", "higher"):
+        raise ChartError("better: say lower or higher")
     items = spec.get("series" if form == "lines" else "rows")
     if not isinstance(items, list) or not items:
         raise ChartError(
@@ -722,35 +820,246 @@ def draw(source: str) -> Chart:
             )
         for key in {"id", "note"} & set(item):
             item[key] = "" if item[key] is None else str(item[key])
+        if item.get("estimated") and (form == "lines" or item not in items):
+            raise ChartError(f"{item['name']}: estimated marks a row of bars or dots")
         if not isinstance(item.get("labels", []), list):
             raise ChartError(f"{item['name']}: labels: give a list, as [1, 5]")
     for row in items if beside else []:
         if isinstance(row.get("values"), dict):
             row["values"] = {str(k): v for k, v in row["values"].items()}
-    body, height, crowded = {"bars": bars, "lines": lines, "dots": dots}[form](spec)
-    head = 0
-    if spec.get("title"):
-        head = 74
+    return spec
+
+
+def posed(spec: dict) -> list[tuple[dict, tuple[int, ...]]]:
+    """The chart at its start and in each state, with where its rows then stand.
+
+    A state says what changes from the one before it.
+    """
+    rows = spec.get("rows") or []
+    known = [row.get("id") for row in rows]
+    out = [(spec, tuple(range(len(rows))))]
+    states = spec.get("states")
+    if states is None:
+        return out
+    if not isinstance(states, dict) or not states or START in states:
+        raise ChartError("states: give {name: {row id: new value}}; `start` is taken")
+    for name, change in states.items():
+        if not isinstance(change, dict) or not change:
+            raise ChartError(f"states: {name}: give {{row id: new value}}")
+        spec, slots = copy.deepcopy(out[-1][0]), out[-1][1]
+        change = {str(k): v for k, v in change.items()}
+        order = change.pop("order", None)
+        if order is not None:
+            order = [str(i) for i in order] if isinstance(order, list) else []
+            if sorted(order) != sorted(map(str, known)):
+                raise ChartError(f"states: {name}: order must name every row id once")
+            slots = tuple(order.index(ident) for ident in known)
+        for ident, value in change.items():
+            if ident not in known:
+                raise ChartError(f"states: {name}: no row has the id {ident}")
+            row = spec["rows"][known.index(ident)]
+            if spec.get("series"):
+                if not isinstance(value, dict) or set(value) - set(row["values"]):
+                    raise ChartError(
+                        f"states: {name}: {ident}: give {{series id: value}}"
+                    )
+                row["values"] |= value
+            else:
+                row["value"] = value
+        out.append((spec, slots))
+    return out
+
+
+def values_of(spec: dict) -> dict[tuple[str | None, str | None], float]:
+    """Each value a chart of rows shows, by its row and series."""
+    found = {}
+    for row in spec.get("rows") or []:
+        for series, value in (row.get("values") or {None: row.get("value")}).items():
+            found[row.get("id"), series] = (
+                value[0] if isinstance(value, list) else value
+            )
+    return found
+
+
+def compose(spec: dict, layout: Layout) -> tuple[str, list[str]]:
+    """The drawing of one state, with its title."""
+    body, height, crowded = {"bars": bars, "lines": lines, "dots": dots}[spec["form"]](
+        spec, layout
+    )
+    title, better = spec.get("title"), spec.get("better")
+    above = []
+    if title:
+        if layout.wide < WIDTH and width(title, NAME) > layout.wide:
+            raise ChartError(f"title: shorten “{title}” to fit beside the others")
+        above.append(text(0, 36, title, NAME, weight=600))
+    if better:
+        aside = width(title, NAME) + 30 if title else 0
+        words = f"{better} is better"
+        below = title and aside + width(words, SMALL) > layout.wide
+        spot = (0, 78) if below else (aside, 36)
+        above.append(text(*spot, words, SMALL, tone="muted"))
+    if above:
         body = [
-            text(0, 36, spec["title"], NAME, weight=600),
-            f'<g transform="translate(0 {head})">',
+            *above,
+            f'<g transform="translate(0 {layout.heading})">',
             *body,
             "</g>",
         ]
     svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 {WIDTH} {height + head}" '
+        '<svg xmlns="http://www.w3.org/2000/svg" class="chart" '
+        f'viewBox="0 0 {layout.wide:.0f} {height + layout.heading}" '
         f'style="font-family:var(--sans)">{"".join(body)}</svg>'
     )
+    return svg, crowded
 
-    def ids(of: list[dict]) -> frozenset[str]:
-        return frozenset(item["id"] for item in of if item.get("id"))
 
-    lines_or_beside = items if form == "lines" else beside or []
-    rows = [] if form == "lines" else items
+def heading(spec: dict, wide: float) -> int:
+    title, better = spec.get("title"), spec.get("better")
+    if title and better:
+        long = width(title, NAME) + 30 + width("higher is better", SMALL)
+        return 74 if long <= wide else 112
+    return 74 if title or better else 0
+
+
+def moving(spec: dict, svgs: list[str]) -> Motion:
+    try:
+        found = changes(svgs)
+    except MotionError as error:
+        raise ChartError(
+            f"states: a mark or a range is in one state and not in another: {error}"
+        ) from error
+    return Motion((START, *map(str, spec["states"])), tuple(range(len(svgs))), found)
+
+
+def winners(items: list[dict], values: list[float], better: str | None) -> list[bool]:
+    """Which values to set in bold: the best, or all where nothing is said to be better.
+
+    An estimate cannot win over what was measured.
+    """
+    real = [v for i, v in zip(items, values, strict=True) if not i.get("estimated")]
+    if not better or not real:
+        return [True] * len(values)
+    best = (min if better == "lower" else max)(real)
+    return [
+        v == best and not i.get("estimated") for i, v in zip(items, values, strict=True)
+    ]
+
+
+def finish(spec: dict, layout: Layout) -> Chart:
+    """Draw a chart that has been read, in every state it has."""
+    poses = posed(spec)
+    values = [values_of(pose) for pose, _ in poses]
+    layout = replace(layout, heading=layout.heading or heading(spec, layout.wide))
+    if len(poses) > 1:
+        moved = {k: v for k, v in values[0].items() if any(at[k] != v for at in values)}
+        ends = [e for pose, _ in poses for e in extent(pose)]
+        also = [*layout.also, *(v for at in values for v in at.values()), *ends]
+        layout = replace(layout, also=tuple(also), first=moved)
+    drawn = [compose(pose, replace(layout, slots=slots)) for pose, slots in poses]
+    svgs = [svg for svg, _ in drawn]
+
+    def ids(of: list[dict] | None) -> frozenset[str]:
+        return frozenset(item["id"] for item in of or [] if item.get("id"))
+
+    reference = [spec["reference"]] if spec.get("reference") else []
     return Chart(
-        svg,
+        svgs[-1],
         str(spec.get("alt") or ""),
-        ids(lines_or_beside),
-        ids([*rows, *reference]),
-        tuple(dict.fromkeys(crowded)),
+        ids(spec.get("series")),
+        ids([*(spec.get("rows") or []), *reference]),
+        tuple(dict.fromkeys(name for _, crowd in drawn for name in crowd)),
+        moving(spec, svgs) if len(poses) > 1 else None,
+        layout.wide,
     )
+
+
+def draw(source: str) -> Chart:
+    """Draw one `.chart` block."""
+    return finish(read(source), Layout())
+
+
+def extent(spec: dict) -> list[float]:
+    """Every value a chart must have room for, its ranges and reference too."""
+    if spec["form"] == "lines":
+        given = [v for s in spec["series"] for v in (s.get("points") or {}).values()]
+    else:
+        given = [
+            v
+            for row in spec["rows"]
+            for v in (row.get("values") or {None: row.get("value")}).values()
+        ]
+    flat = [v for one in given for v in (one if isinstance(one, list) else [one])]
+    if spec.get("reference"):
+        flat.append(spec["reference"].get("value"))
+    return reals(flat, "values")
+
+
+def draw_together(
+    sources: list[str], own_scales: bool = False, panels: int = 0
+) -> list[Chart]:
+    """Draw charts to stand side by side: one scale, and rows named once if they agree.
+
+    `panels` counts pictures that are not charts, too.
+    """
+    specs = [read(source) for source in sources]
+    forms = {(spec["form"], spec["unit"]) for spec in specs}
+    form = specs[0]["form"]
+    also: list[float] = []
+    across, trail = None, 0.0
+    if len(forms) == 1 and not own_scales:
+        key = {"bars": "max", "lines": "y", "dots": "scale"}[form]
+        ends = [v for spec in specs for pose, _ in posed(spec) for v in extent(pose)]
+        for spec in specs:
+            given = spec.get(key)
+            ends += given.values() if isinstance(given, dict) else [given or ends[0]]
+        low = min(0, *ends) if form == "lines" else min(ends)
+        for spec in specs:
+            spec[key] = max(ends) if form == "bars" else {"min": low, "max": max(ends)}
+        if form == "lines":
+            xs = [x for spec in specs for s in spec["series"] for x in s["points"]]
+            across = (min(xs), max(xs))
+            last = [
+                *(item for spec in specs for item in spec["series"]),
+                *(spec["reference"] for spec in specs if spec.get("reference")),
+            ]
+            values = [number(v, specs[0]["unit"], decimals(ends)) for v in ends]
+            trail = max(width(item["name"], SMALL) for item in last)
+            trail = max(trail, *(width(value, VALUE) for value in values))
+        also = ends
+    elif not own_scales:
+        raise ChartError(
+            "compare: these charts differ in form or unit; mark the block .own-scales"
+        )
+    names = [
+        [(row["name"], row.get("note")) for row in spec.get("rows") or []]
+        for spec in specs
+    ]
+    panels = max(panels, len(specs))
+    # Rows of two forms are not equally far apart, so each then needs its names.
+    forms = {(spec["form"], bool(spec.get("series"))) for spec in specs}
+    same = len(specs) == panels and len(forms) == 1 and names == names[:1] * panels
+    once = form != "lines" and same
+    room = WIDTH - BETWEEN * (panels - 1)
+    # One column of names, before the first chart or in each.
+    column = max(naming(spec.get("rows") or [{"name": ""}]) for spec in specs) + 32
+    column = min(column, room * 0.4 if once else room / panels * 0.45)
+    each = (room - (column if once else 0)) / panels
+    wides = [(column if once else 0) + each, *[each] * (len(specs) - 1)]
+    head = max(heading(spec, wide) for spec, wide in zip(specs, wides, strict=True))
+    return [
+        finish(
+            spec,
+            Layout(
+                wide=wide,
+                named=not (once and index),
+                over=once and any(s.get("reference") for s in specs),
+                heading=head,
+                also=tuple(also),
+                column=0 if once and index else column,
+                again=column,
+                across=across,
+                trail=trail,
+            ),
+        )
+        for index, (spec, wide) in enumerate(zip(specs, wides, strict=True))
+    ]

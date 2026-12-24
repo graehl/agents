@@ -28,11 +28,11 @@ follow this.
   method. In the pilot, a paper's box-and-arrow pipeline was replaced by the
   same four reviews with the model's confidence before and after. It explains
   the method and shows that it works.
-- **Point at every row that has an id.** Parts that notes name stay hidden
-  until their note, so an unnamed row is the brightest thing on the slide.
-  `talk check` reports it (`unmentioned`). Name the row in the note that
-  covers it, and say in that note why it is there. When notes point at a
-  chart's series, give its rows no id.
+- **Point at every row that has an id.** Parts that notes name dim while another
+  is spoken of, and in a table they are hidden until their note, so an unnamed row
+  is the brightest thing on the slide. `talk check` reports it (`unmentioned`).
+  Name the row in the note that covers it, and say in that note why it is there.
+  When notes point at a chart's series, give its rows no id.
 - **One comparison per picture.** Split a multi-panel paper figure into beats,
   and keep the full version in a detour.
 - **Do not reuse a paper figure unchanged.** Redraw it from the same data with
@@ -69,6 +69,10 @@ source beside its pictures: `talk shots ~/agents/talk_build/specimen`.
 | bars with one measure | `.chart`, `form: bars` | `#bars` |
 | a quantity that changes | `.chart`, `form: lines` | `#lines` |
 | several methods on several tasks; ranges over seeds | `.chart`, `form: dots` | `#dots`, `#ranges` |
+| two or three pictures to compare at once | `::: {.compare}` | `#side-by-side`, `#own-scales` |
+| the best number, an estimate, one cell | `better=`, `.estimated`, `row:column` | `#one-cell` |
+| values that change, rows that trade places | a `.chart` with `states` | `#moving-chart` |
+| something that turns, spreads or merges | a scene | `#moving-scene` |
 | a mechanism, a flow, a map | an SVG, following [Drawing it](#drawing-it) | |
 
 `talk check` reports a drawing that should have been written (`drawn-words`).
@@ -109,6 +113,14 @@ On a table, from inside a cell:
   the same unit share one scale across columns. A cell with no number has none. Give one number per
   cell and one unit per column; a range goes in a `.sub` line, which has no bar.
 
+- `[Noisy]{better=lower}` in the head puts ↓ beside it and the best number below in
+  bold, ties too. Use it instead of marking the winner by hand. A chart takes
+  `better: lower`.
+- `[Two models]{#two .row .estimated}`, or `[~3.8 GB]{.estimated}` in one cell, draws a
+  dashed edge: a projection, not a measurement. It never wins `better`. A chart's
+  row takes `estimated: true`. Say in words, too, that it is an estimate.
+- `at="merged:noisy"` in a note outlines one cell. `noisy` needs `.col` in the head.
+
 - `[Synthetic]{#syn .row .apart}` starts a new group: a thick rule and space
   above its row. See `#set-apart` in the specimen.
 
@@ -132,6 +144,40 @@ not, so do not set sizes.
 5. Run `talk shots`, look at the first and last click of each changed beat, then
    delete drawings and scripts that nothing uses, if they are yours.
 
+## Side by side
+
+When the point is the difference between two or three pictures, and paging back
+and forth would lose it, put them in one block:
+
+````markdown
+::: {.compare}
+```{#clean .chart}
+form: bars
+title: Clean speech
+...
+```
+
+```{#noisy .chart}
+form: bars
+title: Noisy speech
+...
+```
+:::
+
+- [Noise costs the stock model most.]{at="*.stock"}
+````
+
+- The charts share one scale, and rows with the same names are named once. Charts
+  of different measures need `.compare .own-scales`, or are refused.
+- Give the same thing the same id in each, and `at="*.stock"` lights it in all.
+- A chart's `title` is its label; an image takes one from `![alt](a.svg "Before")`.
+  Panels have no headings of their own. If one seems to need a heading, it is a
+  second topic: give it a slide.
+- It is an exception to one comparison per picture only in form: the block still
+  makes one. Numbers in two columns are better as a table with two `.bars` columns.
+
+See `#side-by-side` and `#own-scales` in the specimen.
+
 ## Charts from numbers
 
 A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
@@ -142,10 +188,12 @@ A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
 | `title` | what is measured, in the speaker's words; the claim is the slide's title |
 | `alt` | what the chart shows, with its numbers |
 | `unit` | `"%"`, `×`, or a word set after each value |
-| `rows` (bars, dots) | `{id, name, note, role, value}`; `note` is a small second line |
+| `rows` (bars, dots) | `{id, name, note, role, value}`; `note` is a small second line; `estimated: true` draws it dashed |
 | `series` (lines) | `{id, name, role, points: {x: y}, labels: [x]}`; the last value is always shown, and `labels` names others to show |
 | `series` (dots, optional) | `{id, name, role}`; then a row has `values: {series-id: value}` |
 | `reference` | `{id, name, value}`: the line that gives the rest meaning |
+| `better` | `lower` or `higher`: said beside the title, and the best measured value is bold |
+| `states` (bars, dots) | what notes can move it to: [Motion](paper-talk.md#motion) |
 | `max` (bars); `scale: {min, max}` (dots); `x`, `y: {min, max}` (lines) | the scale, when the default does not suit |
 
 - `bars` compares separate things and always starts at zero. `lines` and `dots`
@@ -202,9 +250,11 @@ A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
   labels and their values.
 - **Split a line where the story turns.** If the note says "at first it works"
   and the next says "then it fails", make the early points and the rest two
-  groups. Otherwise the first click gives away the ending.
-- Leave axes, column heads and row names outside the groups, so the audience
-  can get their bearings before the first result.
+  groups, so that each note lights its own. A picture opens clear, so its ending
+  is in view from the start; where the ending must wait, put it in a second
+  picture or a later state.
+- Leave axes, column heads and row names outside the groups, so that they do not
+  dim with a result.
 - End on a view with everything lit when the point is the comparison.
-- Keep the picture still between clicks. Nothing should move except emphasis,
-  and titles should sit at the same height on every slide.
+- Keep the picture still between clicks, except where the move is what the note
+  says ([Motion](paper-talk.md#motion)). Titles sit at the same height on every slide.

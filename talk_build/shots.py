@@ -37,6 +37,7 @@ OUTSIDE = """() => {
     if (by > 2) out.push({text: seen(e), leaves: 'slide', by: Math.round(by)});
   }
   for (const e of beat.querySelectorAll('svg text')) {
+    if (!e.getClientRects().length) continue;
     const by = over(e.getBoundingClientRect(), e.ownerSVGElement.getBoundingClientRect());
     if (by > 1) out.push({text: seen(e), leaves: 'figure', by: Math.round(by)});
   }

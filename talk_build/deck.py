@@ -10,11 +10,12 @@ import json
 import re
 import subprocess
 import urllib.parse
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from talk_build import chart
+from talk_build.motion import SCENE, Motion, MotionError, scene
 
 READER = (
     "markdown+tex_math_single_backslash-implicit_figures-smart"
@@ -28,6 +29,7 @@ PRIORITIES = {"1": 1, "2": 2, "3": 3}  # always said, can be cut, is cut first
 # a figure from its part, so names keep to characters that are safe in all four.
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
 LOOKS = {"quiet", "outline", "mark", "big", "sub", "label", "card", "columns"}
+LOOKS |= {"compare", "own-scales", "estimated"}
 TABLE_MARKS = {"row", "col", "bars", "apart"}
 OLD_LOOKS = {"card-muted"} | {
     f"{kind}-{name}"
@@ -39,7 +41,7 @@ CLASSES = {*chart.ROLES, *LOOKS, *TABLE_MARKS, *OLD_LOOKS, "tbd"}
 
 def dom_id(target: str) -> str:
     """The page id of a target; the first part keeps it clear of the beats' ids."""
-    return "t-" + target.replace(".", "--")
+    return "t-" + target.replace(".", "--").replace(":", "---")
 
 
 class DeckError(ValueError):
@@ -53,12 +55,33 @@ class Figure:
     alt: str
     chart: chart.Chart | None = None  # drawn here, from its numbers
     by_hand: bool = False  # the author says this has to be a drawing
+    label: str = ""  # the line above it among pictures to compare
+    drawn: str = ""  # a scene in its last state
+    motion: Motion | None = None
 
     def is_svg(self) -> bool:
-        return bool(self.chart) or self.src.suffix.lower() == ".svg"
+        return bool(self.chart or self.drawn) or self.src.suffix.lower() == ".svg"
 
     def svg(self) -> str:
-        return self.chart.svg if self.chart else self.src.read_text()
+        return self.chart.svg if self.chart else self.drawn or self.src.read_text()
+
+    def parts(self) -> set[str]:
+        """The ids inside it that a note can point at."""
+        if self.chart:
+            return {*self.chart.series, *self.chart.rows}
+        if not self.is_svg() or not (self.drawn or self.src.is_file()):
+            return set()
+        found = re.findall(r"""<g\b[^>]*?\bid=(["'])(.+?)\1""", self.svg())
+        return {name for _, name in found}
+
+
+@dataclass
+class Compare:
+    """Two or three pictures side by side, because the point is the difference."""
+
+    id: str
+    figures: list[Figure]
+    own_scales: bool
 
 
 @dataclass
@@ -68,6 +91,7 @@ class Note:
     blocks: list
     targets: list[str]
     words: int
+    moves: list[str] = field(default_factory=list)  # states it moves pictures to
 
 
 @dataclass
@@ -77,13 +101,25 @@ class Beat:
     title_text: str
     down: bool
     priority: int | None = 1  # None for a detail that is outside the planned talk
-    stage: list = field(default_factory=list)  # Figure or a Pandoc block
+    stage: list = field(default_factory=list)  # Figure, Compare or a Pandoc block
     notes: list[Note] = field(default_factory=list)
     refs: list[str] = field(default_factory=list)
     names: list[str] = field(default_factory=list)  # ids on stage, in order
 
     def stage_blocks(self) -> list:
-        return [item for item in self.stage if not isinstance(item, Figure)]
+        return [i for i in self.stage if not isinstance(i, (Figure, Compare))]
+
+    def figures(self) -> list[Figure]:
+        out: list[Figure] = []
+        for item in self.stage:
+            if isinstance(item, Compare):
+                out += item.figures
+            elif isinstance(item, Figure):
+                out.append(item)
+        return out
+
+    def targets(self) -> set[str]:
+        return {target for note in self.notes for target in note.targets}
 
     def is_tbd(self, name: str) -> bool:
         spans = [i for i in walk(self.stage_blocks()) if i["t"] == "Span"]
@@ -251,27 +287,92 @@ def take_refs(node, refs: list[str], where: str):
 
 def note(blocks: list) -> Note:
     targets: list[str] = []
+    moves: list[str] = []
     for item in walk(blocks):
         if item["t"] == "Span":
-            for target in attributes(item)[2].get("at", "").split():
-                if target not in targets:
-                    targets.append(target)
-    return Note(blocks, targets, len(plain(blocks).split()))
+            given = attributes(item)[2]
+            targets += given.get("at", "").split()
+            moves += given.get("to", "").split()
+    words = len(plain(blocks).split())
+    return Note(blocks, list(dict.fromkeys(targets)), words, moves)
+
+
+def is_chart(block: dict) -> bool:
+    return block["t"] == "CodeBlock" and "chart" in block["c"][0][1]
+
+
+def charts(
+    blocks: list[dict], base: Path, where: str, own_scales=False, panels=0
+) -> list[Figure]:
+    """The charts of these blocks, drawn to stand together."""
+    names = [block["c"][0][0] for block in blocks]
+    sources = [block["c"][1] for block in blocks]
+    try:
+        if panels:
+            drawn = chart.draw_together(sources, own_scales, panels)
+        else:
+            drawn = [chart.draw(source) for source in sources]
+    except chart.ChartError as error:
+        said = ", ".join(f"#{name}" for name in names)
+        raise DeckError(f"“{where}”: chart {said}: {error}") from error
+    return [
+        Figure(name, base / f"chart #{name}", made.alt, made, motion=made.motion)
+        for name, made in zip(names, drawn, strict=True)
+    ]
 
 
 def figure(block: dict, base: Path, where: str) -> Figure | None:
-    if block["t"] == "CodeBlock" and "chart" in block["c"][0][1]:
-        ident = block["c"][0][0]
-        try:
-            drawn = chart.draw(block["c"][1])
-        except chart.ChartError as error:
-            raise DeckError(f"“{where}”: chart #{ident}: {error}") from error
-        return Figure(ident, base / f"chart #{ident}", drawn.alt, drawn)
+    if is_chart(block):
+        return charts([block], base, where)[0]
     if block["t"] != "Para" or [i["t"] for i in block["c"]] != ["Image"]:
         return None
-    (ident, classes, _), alt, (src, _) = block["c"][0]["c"]
+    (ident, classes, _), alt, (src, label) = block["c"][0]["c"]
     src = base / urllib.parse.unquote(src)
-    return Figure(ident, src, plain(alt), by_hand="by-hand" in classes)
+    made = Figure(ident, src, plain(alt), by_hand="by-hand" in classes, label=label)
+    if src.name.endswith(SCENE) and src.is_file():
+        made.by_hand = True
+        try:
+            made.drawn, made.motion = scene(src)
+        except MotionError as error:
+            raise DeckError(f"“{where}”: scene {src.name}: {error}") from error
+    return made
+
+
+def compare(block: dict, base: Path, where: str) -> Compare | None:
+    if block["t"] != "Div" or "compare" not in attributes(block)[1]:
+        return None
+    ident, classes, _ = attributes(block)
+    inside = block["c"][1]
+    drawn = [b for b in inside if is_chart(b)]
+    own = "own-scales" in classes
+    made = iter(charts(drawn, base, where, own, len(inside)) if drawn else [])
+    figures = [next(made) if is_chart(b) else figure(b, base, where) for b in inside]
+    if None in figures or not 2 <= len(figures) <= 3:
+        raise DeckError(f"“{where}”: .compare holds two or three charts or images")
+    return Compare(ident, figures, own)
+
+
+def everywhere(beat: Beat) -> None:
+    """`*.x` is part x of every picture that has one."""
+    held = {figure.id: figure.parts() for figure in beat.figures() if figure.id}
+    for note in beat.notes:
+        targets: list[str] = []
+        for target in note.targets:
+            name = target.removeprefix("*.")
+            found = [f"{i}.{name}" for i, parts in held.items() if name in parts]
+            targets += found if name != target and found else [target]
+        note.targets = list(dict.fromkeys(targets))
+    # Where rows are shown one by one, a cell that is named brings its row with it.
+    named = beat.targets()
+    for table in (i for i in walk(beat.stage_blocks()) if i["t"] == "Table"):
+        rows = {name for row in owners(table, named) for cell in row for name in cell}
+        if lit_columns(table, named) or not rows & named:
+            continue
+        for note in beat.notes:
+            for target in list(note.targets):
+                row = target.partition(":")[0]
+                if cell_at(table, target) and row not in note.targets:
+                    note.targets.append(row)
 
 
 def load(path: Path) -> Deck:
@@ -306,10 +407,12 @@ def load(path: Path) -> Deck:
         if block["t"] == "BulletList":
             beat.notes += [note(item) for item in block["c"]]
             continue
-        shown = figure(block, path.parent, beat.title_text)
+        side = compare(block, path.parent, beat.title_text)
+        shown = side or figure(block, path.parent, beat.title_text)
         beat.stage.append(shown or block)
         if shown:
-            beat.names += [shown.id] if shown.id else []
+            made = [side, *side.figures] if side else [shown]
+            beat.names += [item.id for item in made if item.id]
         else:
             beat.names += [
                 attributes(item)[0]
@@ -318,6 +421,10 @@ def load(path: Path) -> Deck:
             ]
     if not beats:
         raise DeckError("no # heading, so there are no beats")
+    for beat in beats:
+        everywhere(beat)
+        if any(figure.motion and not figure.id for figure in beat.figures()):
+            raise DeckError(f"“{beat.title_text}”: a picture that moves needs an id")
     for key, value in tree["meta"].items():
         if any(i["t"] == "Span" and "tbd" in i["c"][0][1] for i in walk(value)):
             raise DeckError(f"{key}: a TBD belongs on a beat, where it is listed")
@@ -350,16 +457,53 @@ def body_rows(table: dict) -> list:
     return [row for body in table["c"][4] for row in body[3]]
 
 
-def owners(table: dict) -> list[list[list[str]]]:
+def cell_at(table: dict, target: str) -> tuple[int, int] | None:
+    """The body row and column of `row:column`, by the names the table gives them."""
+    row_name, _, column_name = target.partition(":")
+    columns = [
+        column
+        for row in table["c"][3][1]
+        for column, span in marked(row[1], "col")
+        if attributes(span)[0] == column_name
+    ]
+    rows = [
+        index
+        for index, row in enumerate(body_rows(table))
+        if any(attributes(span)[0] == row_name for _, span in marked(row[1], "row"))
+    ]
+    if not rows or not columns or columns[0] >= len(body_rows(table)[rows[0]][1]):
+        return None
+    return rows[0], columns[0]
+
+
+def cells_named(table: dict, targets: Iterable[str]) -> dict[tuple[int, int], str]:
+    """The cells that notes point at one by one."""
+    found = {cell_at(table, target): target for target in targets if ":" in target}
+    return {cell: target for cell, target in found.items() if cell}
+
+
+def lit_columns(table: dict, targets: set[str]) -> dict[int, list[str]]:
+    """The columns that light as one, with their names.
+
+    A column named only to point at one of its cells leaves its cells to their rows.
+    """
+    for_cells = {t.partition(":")[2] for t in targets if ":" in t} - targets
+    found: dict[int, list[str]] = {}
+    for row in table["c"][3][1]:
+        for column, span in marked(row[1], "col"):
+            name = attributes(span)[0]
+            if name not in for_cells:
+                found[column] = [name] if name else []
+    return found
+
+
+def owners(table: dict, targets: set[str]) -> list[list[list[str]]]:
     """For each body row and column, the names of the row and columns the cell is part of.
 
     A named column has the cells under its head. A row has its other cells; where a
     table names both, the row's own name belongs to neither and stays readable.
     """
-    columns: dict[int, list[str]] = {}
-    for row in table["c"][3][1]:
-        for column, span in marked(row[1], "col"):
-            columns[column] = list(filter(None, [attributes(span)[0]]))
+    columns = lit_columns(table, targets)
     found = []
     for row in body_rows(table):
         names = [(at, attributes(span)[0]) for at, span in marked(row[1], "row")]
@@ -377,6 +521,7 @@ def owners(table: dict) -> list[list[list[str]]]:
 def around(beat: Beat) -> dict[str, list[str]]:
     """For each name on stage, the names it is inside: a figure, card, table, row or column."""
     found: dict[str, list[str]] = {}
+    targets = beat.targets()
 
     def visit(node, outer: list[str]) -> None:
         if isinstance(node, list):
@@ -387,9 +532,14 @@ def around(beat: Beat) -> dict[str, list[str]]:
                 name = attributes(node)[0]
                 outer = [*outer, name] if name else outer
                 visit(node["c"][3][1], outer)
-                for row, names in zip(body_rows(node), owners(node), strict=True):
+                owned = owners(node, targets)
+                for row, names in zip(body_rows(node), owned, strict=True):
                     for cell, own in zip(row[1], names, strict=True):
                         visit(cell, [*outer, *own])
+                # A cell is inside its row's element, but only beside its column's others.
+                whole = not lit_columns(node, targets)
+                for (row, column), target in cells_named(node, targets).items():
+                    found[target] = [*outer, *(owned[row][column] if whole else [])]
                 return
             if node.get("t") in ("Span", "Div"):
                 name = attributes(node)[0]
@@ -399,9 +549,39 @@ def around(beat: Beat) -> dict[str, list[str]]:
             visit(node.get("c"), outer)
 
     visit(beat.stage_blocks(), [])
-    for target in {t for note in beat.notes for t in note.targets if "." in t}:
-        found[target] = [target.split(".")[0]]
+    sides = [i for i in beat.stage if isinstance(i, Compare) and i.id]
+    beside = {figure.id: [side.id] for side in sides for figure in side.figures}
+    found |= beside
+    for target in {t for t in targets if "." in t}:
+        name = target.split(".")[0]
+        found[target] = [name, *beside.get(name, [])]
     return found
+
+
+def columns_of_cells(beat: Beat) -> dict[str, str]:
+    """For each cell pointed at by itself, the column whose light it otherwise shares."""
+    targets, found = beat.targets(), {}
+    for table in (i for i in walk(beat.stage_blocks()) if i["t"] == "Table"):
+        columns, owned = lit_columns(table, targets), owners(table, targets)
+        for (row, column), target in cells_named(table, targets).items():
+            if columns and owned[row][column]:
+                found[target] = owned[row][column][0]
+    return found
+
+
+def poses(beat: Beat) -> list[dict[str, int]]:
+    """For arrival and then each note, the state every picture that moves is in."""
+    moving = {f.id: f.motion.states for f in beat.figures() if f.motion}
+    now = dict.fromkeys(moving, 0)
+    out = [dict(now)]
+    for note in beat.notes:
+        for move in note.moves:
+            only, _, state = move.rpartition(".")
+            for name, states in moving.items():
+                if only in ("", name) and state in states:
+                    now[name] = states.index(state)
+        out.append(dict(now))
+    return out
 
 
 def lighting(beat: Beat) -> list[dict[str, str]]:
@@ -411,10 +591,33 @@ def lighting(beat: Beat) -> list[dict[str, str]]:
     jumping to a click gives the same picture as stepping there. A target lights
     all that is inside it. What holds other targets is hidden only until it or one
     of them is named, and not at all when a part is named first: its axes and
-    headings are then there to be read from the start.
+    headings are then there to be read from the start. A single cell gets an outline
+    while it is named, and otherwise has the light of its row or column.
+
+    A picture is taken in as one thing. All of the one that the first note is about
+    is there from the start, so that the audience can begin to read it, and another
+    one is hidden until a note first points into it.
     """
     holders = around(beat)
-    lit = list(dict.fromkeys(t for n in beat.notes for t in n.targets))
+    named = list(dict.fromkeys(t for n in beat.notes for t in n.targets))
+    lit = [target for target in named if ":" not in target]
+    within_picture = {figure.id: {figure.id} for figure in beat.figures()}
+    for side in beat.stage:
+        if isinstance(side, Compare):
+            within_picture[side.id] = {figure.id for figure in side.figures}
+
+    def pictures(targets: Iterable[str]) -> set[str]:
+        parts = (within_picture.get(t.split(".")[0], set()) for t in targets)
+        return set().union(*parts)
+
+    opening = pictures(next((n.targets for n in beat.notes if n.targets), []))
+    cells, columns = [t for t in named if ":" in t], columns_of_cells(beat)
+
+    def with_cells(lights: dict[str, str], now: Note | None) -> dict[str, str]:
+        for cell in cells:
+            own = lights.get(columns.get(cell, ""), "current")
+            lights[cell] = "marked" if now and cell in now.targets else own
+        return lights
 
     def covers(note: Note, target: str) -> bool:
         return bool({target, *holders.get(target, [])} & set(note.targets))
@@ -435,9 +638,13 @@ def lighting(beat: Beat) -> list[dict[str, str]]:
             return "current"
         if any(covers(note, target) for note in seen):
             return "past"
+        if drawn := pictures([target]):
+            reached = opening.union(*(pictures(note.targets) for note in seen))
+            shown = "past" if now else "current"
+            return shown if drawn & reached else "future"
         return "current" if part_first(target) else "future"
 
-    states = [{t: state(t, None, []) for t in lit}]
+    states = [with_cells({t: state(t, None, []) for t in lit}, None)]
     for click, now in enumerate(beat.notes):
         # A note that points at nothing leaves the picture as it was.
         if not now.targets:
@@ -449,7 +656,7 @@ def lighting(beat: Beat) -> list[dict[str, str]]:
         for target in dimmed:
             if dimmed & set(holders.get(target, [])):
                 lights[target] = "current"
-        states.append(lights)
+        states.append(with_cells(lights, now))
     return states
 
 

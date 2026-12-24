@@ -9,25 +9,20 @@ from talk_build.deck import (
     CLASSES,
     NAME,
     Beat,
+    Compare,
     Deck,
     Figure,
     attributes,
     owners,
+    cell_at,
     plain,
     walk,
 )
+from talk_build.motion import SCENE
 
 LONG_NOTE_WORDS = 45
+MOVING = 2  # pictures that move in one talk; more, and motion stops meaning anything
 PICTURES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
-
-
-def svg_ids(figure: Figure) -> set[str]:
-    """The parts of a figure that a note can point at."""
-    if figure.chart:
-        return {*figure.chart.series, *figure.chart.rows}
-    svg = figure.svg()
-    found = re.findall(r"""<g\b[^>]*?\bid=(["'])(.+?)\1""", svg)
-    return {name for _, name in found}
 
 
 def could_be_written(figure: Figure) -> str:
@@ -58,7 +53,12 @@ def tbds(beat: Beat) -> list[str]:
 def visible(beat: Beat) -> str:
     """Every word the audience can read. A photo's text is unknown, so its alt text stands in."""
     words = [plain(beat.title), plain(beat.stage_blocks())]
-    for figure in (item for item in beat.stage if isinstance(item, Figure)):
+    for figure in beat.figures():
+        if figure.motion:  # each state shows its own numbers
+            words += [
+                w for _, key, given in figure.motion.changes if not key for w in given
+            ]
+        words.append(figure.label)
         if figure.chart or (figure.is_svg() and figure.src.is_file()):
             shown = re.sub(
                 r"<(style|defs|desc|title|metadata)\b.*?</\1>",
@@ -116,22 +116,26 @@ def problems(deck: Deck) -> list[dict]:
         for block in walk(beat.stage_blocks()):
             if block["t"] == "CodeBlock" and "chart" in attributes(block)[1]:
                 message = (
-                    f"chart #{attributes(block)[0]} must not be inside a ::: block"
+                    f"chart #{attributes(block)[0]} must not be inside a ::: block "
+                    "other than .compare"
                 )
                 report("error", beat, "nested-chart", message)
-        figures = [s for s in beat.stage if isinstance(s, Figure)]
+        figures = beat.figures()
         parts: dict[str, set[str]] = {}
         for figure in figures:
             if figure.chart:
-                parts[figure.id] = svg_ids(figure)
-            elif figure.src.suffix.lower() not in PICTURES:
+                parts[figure.id] = figure.parts()
+            elif (
+                figure.src.suffix.lower() not in PICTURES
+                and not figure.src.name.endswith(SCENE)
+            ):
                 report(
                     "error", beat, "figure-type", f"no browser shows {figure.src.name}"
                 )
             elif not figure.src.is_file():
                 report("error", beat, "missing-figure", f"no file {figure.src}")
             elif figure.is_svg():
-                parts[figure.id] = svg_ids(figure)
+                parts[figure.id] = figure.parts()
             if figure.is_svg() and (figure.chart or figure.src.is_file()):
                 instead = could_be_written(figure)
                 if instead:
@@ -141,7 +145,15 @@ def problems(deck: Deck) -> list[dict]:
             if not figure.alt:
                 report("error", beat, "no-alt", f"{figure.src.name} needs alt text")
         targets = {t for n in beat.notes for t in n.targets}
+        tables = [b for b in walk(beat.stage_blocks()) if b["t"] == "Table"]
         for target in sorted(targets):
+            if ":" in target:
+                if not any(cell_at(table, target) for table in tables):
+                    message = (
+                        f"{target}: no table here has a .row and a .col of these names"
+                    )
+                    report("error", beat, "unknown-cell", message)
+                continue
             name, _, piece = target.partition(".")
             if name not in beat.names:
                 report("error", beat, "unknown-target", f"nothing here is #{name}")
@@ -156,8 +168,9 @@ def problems(deck: Deck) -> list[dict]:
                 report(
                     "error", beat, "unknown-part", f"{name} has no part id “{piece}”"
                 )
-        for table in (b for b in walk(beat.stage_blocks()) if b["t"] == "Table"):
-            owned = {name for row in owners(table) for cell in row for name in cell}
+        for table in tables:
+            cells = (cell for row in owners(table, targets) for cell in row)
+            owned = {name for cell in cells for name in cell}
             marks = [i for i in walk(table) if i["t"] == "Span"]
             for name, classes, _ in map(attributes, marks):
                 if name in targets - owned and {"row", "col"} & set(classes):
@@ -166,13 +179,33 @@ def problems(deck: Deck) -> list[dict]:
                         "every cell under it, so leave one column unnamed"
                     )
                     report("error", beat, "no-cells", message)
-        spoken_of = {t.split(".")[0] for t in targets}
+        spoken_of = {name for t in targets for name in re.split("[.:]", t)}
+        spoken_of |= {
+            side.id
+            for side in beat.stage
+            if isinstance(side, Compare) and spoken_of & {f.id for f in side.figures}
+        }
+        motions = {f.id: f.motion.states for f in figures if f.motion}
+        reached = set()
+        for index, note in enumerate(beat.notes, 1):
+            for move in note.moves:
+                only, _, state = move.rpartition(".")
+                to = {n for n, s in motions.items() if only in ("", n) and state in s}
+                reached |= {(name, state) for name in to}
+                if not to:
+                    message = f"note {index}: no picture here has a state “{move}”"
+                    report("error", beat, "unknown-state", message)
+        for name, states in motions.items():
+            for state in states[1:]:
+                if (name, state) not in reached:
+                    message = f'no note says to="{state}", which #{name} has'
+                    report("warning", beat, "unused-state", message)
         for name in beat.names:
             if name and name not in spoken_of and not beat.is_tbd(name):
                 report("warning", beat, "unmentioned", f"no note points at #{name}")
         for figure in figures:
             named = {t.split(".")[1] for t in targets if t.startswith(figure.id + ".")}
-            # Parts that notes name stay hidden until named, so the others would lead.
+            # Parts that notes name dim in turn, so one that none names would lead.
             if not figure.chart:
                 continue
             if figure.chart.crowded:
@@ -184,11 +217,11 @@ def problems(deck: Deck) -> list[dict]:
             if named:
                 # A row that is named shows its series with it.
                 by_row = not named & figure.chart.series
-                rest = figure.chart.rows if by_row else svg_ids(figure)
+                rest = figure.chart.rows if by_row else figure.parts()
                 for part in sorted(rest - named):
                     message = (
-                        f"no note points at {figure.id}.{part}, so it shows "
-                        "before the parts notes name"
+                        f"no note points at {figure.id}.{part}, so it stays bright "
+                        "while the parts notes name are dimmed"
                     )
                     report("warning", beat, "unmentioned", message)
         if not beat.stage:
@@ -212,4 +245,11 @@ def problems(deck: Deck) -> list[dict]:
             report("warning", beat, "no-ref", "no <!-- ref: ... --> names its evidence")
         for text in tbds(beat):
             report("tbd", beat, "tbd", text)
+    moving = [beat for beat in deck.beats if any(f.motion for f in beat.figures())]
+    for beat in moving[MOVING:]:
+        message = (
+            f"{len(moving)} slides have pictures that move; keep it for the {MOVING} "
+            "where the move itself is the point"
+        )
+        report("warning", beat, "much-motion", message)
     return found

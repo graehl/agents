@@ -53,6 +53,20 @@ td:has(.wrong) .bar { background: var(--wrong); }
 .picture :is(ol, ul) { margin: 0 0 0.7em; padding-left: 1.3em; }
 .picture li { margin-bottom: 0.4em; }
 .picture .columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1em; align-items: stretch; margin-bottom: 0.65em; }
+/* Pictures side by side, in the widths their charts were drawn for. */
+.picture .compare { display: grid; column-gap: 3.53%; align-items: start; }
+.compare .again { display: none; }
+.picture .panel { margin: 0 0 0.4em; font-weight: 600; }
+/* A number that was not measured, in a cell or a whole row, and its bar. */
+span.estimated { padding: 0.02em 0.3em; border: 0.07em dashed var(--role, var(--muted)); border-radius: 0.3em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.picture tr.estimated > td { border-block: 0.1em dashed var(--role, var(--muted)); }
+:is(tr.estimated, td:has(.estimated)) .bar { box-sizing: border-box; border: 0.09em dashed var(--role, var(--muted)); background: none; }
+/* Which way is better, and the best number measured. */
+[data-better="lower"]::after { content: "\a0\2193" / " (lower is better)"; }
+[data-better="higher"]::after { content: "\a0\2191" / " (higher is better)"; }
+.picture td.best { font-weight: 700; }
+/* The one cell a note is about. */
+.picture td.marked { outline: 0.12em solid var(--role, var(--ink)); outline-offset: -0.06em; border-radius: 0.3em; }
 .picture p:has(> .tbd) { margin: 0.6em 0; }
 .tbd {
   display: block;

@@ -51,6 +51,62 @@
   // A target is one element, or every element that says it is part of it.
   const parts = (root, target) => root.querySelectorAll(`[id="${target}"], [data-part="${target}"]`);
 
+  // ---- pictures that move ---------------------------------------------------
+
+  // A picture is a function of its position among its drawings, so going back plays the
+  // same move backwards, and a jump shows where the move would have ended.
+  const NUMBER = /-?\d+(?:\.\d+)?/g;
+  const COUNTED = /-?\d[\d,]*(?:\.\d+)?/g; // words write 1,200 where a path's comma parts two numbers
+  const places = (number) => (number.split(".")[1] ?? "").length;
+  const mix = (from, to, part, isWords) => {
+    const pattern = isWords ? COUNTED : NUMBER;
+    if (from.replace(pattern, "#") !== to.replace(pattern, "#")) return part < 0.5 ? from : to;
+    const ends = to.match(pattern) ?? [];
+    const value = (text) => Number(text.replaceAll(",", ""));
+    let i = 0;
+    return from.replace(pattern, (start) => {
+      const end = ends[i++];
+      if (start === end) return start;
+      const digits = isWords ? Math.max(places(start), places(end)) : 2;
+      return (value(start) + (value(end) - value(start)) * part).toLocaleString("en-US", {
+        minimumFractionDigits: isWords ? digits : 0, maximumFractionDigits: digits,
+        useGrouping: isWords && (start + end).includes(","),
+      });
+    });
+  };
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const mover = (svg, { stops, changes, smooth, seconds }) => {
+    const nodes = [svg, ...svg.querySelectorAll("*")];
+    for (const [index, key] of changes) if (key === null && nodes[index].firstChild?.nodeType !== 3) nodes[index].prepend("");
+    let position = stops.at(-1); // the page holds the last drawing
+    let goal = position;
+    let running = 0;
+    const put = (next) => {
+      position = next;
+      const near = smooth ? Math.floor(next) : Math.round(next);
+      const part = next - near;
+      for (const [index, key, drawings] of changes) {
+        const text = smooth && part ? mix(drawings[near], drawings[near + 1], part, key === null) : drawings[near];
+        if (key === null) nodes[index].firstChild.data = text;
+        else nodes[index].setAttribute(key, text);
+      }
+    };
+    return (state, play) => {
+      if (stops[state] === goal && (play || position === goal)) return;
+      cancelAnimationFrame(running);
+      goal = stops[state];
+      if (!play || calm.matches || document.hidden) return put(goal);
+      const from = position;
+      const began = performance.now();
+      const tick = (now) => {
+        const part = Math.min(1, Math.max(0, now - began) / (seconds * 1000));
+        put(part === 1 ? goal : from + (goal - from) * (part * part * (3 - 2 * part)));
+        if (part < 1) running = requestAnimationFrame(tick);
+      };
+      running = requestAnimationFrame(tick);
+    };
+  };
+
   // ---- one slide ----------------------------------------------------------
 
   const sheet = new CSSStyleSheet();
@@ -68,7 +124,7 @@
       return { host, show() {}, fit() {} };
     }
     const picture = $(beat.id).querySelector(".picture").cloneNode(true);
-    for (const e of picture.querySelectorAll(".dim")) e.classList.remove("dim");
+    for (const e of picture.querySelectorAll(".dim, .marked")) e.classList.remove("dim", "marked");
     const body = make("div", { className: "beat" });
     if (beat.parent) body.append(line("detour", "Detail of: ", [beatLink(byId.get(beat.parent))]));
     body.append(make("h1", { innerHTML: beat.title }), picture);
@@ -85,12 +141,17 @@
       body.append(line("details", "Details: ", links));
     }
     root.append(body);
+    const movers = Object.entries(beat.motions ?? {}).map(([id, motion]) => [id, mover(root.getElementById(id), motion)]);
     let fitted = false;
     return {
       host,
-      show(click) {
+      show(click, play = false) {
         for (const [target, state] of Object.entries(beat.states[click]))
-          for (const part of parts(root, target)) Object.assign(part.style, light[state]);
+          for (const part of parts(root, target)) {
+            Object.assign(part.style, light[state]);
+            part.classList.toggle("marked", state === "marked");
+          }
+        for (const [id, move] of movers) move(beat.poses[click][id], play);
       },
       // Shrink a picture that is too tall for the slide, and let words that leave it half
       // empty grow. It can be measured only once shown.
@@ -145,6 +206,7 @@
 
   let deck;
   let slides; // [{beat, h, v, slide}]
+  let shown; // the one of them on screen
   const left = new Map(); // the click at which a beat was left for its detour
   const here = () => slides.find((s) => (s.beat?.id ?? "") === at.beat);
   const go = (id, click = 0) => {
@@ -214,9 +276,12 @@
   const sync = () => {
     const { h, v, f } = deck.getIndices();
     const now = slides.find((s) => s.h === h && s.v === (v || 0));
+    const was = { ...at };
     at.beat = now.beat?.id ?? "";
     at.click = now.beat ? (f ?? -1) + 1 : 0;
-    now.slide.show(at.click);
+    // Only a step from one note to the next moves a picture. sync also runs with no step.
+    now.slide.show(at.click, shown === now && Math.abs(at.click - was.click) <= 1);
+    shown = now;
     now.slide.fit();
     panel();
     speaker?.update();
@@ -415,6 +480,7 @@
       for (const item of all) {
         const on = lit.some((x) => x === item || x.contains(item) || item.contains(x));
         item.classList.toggle("dim", lit.length > 0 && !on);
+        item.classList.toggle("marked", lit.includes(item) && "cell" in item.dataset);
       }
     };
     for (const note of notes) {
@@ -436,9 +502,10 @@
         stepped = false; // the mouse itself moved, so it points again
         hover();
       });
-      note.addEventListener("pointerleave", () => pinned || stepped || point(null));
       note.addEventListener("click", () => (pinned?.tapped && pinned.note === note ? pin(null) : pointAt.get(note)(true)));
     }
+    // Not on leaving a note: the gap before the next one would light everything for a moment.
+    pair.querySelector(".notes").addEventListener("pointerleave", () => pinned || stepped || point(null));
   }
   document.addEventListener("pointermove", (event) => {
     if (event.movementX || event.movementY) stepped = false;

@@ -265,7 +265,13 @@ overhead between visual geometry and source code:
   `bento-grid`), while a shared theme owns typography, spacing, and contrast.
   The agent drops down to raw Canvas/SVG/D3/WebGL only inside isolated
   bespoke-diagram components.
-- **State-diff transitions.** Consecutive beats and `Down` steps declare
+- **State-diff transitions.** *Built in part (2026-12-24): a chart's `states`, scenes
+  and a note's `to=`; see `topics/paper-talk.md` § Motion.* Left: moves within an
+  SVG drawn by hand, between two beats, and of table rows. Marks that real talks
+  now write by hand and could get next: `[48.5% → 28.4%]{.change}` for a change in
+  one cell, `[prieti → priseti]{.edit}` for the letters that differ, a scatter
+  form with a frontier line, and a labeled gap between two lines. As designed:
+  Consecutive beats and `Down` steps declare
   target states for shared element `id`s; the runtime morphs between them
   (FLIP / View Transitions: position, scale, opacity, highlighted subset,
   interactive plot parameters) instead of requiring hand-coded animation

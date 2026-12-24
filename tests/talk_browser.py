@@ -177,6 +177,25 @@ async def reading(page, seen: dict) -> None:
     await page.set_viewport_size({"width": 1400, "height": 900})
 
 
+async def between_notes(context, address: str, seen: dict) -> None:
+    """Whether anything is dimmed, at every moment of the mouse's way to the next note."""
+    page = await context.new_page()
+    page.set_default_timeout(8000)
+    await page.goto(address)
+    await page.evaluate("talk.ready")
+    notes = page.locator("#moves .notes > li")
+    first, second = [await notes.nth(i).bounding_box() for i in (0, 1)]
+    x, y = first["x"] + 30, first["y"] + 5
+    await page.mouse.move(x, y)
+    states = []
+    while y < second["y"] + 8:
+        dimmed = "document.querySelectorAll('#ui-read .dim').length > 0"
+        states.append(await page.evaluate(dimmed))
+        y += 2
+        await page.mouse.move(x, y)
+    seen["between_notes"] = sorted(set(states))
+
+
 async def presenting(context, address: str, seen: dict) -> None:
     page = await context.new_page()
     page.set_default_timeout(8000)
@@ -252,6 +271,7 @@ async def presenting(context, address: str, seen: dict) -> None:
     # A closed window leaves no advice behind, and a new one goes on with its clock.
     await page.evaluate("talk.speaker().startedAt(Date.now() - 88 * 60000)")
     await speaker.close()
+    await page.wait_for_function("talk.speaker().win.closed")
     await page.keyboard.press("Shift+ArrowRight")
     seen["skipped_to"].append(await page.evaluate(PLACE))
     async with context.expect_page() as opened:
@@ -268,6 +288,61 @@ async def presenting(context, address: str, seen: dict) -> None:
     seen["wheel"] = [after != before, await page.evaluate(PLACE)]
 
 
+# How long the bar of #error.b is, and the number beside it. The path is "M x y h long ...".
+BAR = """() => {
+  const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
+  const row = root.getElementById('t-error--b');
+  const long = Number(row.querySelector('path').getAttribute('d').match(/h([\\d.]+)/)[1]);
+  return [long, row.querySelector('text:last-of-type').textContent];
+}"""
+
+
+async def moving(context, address: str, seen: dict) -> None:
+    """A picture moves on a step, moves back on a step back, and jumps on a jump."""
+    page = await context.new_page()
+    page.set_default_timeout(8000)
+    page.on("pageerror", lambda e: seen["errors"].append((e.stack or str(e))[:600]))
+    await page.goto(address + "?view=slides#moves")
+    await page.wait_for_function("document.querySelector('#ui-step').textContent")
+
+    async def path(key: str) -> list:
+        """Every length the bar has, from before the key is pressed until it rests."""
+        await page.evaluate(
+            f"""() => {{
+              const read = {BAR};
+              window.path = [read()];
+              const look = () => {{ path.push(read()); window.looking = requestAnimationFrame(look); }};
+              look();
+            }}"""
+        )
+        await page.keyboard.press(key)
+        await page.wait_for_function(  # it has moved, and then not for a while
+            "path.at(-1)[0] !== path[0][0] && path.length > 20 && "
+            "path.slice(-15).every(([long]) => long === path.at(-1)[0])"
+        )
+        return await page.evaluate("cancelAnimationFrame(looking), path")
+
+    seen["start"] = await page.evaluate(BAR)
+    await page.keyboard.press("ArrowRight")
+    seen["held"] = await page.evaluate(BAR)
+    seen["there"] = await path("ArrowRight")
+    seen["back"] = await path("ArrowLeft")
+    await page.evaluate("talk.go('moves', 3)")
+    seen["jumped"] = await page.evaluate(BAR)
+    await page.keyboard.press("ArrowLeft")  # turned round in the middle of a move
+    await page.wait_for_timeout(200)
+    await page.keyboard.press("ArrowRight")
+    at_rest = "() => ({})()[1] === '10.5%'".format(BAR)
+    await page.wait_for_function(at_rest)
+    seen["turned"] = await page.evaluate(BAR)
+    await page.emulate_media(reduced_motion="reduce")
+    await page.keyboard.press("ArrowLeft")
+    await page.keyboard.press("ArrowLeft")
+    seen["calm"] = await page.evaluate(BAR)
+    await page.keyboard.press("ArrowRight")
+    seen["calm"] += await page.evaluate(BAR)
+
+
 async def drive(directory: str) -> dict:
     seen: dict = {"errors": []}
     async with async_playwright() as p:
@@ -281,6 +356,16 @@ async def drive(directory: str) -> dict:
             ),
             presenting(
                 await browser.new_context(viewport=size), serve(Server, directory), seen
+            ),
+            between_notes(
+                await browser.new_context(viewport=size),
+                serve(Server, directory).replace("talk.html", "moving.html"),
+                seen,
+            ),
+            moving(
+                await browser.new_context(viewport=size),
+                serve(Server, directory).replace("talk.html", "moving.html"),
+                seen,
             ),
         )
         await browser.close()

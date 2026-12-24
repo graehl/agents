@@ -90,8 +90,8 @@ def test_lighting_depends_only_on_the_notes_so_far(talk):
     # The figure itself, named last, never dims: its axes are there from the start.
     assert {state.pop("curve") for state in states} == {"current"}
     arrive, high, silent, low, both = states
-    assert arrive == {"curve.high": "future", "curve.low": "future"}
-    assert high == {"curve.high": "current", "curve.low": "future"}
+    assert arrive == {"curve.high": "current", "curve.low": "current"}
+    assert high == {"curve.high": "current", "curve.low": "past"}
     assert silent == high  # a note that points at nothing leaves the picture alone
     assert low == {"curve.high": "past", "curve.low": "current"}
     assert both == {"curve.high": "current", "curve.low": "current"}
@@ -367,7 +367,7 @@ def test_slides_know_their_detours_and_the_light_of_every_click(talk):
     assert "<a" not in beats["how"]["title"]  # a link cannot hold another
     for beat in beats.values():
         assert len(beat["states"]) == beat["notes"] + 1
-    assert beats["fades"]["states"][0]["t-curve--high"] == "future"
+    assert beats["fades"]["states"][1]["t-curve--low"] == "past"
 
 
 CHART = """
@@ -435,6 +435,31 @@ def test_hand_drawn_figures_follow_the_theme(talk, tmp_path):
     assert 'fill="var(--tone-shrink)"' in render.page(talk_)
 
 
+MOVING = """---
+title: Moves
+---
+
+# One bar gets shorter {#moves}
+
+```{#error .chart}
+form: bars
+alt: B falls from 40 to 10.5%.
+unit: "%"
+better: lower
+rows: [{id: a, name: A, value: 20}, {id: b, name: B, value: 40.5}]
+states:
+  after: {b: 10.5}
+  sorted: {order: [b, a]}
+```
+
+- [Before.]{at="error.b"}
+- [After.]{at="error.b" to="after"}
+- [Sorted.]{at="error.a" to="sorted"}
+
+<!-- ref: x -->
+"""
+
+
 @pytest.mark.skipif(
     not (shutil.which("uv") and BROWSERS), reason="needs uv and an installed Chromium"
 )
@@ -449,6 +474,7 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     )
     source += "\n## Last {#last .down}\n\nWords.\n\n- The last words.\n"
     (tmp_path / "talk.html").write_text(render.page(talk(source)))
+    (tmp_path / "moving.html").write_text(render.page(talk(MOVING)))
     driver = REPO / "tests/talk_browser.py"
     done = subprocess.run(
         ["uv", "run", "-q", "--script", driver, tmp_path],
@@ -458,6 +484,14 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert done.returncode == 0, done.stderr[-1500:]
     seen = json.loads(done.stdout)
     assert not seen["errors"]
+    # A move passes through what is between, and a step back is the same move reversed.
+    assert seen["start"] == seen["held"] and seen["start"][1] == "40.5%"
+    there, back = ([long for long, _ in seen[way]] for way in ("there", "back"))
+    assert there == sorted(there, reverse=True) and back == sorted(back)
+    assert len(set(there)) > 2 and len(set(back)) > 2  # however few frames
+    assert seen["back"][-1] == seen["start"] and seen["there"][-1][1] == "10.5%"
+    assert seen["jumped"][1] == seen["turned"][1] == "10.5%"
+    assert seen["calm"] == [*seen["start"], *seen["there"][-1]]
     assert seen["opened"] == ["read", ""]
     assert seen["third_note"] == ["slides", "?view=slides#fades.3"]
     # Forward ends a detour where the talk left off.
@@ -482,6 +516,7 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     first, second = "It starts high.", "Nothing to point at here."
     assert seen["stepped_to"] == [first, second, first, "Shrink it.", ""]
     assert seen["dimmed"]
+    assert seen["between_notes"] == [True]  # no flash of everything lit
     assert seen["walk"] == [
         ["how"],
         *("more", "more", "two"),
@@ -496,8 +531,8 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     # The audience window kept its click; the speaker sees it and the next one.
     assert seen["presenting"] == {
         "audience": "fades.2",
-        "now": ["Loss fades", ["1", "0.18"]],
-        "next": ["Loss fades", ["0.5", "1"]],
+        "now": ["Loss fades", ["1", "0.67"]],
+        "next": ["Loss fades", ["0.67", "1"]],
         "notes": ["said", "now", "later", "later"],
         "minutes": "10",
         "drift": "The clock starts at your first step",
@@ -719,9 +754,9 @@ def test_lines_can_have_a_band_and_equal_ratios_equally_apart():
 def test_a_part_is_lit_inside_what_holds_it(talk):
     whole_first = talk(TALK.replace('{at="curve.high"}', '{at="curve"}', 1))
     states = deck.lighting(whole_first.beats[0])
-    # Nothing of a figure shows before the note that names all of it, and it stays
-    # lit while a later note is about one of its parts.
-    assert set(states[0].values()) == {"future"}
+    # A picture named whole is all there from the start, and it stays lit while a
+    # later note is about one of its parts.
+    assert set(states[0].values()) == {"current"}
     assert states[3]["curve"] == states[3]["curve.low"] == "current"
 
     rows = TABLE.replace("{#clean .col .bars}", "{#clean}")
@@ -902,3 +937,245 @@ def test_every_figure_is_checked_and_either_quote_names_a_part(talk, tmp_path):
     (tmp_path / "curve.svg").write_text(SVG.replace('id="low"', "id='low'"))
     assert not codes(check.problems(deck_))
     render.page(deck_)
+
+
+SIDES = """---
+title: T
+---
+
+# Side by side {#a}
+
+::: {#both .compare}
+```{#clean .chart}
+form: bars
+title: Clean
+alt: A 10, B 20.
+rows: [{id: x, name: A, value: 10}, {id: y, name: B, value: 20}]
+```
+
+```{#noisy .chart}
+form: bars
+title: Noisy
+alt: A 20, B 40.
+rows: [{id: x, name: A, value: 20}, {id: y, name: B, value: 40}]
+```
+:::
+
+- [A.]{at="*.x"}
+- [B.]{at="*.y"}
+
+<!-- ref: x -->
+"""
+
+
+def bar_lengths(svg: str) -> list[float]:
+    return [float(x) + 6 for x in re.findall(r'<path d="M\d+ [\d.]+h([\d.]+)', svg)]
+
+
+def test_charts_side_by_side_share_a_scale_and_light_together(talk):
+    deck_ = talk(SIDES)
+    assert not check.problems(deck_)
+    clean, noisy = deck_.beats[0].figures()
+    assert bar_lengths(clean.svg())[1] == pytest.approx(bar_lengths(noisy.svg())[0])
+    assert "again" not in clean.svg() and noisy.svg().count("again") == 2
+    assert deck_.beats[0].notes[0].targets == ["clean.x", "noisy.x"]
+    assert 'class="compare" id="t-both"' in render.page(deck_)
+
+
+@pytest.mark.parametrize(
+    "old, new, complaint",
+    [
+        ("title: Noisy", 'title: Noisy\nunit: "%"', "own-scales"),
+        ("title: Noisy", "title: " + "Noisy " * 20, "shorten"),
+        ("- [A.]", "- [A.]", None),
+        (":::\n\n-", "Words.\n:::\n\n-", "two or three"),
+    ],
+)
+def test_pictures_that_cannot_be_compared_are_refused(talk, old, new, complaint):
+    source = SIDES.replace(old, new)
+    if complaint:
+        with pytest.raises(deck.DeckError, match=complaint):
+            talk(source)
+    own = SIDES.replace(" .compare}", " .compare .own-scales}")
+    small, large = talk(own).beats[0].figures()
+    assert bar_lengths(small.svg())[1] == pytest.approx(bar_lengths(large.svg())[1])
+
+
+def test_a_unit_is_one_length_in_every_panel():
+    """Names, numbers and line ends of other widths must not change the scale."""
+    bars = "form: bars\nalt: A.\nrows: [{{name: {}, value: {}}}, {{name: B, value: 7}}]"
+    pair = [bars.format("A", 100), bars.format("A much longer name", 2.25)]
+    drawn = chart.draw_together(pair)
+    assert bar_lengths(drawn[0].svg)[1] == pytest.approx(bar_lengths(drawn[1].svg)[1])
+    lines = "form: lines\nalt: A.\nseries: [{{name: {}, points: {{0: 0, 10: {}}}}}]"
+    pair = [lines.format("A", 100), lines.format("A longer name", 2.25)]
+    ends = [
+        max(float(x) for x in re.findall(r"[ML]([\d.]+) ", one.svg))
+        for one in chart.draw_together(pair)
+    ]
+    assert ends[0] == ends[1]
+
+
+def test_a_name_no_picture_has_is_reported_with_its_star(talk):
+    assert "unknown-target" in codes(check.problems(talk(SIDES.replace("*.y", "*.z"))))
+
+
+CELLS = """---
+title: T
+---
+
+# Cells {#a}
+
+| Rate | [Clean]{better=lower} | [Noisy]{#noisy .col better=higher} |
+|:--|--:|--:|
+| [One]{#one .row} | 9.0% | 30% |
+| [Two]{#two .row} | 10.0% | 1,200% |
+| [Three]{#three .row .estimated} | 8.0% | 2,000% |
+
+- [One.]{at="one"}
+- [Two.]{at="two:noisy"}
+- [Three.]{at="three"}
+
+<!-- ref: x -->
+"""
+
+
+def test_a_picture_opens_clear_and_the_next_one_waits(talk):
+    states = deck.lighting(talk(MOVING).beats[0])
+    assert states[0] == {"error.b": "current", "error.a": "current"}
+    assert states[1] == {"error.b": "current", "error.a": "past"}
+    together = deck.lighting(talk(SIDES).beats[0])[0]
+    assert set(together.values()) == {"current"}
+    # The second of two pictures is hidden, and then all of it is there at once.
+    in_turn = SIDES.replace("*.x", "clean.x").replace(
+        '- [B.]{at="*.y"}', '- [B.]{at="noisy.x"}\n- [C.]{at="noisy.y"}'
+    )
+    states = deck.lighting(talk(in_turn).beats[0])
+    assert [s["clean.x"] for s in states] == ["current", "current", "past", "past"]
+    assert [s["noisy.x"] for s in states] == ["future", "future", "current", "past"]
+    assert [s["noisy.y"] for s in states] == ["future", "future", "past", "current"]
+
+
+def test_the_best_measured_number_is_marked(talk):
+    html = render.page(talk(CELLS))
+    best = re.findall(r'<td[^>]*class="best"[^>]*>([^<]+)<', html)
+    assert best == ["9.0%", "1,200%"]  # not the estimates, which are better
+    with pytest.raises(deck.DeckError, match="lower or higher"):
+        render.page(talk(CELLS.replace("better=lower", "better=low")))
+    svg = chart.draw(
+        "form: bars\nalt: A.\nbetter: lower\n"
+        "rows: [{name: A, value: 3}, {name: B, value: 5}, {name: C, value: 1, estimated: true}]"
+    ).svg
+    weights = dict(
+        reversed(p) for p in re.findall(r'font-weight="(\d+)"[^>]*>(\d)<', svg)
+    )
+    assert weights == {"3": "700", "5": "400", "1": "400"}
+    assert "stroke-dasharray" in svg and "lower is better" in svg
+
+
+def test_one_cell_is_marked_inside_its_row(talk):
+    deck_ = talk(CELLS)
+    assert not check.problems(deck_)
+    beat = deck_.beats[0]
+    states = deck.lighting(beat)
+    assert [s["two:noisy"] for s in states] == [
+        "current",
+        "current",
+        "marked",
+        "current",
+    ]
+    assert [s["two"] for s in states] == ["future", "future", "current", "past"]
+    assert render.page(deck_).count('data-part="t-two---noisy"') == 1
+    lost = talk(CELLS.replace("two:noisy", "two:clean"))
+    assert "unknown-cell" in codes(check.problems(lost))
+
+
+def test_one_cell_is_marked_beside_the_rest_of_its_column(talk):
+    source = CELLS.replace('at="one"', 'at="noisy"').replace('at="three"', 'at="noisy"')
+    states = deck.lighting(talk(source).beats[0])
+    assert [s["two:noisy"] for s in states] == [
+        "future",
+        "current",
+        "marked",
+        "current",
+    ]
+    assert [s["noisy"] for s in states] == ["future", "current", "past", "current"]
+
+
+def test_a_moving_chart_has_a_place_for_every_click(talk):
+    deck_ = talk(MOVING)
+    assert not check.problems(deck_)
+    beat = deck_.beats[0]
+    assert deck.poses(beat) == [{"error": i} for i in (0, 0, 1, 2)]
+    assert beat.figures()[0].motion.states == ("start", "after", "sorted")
+    # Each state is on one scale, and the page is left with the last.
+    assert "10.5%" in beat.figures()[0].svg() and "40.5%" not in beat.figures()[0].svg()
+    assert slide_data(render.page(deck_))["beats"][0]["poses"][2] == {"t-error": 1}
+
+
+@pytest.mark.parametrize(
+    "old, new, complaint",
+    [
+        ("after: {b", "start: {b", "start"),
+        ("{b: 10.5}", "{c: 10.5}", "no row"),
+        ("[b, a]", "[b]", "every row"),
+        ("{b: 10.5}", "{b: many}", "must be a number"),
+        ("```{#error .chart}", "```{.chart}", "needs an id"),
+    ],
+)
+def test_a_move_that_cannot_be_drawn_is_refused(talk, old, new, complaint):
+    with pytest.raises(deck.DeckError, match=complaint):
+        talk(MOVING.replace(old, new))
+
+
+def test_moves_are_checked(talk):
+    assert "unknown-state" in codes(
+        check.problems(talk(MOVING.replace('"after"', '"then"')))
+    )
+    still = check.problems(talk(MOVING.replace(' to="sorted"', "")))
+    assert "unused-state" in codes(still, "warning")
+    beat = MOVING.split("---\n\n", 1)[1]
+    many = MOVING + "".join(
+        beat.replace("#moves", f"#m{i}").replace("error", f"e{i}") for i in (2, 3)
+    )
+    assert "much-motion" in codes(check.problems(talk(many)), "warning")
+
+
+SCENE = """export const states = { a: { x: 0 }, b: { x: 10 } };
+export const seconds = 0.2;
+export default ({ x }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 9"><g id="dot"><circle cx="${x}" cy="1" r="1"/></g></svg>`;
+"""
+
+
+def with_scene(tmp_path, scene: str) -> str:
+    (tmp_path / "one.scene.js").write_text(scene)
+    return MOVING[: MOVING.index("```{")] + (
+        '![A dot.](one.scene.js){#s}\n\n- [It is left.]{at="s.dot"}\n'
+        '- [Then right.]{at="s.dot" to="b"}\n\n<!-- ref: x -->\n'
+    )
+
+
+def test_a_scene_is_drawn_at_every_position(talk, tmp_path):
+    deck_ = talk(with_scene(tmp_path, SCENE))
+    assert not check.problems(deck_)
+    motion = deck_.beats[0].figures()[0].motion
+    assert (motion.states, motion.stops) == (("a", "b"), (0, 6))
+    ((_, key, given),) = motion.changes
+    assert key == "cx" and [float(x) for x in given][::3] == pytest.approx([0, 5, 10])
+    assert "one.scene" not in render.page(deck_)
+
+
+@pytest.mark.parametrize(
+    "old, new, complaint",
+    [
+        ("${x}", "${Math.random()}", "same picture"),
+        ("<circle", "${x > 5 ? '<path/>' : ''}<circle", "opacity"),
+        ("b: { x", "b: { y", "same parameters"),
+        ("</svg>", "", "does not draw an SVG"),
+    ],
+)
+def test_a_scene_that_is_not_one_picture_is_refused(
+    talk, tmp_path, old, new, complaint
+):
+    with pytest.raises(deck.DeckError, match=complaint):
+        talk(with_scene(tmp_path, SCENE.replace(old, new)))

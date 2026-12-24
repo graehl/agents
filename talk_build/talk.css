@@ -37,7 +37,7 @@ section.talk > h2 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 1.25; }
 .notes li > p { margin: 0; }
 .notes li.lit { background: #eff2fa; }
 .notes li:focus { outline: none; } /* .lit shows it */
-.dim { opacity: 0.25; }
+.dim { opacity: 0.5; }
 /* Words with a tooltip. The audience is shown neither the mark nor the box. */
 .bare { --tip-line: transparent; }
 .bare > .tip { display: none; }
@@ -143,6 +143,12 @@ body.speaker { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2f
   /* A figure drawn for a wide screen keeps readable words and scrolls sideways. */
   #ui-read .picture figure { overflow-x: auto; }
   #ui-read .picture svg { min-width: 38rem; }
+  /* Panels go below each other, still on one scale: a chart without names of its own
+     gets them back in the margin that the names of the first one take. */
+  #ui-read .compare { display: block; }
+  #ui-read .compare figure { overflow: visible; margin-bottom: 1.2rem; }
+  #ui-read .picture .compare svg { min-width: 0; width: var(--share); margin-left: calc(100% - var(--share)); overflow: visible; }
+  #ui-read .compare .again { display: inline; }
   #ui-read .picture table { font-size: 0.8rem; line-height: 1.35; }
   #ui-read .picture :is(th, td) { padding: 0.4em 0.35em; }
   #ui-read .picture { overflow-x: auto; } /* a wide table scrolls by itself */
