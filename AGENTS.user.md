@@ -53,10 +53,13 @@ peer-check rule.
 Use extra worktrees or scratch clones whenever convenient, but all work must
 end up on named branches of the clone path graehl knows (e.g.
 `~/lw-sherpa-onnx`), never only in another clone or on a detached HEAD
-(2026-12-24). Test and smoke runs are fine there. Take care with other ML
-runs: prefer the primary tree, since a worktree can strand run records and
-need a redundant pixi environment; if a run does use one, say how its records
-get back and which environment it reuses.
+(2026-12-24). A worktree lacks the primary clone's git-ignored items
+(incremental builds, environments, data), so it mainly suits safer staged
+history rewrites and self-contained unit or smoke tests. For more, bring over
+only what the task needs: symlink what it reads, copy what it writes. Never
+symlink everything (writes reach the primary clone) or copy everything (cost).
+Take care with ML runs beyond smoke tests: prefer the primary tree, and in a
+worktree say how the run records get back and which environment it reuses.
 
 ## Background assumptions
 

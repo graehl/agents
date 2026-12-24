@@ -7556,4 +7556,7 @@ Contributing-model: opus-5.6
   the user asked that this stay covered, then: "agents should specify care
   taken w/ runs in worktrees. runs of a testing/smoke kind are allowed".
   `AGENTS.user.md` and `~/draft/AGENTS.local.md` now say so.
+- **Ignored files (user, same day)** — a worktree loses git-ignored items such
+  as incremental builds; "blindly copying all (costly) or symlinking
+  (dangerous) does not fix", so "link for read items, copy for written".
 - **Status** — `assumed`.
