@@ -155,7 +155,24 @@
     name: row.dataset.name,
     time: Number(row.dataset.activity),
   });
-  const match = (value) => value.toLocaleLowerCase().includes(query);
+  const words = () => query.split(/\s+/);
+  const match = (value) =>
+    words().every((word) => value.toLocaleLowerCase().includes(word));
+  function matchRow({ dataset }, kind) {
+    const paths = [dataset.path, ...dataset.source.split("\n")]
+      .filter(Boolean)
+      .map((path) => path.toLocaleLowerCase());
+    const text = [dataset.name, dataset.title, kind, ...paths]
+      .join("\n")
+      .toLocaleLowerCase();
+    // A pasted absolute path or URL contains the row's path, not the reverse.
+    return words().every(
+      (word) =>
+        text.includes(word) ||
+        (word.includes("/") &&
+          paths.some((path) => `/${word}`.includes(`/${path}`))),
+    );
+  }
   const ancestors = (p) => {
     const result = [];
     while (p.parent) {
@@ -180,9 +197,7 @@
       (r) =>
         !query ||
         programMatch ||
-        match(
-          `${r.dataset.name} ${r.dataset.title} ${r.dataset.path} ${group.kind}`,
-        ),
+        matchRow(r, group.kind),
     );
     rows.sort((a, b) => compare(rowInfo(a), rowInfo(b)));
     group.node.hidden = !!query && !rows.length;
@@ -326,7 +341,7 @@
     if (!visible.size) host.textContent = "No matching programs or files.";
     status.textContent = query
       ? `${plural(visible.size, "program")} · ${plural(fileCount, "file")} · Esc to clear`
-      : "Includes collapsed items · / to search · Esc to clear";
+      : "/ to focus · Esc to clear";
     for (const checkbox of kindControls.querySelectorAll("input"))
       checkbox.checked = !hiddenKinds.has(checkbox.value);
     controls.querySelector("[data-action=expand]").textContent = expandAll
@@ -353,6 +368,37 @@
       ? +date
       : NaN;
   }
+  // Help beside a control while it is hovered, focused, or holds a bad entry.
+  const helps = [...controls.querySelectorAll(".with-help")].map((node) => ({
+    node,
+    panel: node.querySelector(".help-panel"),
+    dismissed: false,
+  }));
+  function updateHelp() {
+    const focused = helps.find((h) => h.node.matches(":focus-within"));
+    const hovered = helps.find((h) => h.node.matches(":hover"));
+    const shown =
+      hovered || focused || helps.find((h) => h.node.querySelector(".invalid"));
+    for (const h of helps) {
+      h.panel.hidden = h !== shown || h.dismissed;
+      if (h.panel.hidden) continue;
+      const beside = h.node.getBoundingClientRect();
+      const height = h.panel.offsetHeight;
+      h.panel.style.left = `${beside.right + 12}px`;
+      h.panel.style.top = `${Math.max(8, Math.min(beside.top, innerHeight - height - 8))}px`;
+    }
+  }
+  for (const h of helps) {
+    for (const type of ["pointerenter", "focusin"])
+      h.node.addEventListener(type, () => {
+        h.dismissed = false;
+        updateHelp();
+      });
+    h.node.addEventListener("pointerleave", updateHelp);
+    h.node.addEventListener("focusout", () => setTimeout(updateHelp));
+  }
+  document.addEventListener("scroll", updateHelp, true);
+  window.addEventListener("resize", updateHelp);
   function applyCutoff() {
     const next = parseCutoff(since.value);
     const feedback = controls.querySelector(".cutoff");
@@ -361,12 +407,13 @@
     feedback.classList.toggle("invalid", !valid);
     if (!valid) {
       feedback.textContent = "Enter a duration or a valid past date.";
+      updateHelp();
       return;
     }
     cutoff = next;
     expandAll = false;
     range.value = Math.max(1, Math.min(90, (Date.now() - cutoff) / dayMs));
-    feedback.textContent = `Since ${new Date(cutoff).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    feedback.textContent = `Now: since ${new Date(cutoff).toISOString().slice(0, 16).replace("T", " ")} UTC`;
     renderSessions();
     render();
   }
@@ -467,6 +514,10 @@
       e.preventDefault();
       search.focus();
       search.select();
+    }
+    if (e.key === "Escape") {
+      for (const h of helps) h.dismissed = true;
+      updateHelp();
     }
     if (e.key === "Escape" && query) {
       query = "";

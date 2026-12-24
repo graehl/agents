@@ -49,7 +49,8 @@ time for uncommitted and private files.
 
 The initial age cutoff is seven days. Enter a duration (`7`, `7d`, `12h`,
 `2w`) or a UTC date (`MM-DD` in the current year, or `YYYY-MM-DD`), or use the
-days slider. Older items and programs stay available behind counted folds.
+days slider. Hovering or focusing the age control or the search box shows its
+accepted forms beside it (below it on phones). Older items and programs stay available behind counted folds.
 The **Show these kinds** checkboxes choose what appears across programs: each
 kind of file list, and **Status**, which is a program's description, links,
 last change, newest handoff and count chips, and **Sessions**, which is each
@@ -72,8 +73,11 @@ sessions in the period or for older records. The papers page uses the
 seven-day default. These are registered work statuses, not a
 query of running processes or YA sessions.
 
-Search filters program names, paths and files of the selected kinds as you type,
-including collapsed content. Matching files expand temporarily; clearing
+Search filters as you type, including collapsed content. Each word must appear
+in a program's name or directory, or in the title, kind or path of an item of a
+selected kind; file contents are not searched. A paper or talk is found by its
+source path as well as its built page's, and by a pasted absolute path or URL
+to either or to another file in its directory. Matching files expand temporarily; clearing
 search restores the age and kind settings. `/` focuses search and `Esc`
 clears it. A breadcrumb to a parent excluded by search clears the query and
 reveals that parent. Hovering or focusing a document link shows a bounded

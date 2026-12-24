@@ -80,17 +80,25 @@ OUTLINE_CONTROLS = """
 <div class="segmented" role="group" aria-label="Group programs">
 <button type="button" data-grouping="nested" aria-pressed="true">Nested</button>
 <button type="button" data-grouping="flat" aria-pressed="false">Flat</button></div></div>
-<div class="age-row"><label class="control-label" for="browser-since">Collapse items older than</label>
+<div class="with-help"><div class="age-row"><label class="control-label" for="browser-since">Collapse items older than</label>
 <input type="text" name="since" id="browser-since" aria-describedby="since-help since-date"></div>
 <div class="range-row"><span>1d</span><input type="range" min="1" max="90" aria-label="Days to keep expanded"><span>90d</span></div>
-<p class="control-help" id="since-help">7d · 12h · 2w · or since a date: 11-01</p>
-<p class="control-help cutoff" id="since-date"></p>
+<div class="help-panel" role="tooltip" hidden><dl id="since-help">
+<dt>12h, 7d, 2w</dt><dd>hours, days or weeks ago</dd>
+<dt>11-01</dt><dd>since that date this year</dd>
+<dt>2026-11-01</dt><dd>since that date</dd></dl>
+<p class="cutoff" id="since-date"></p></div></div>
 </section>
 """
 BROWSER_CONTROLS = """
 <section class="browser-controls" id="browser-controls" aria-label="Search and expand">
-<label class="control-label" for="browser-search">Search programs &amp; files</label>
-<input type="search" name="search" id="browser-search" placeholder="Type to search…" autocomplete="off" aria-describedby="search-status">
+<div class="with-help"><label class="control-label" for="browser-search">Filter by name, title or path</label>
+<input type="search" name="search" id="browser-search" placeholder="e.g. speech talk.md" autocomplete="off" aria-describedby="search-help search-status">
+<div class="help-panel" role="tooltip" hidden><dl id="search-help">
+<dt>speech fleet</dt><dd>every word, in any order, in the title, path or kind</dd>
+<dt>talk.md</dt><dd>part of a source or built file’s path</dd>
+<dt>~/…/talk/talk.md</dt><dd>a whole pasted path or URL</dd></dl>
+<p>Searches the checked kinds, and program names. File contents are not searched.</p></div></div>
 <p class="control-help" id="search-status" role="status" aria-live="polite"></p>
 <div class="list-actions"><button type="button" data-action="expand">Expand all items</button>
 <button type="button" data-action="recent">Reapply age cutoff</button></div>
@@ -785,11 +793,14 @@ class Dashboard:
         dates: dict[str, str] | None = None,
         titles: dict[str, str] | None = None,
         labels: dict[str, str] | None = None,
+        sources: dict[str, list[str]] | None = None,
     ) -> str:
         """One kind of document as a counted name/date table, one row per path
         in `rels`. `dates` and `titles` default to each path's last activity
-        and the first line of its source; `labels` to its file name."""
-        dates, labels = dates or {}, labels or {}
+        and the first line of its source; `labels` to its file name. `sources`
+        adds paths search also finds a row by: its source file, and directories
+        (ending in `/`) whose files belong to it."""
+        dates, labels, sources = dates or {}, labels or {}, sources or {}
         titles = titles or {
             r: self.preview(r).splitlines()[0] for r in rels if self.preview(r)
         }
@@ -804,6 +815,7 @@ class Dashboard:
             label, title = labels.get(r, Path(r).name), titles.get(r, "")
             rows.append(
                 f'<tr data-path="{esc(r)}" data-name="{esc(label)}" data-title="{esc(title)}" '
+                f'data-source="{esc(chr(10).join(sources.get(r, [])))}" '
                 f'data-activity="{activity * 1000}" data-preview="{esc(self.preview(r))}">'
                 f'<td class="f">{link(page, self.root / r, label, title)}</td>'
                 f'<td class="d">{esc(date[:10])}</td></tr>'
@@ -1226,15 +1238,15 @@ class Dashboard:
                     rel = output.relative_to(self.root).as_posix()
                     self.file_activity[rel] = changed
                     self.previews[rel] = self.preview(source)
-            paper_labels = {
-                str(
-                    next(
-                        (o for o in p["outputs"] if o.suffix == ".html"),
-                        p["source"],
-                    ).relative_to(self.root)
-                ): p["title"] + (" (outline)" if p["outline"] else "")
-                for p in r["papers"]
-            }
+            paper_labels, paper_sources = {}, {}
+            for p in r["papers"]:
+                shown = next(
+                    (o for o in p["outputs"] if o.suffix == ".html"), p["source"]
+                )
+                rel = str(shown.relative_to(self.root))
+                paper_labels[rel] = p["title"] + (" (outline)" if p["outline"] else "")
+                source = p["source"].relative_to(self.root).as_posix()
+                paper_sources[rel] = [source, *p["scope"]]
             lists.append(
                 self.kind_list(
                     page,
@@ -1242,16 +1254,21 @@ class Dashboard:
                     list(paper_labels),
                     titles=paper_labels,
                     labels=paper_labels,
+                    sources=paper_sources,
                 )
             )
         if r["talks"]:
-            talk_labels = {}
+            talk_labels, talk_sources = {}, {}
             for talk in r["talks"]:
                 source = talk["source"].relative_to(self.root).as_posix()
                 shown = (talk["page"] or talk["source"]).relative_to(self.root)
                 rel = shown.as_posix()
                 self.file_activity[rel] = self.activity(source)
                 self.previews[rel] = self.preview(source)
+                directory = str(Path(source).parent)
+                talk_sources[rel] = [source] + (
+                    [] if directory in program.homes else [directory + "/"]
+                )
                 talk_labels[rel] = talk["title"] + (
                     "" if talk["page"] else " (not built)"
                 )
@@ -1262,6 +1279,7 @@ class Dashboard:
                     list(talk_labels),
                     titles=talk_labels,
                     labels=talk_labels,
+                    sources=talk_sources,
                 )
             )
         if r["surveys"]:

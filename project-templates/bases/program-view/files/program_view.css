@@ -502,8 +502,38 @@ summary:focus-visible {
 .control-help {
   margin: 0.3rem 0 0.8rem;
 }
-.age-row ~ .control-help {
-  margin: 0.1rem 0 0;
+/* Beside its control; the script places it, since the rail clips its overflow. */
+.help-panel {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: 21rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #a9b9a3;
+  border-radius: 6px;
+  background: #fffef9;
+  box-shadow: 0 5px 20px #0003;
+  font-size: 0.85rem;
+}
+.help-panel dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 0.8rem;
+  margin: 0;
+}
+.help-panel dt {
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+}
+.help-panel dd {
+  margin: 0;
+}
+.help-panel p {
+  margin: 0.6rem 0 0;
+  color: #637066;
+}
+.help-panel p.invalid {
+  color: #a53829;
 }
 .cutoff {
   font-variant-numeric: tabular-nums;
@@ -632,6 +662,12 @@ nav.outline .controls-link {
     border: 0;
     padding: 0;
   }
+  .help-panel {
+    position: static;
+    width: auto;
+    margin-top: 0.4rem;
+    box-shadow: none;
+  }
   nav.outline .controls-link {
     display: block;
     font-size: 0.8rem;
@@ -658,6 +694,7 @@ nav.outline .controls-link {
   .browser-header .fresh,
   .control-label,
   .control-help,
+  .help-panel p,
   .range-row,
   .view-status,
   .breadcrumbs {
@@ -665,6 +702,7 @@ nav.outline .controls-link {
   }
   .browser-controls input[type="text"],
   .browser-controls input[type="search"],
+  .help-panel,
   .content-preview {
     background: #242b26;
     color: #e6ebe4;
@@ -685,7 +723,8 @@ nav.outline .controls-link {
   .more > summary {
     color: #a3ada5;
   }
-  .invalid {
+  .invalid,
+  .help-panel p.invalid {
     color: #ffa58f;
   }
 }

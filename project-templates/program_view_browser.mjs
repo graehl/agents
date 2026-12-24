@@ -122,6 +122,24 @@ try {
 	await page.getByRole("button", { name: "Nested", exact: true }).click();
 	assert.ok(await page.locator(".child-programs").count());
 	assert.ok(await projectList.getByText("third", { exact: true }).isVisible());
+	const box = page.locator("#browser-search");
+	const papers = page.getByRole("checkbox", { name: "Papers", exact: true });
+	await papers.check();
+	const found = async (text) => {
+		await box.fill(text);
+		return page.locator('[data-kind="Papers"]:not([hidden]) a').allTextContents();
+	};
+	// A paper is found by title words in any order, its source, and pasted paths.
+	for (const text of [
+		"paper big",
+		"big/index.qmd",
+		"~/repo/research/mt/papers/big/index.qmd:12",
+		"/x/research/mt/papers/big/sections/_intro.qmd",
+	])
+		assert.ok((await found(text)).includes("Big paper"), text);
+	assert.ok(!(await found("big nosuchword")).includes("Big paper"));
+	await box.fill("");
+	await papers.uncheck();
 	await more.click();
 	assert.ok(await sessions.count());
 	const openCount = () =>
@@ -136,6 +154,33 @@ try {
 		.click();
 	assert.equal(await openCount(), 0);
 	assert.equal(await page.locator("details.program[open]").count(), 0);
+	// Help appears beside a focused or hovered control, and stays for a bad entry.
+	const sinceHelp = page.locator("#since-help");
+	const searchHelp = page.locator("#search-help");
+	const since = page.locator("#browser-since");
+	const blur = async () => {
+		await page.evaluate(() => document.activeElement.blur());
+		await page.mouse.move(1190, 5);
+	};
+	await blur();
+	await sinceHelp.waitFor({ state: "hidden" });
+	await page.locator(".age-row").hover();
+	await sinceHelp.waitFor();
+	const rail = await page.locator(".browser-rail").boundingBox();
+	const panel = await page.locator(".help-panel:visible").boundingBox();
+	assert.ok(panel.x >= rail.x + rail.width - 12, "the panel is beside the rail");
+	await page.mouse.move(1190, 5);
+	await box.focus();
+	await searchHelp.waitFor();
+	await sinceHelp.waitFor({ state: "hidden" });
+	await page.keyboard.press("Escape");
+	await searchHelp.waitFor({ state: "hidden" });
+	await since.fill("nonsense");
+	await blur();
+	await page.locator("#since-date.invalid").waitFor();
+	await since.fill("7d");
+	await blur();
+	await sinceHelp.waitFor({ state: "hidden" });
 	assert.deepEqual(errors, []);
 } finally {
 	await browser.close();

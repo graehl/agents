@@ -558,7 +558,9 @@ class CreatedProjectTest(unittest.TestCase):
             )
             created_view = importlib.util.module_from_spec(created_spec)
             created_spec.loader.exec_module(created_view)
-            self.assertIn("Search programs", created_view.pages(project)["index.html"])
+            self.assertIn(
+                'id="browser-search"', created_view.pages(project)["index.html"]
+            )
 
 
 if __name__ == "__main__":
