@@ -101,7 +101,8 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
 - A target is a figure (`fades`), a part of an SVG figure (`fades.loss`, from
   `<g id="loss">` in the file), a series or row of a chart (`repair.average`), a span (`[80%]{#equal}`), a card, or a whole table row
   or column when the span has `.row` or `.col`. A target on a whole figure lights all of its parts.
-- What a bullet names is hidden until that bullet. So a result cannot be read
+- What a bullet names is blurred until that bullet: the words cannot be read,
+  though a dot's place or a bar's length can be guessed. So a result cannot be read
   before it is said, and moving the bullet moves the reveal.
 - Alt text states what the picture shows, with its numbers. It is what `talk
   md` prints and what a screen reader says.
@@ -214,7 +215,7 @@ The slides are played by the reveal.js inside the installed Quarto (MIT).
   explanations as cognitive-map helpers and mnemonics for speaker and audience
   — stated directly and assertively rather than buried in tentative
   open-questions prose as in a paper. Tag those lines compactly with `[?]`
-  (or `[hyp]`) instead of verbose verbatim disclaimers ("My guess is…"); the
+  (or `[hyp]`), typed as is at the start of the bullet, instead of verbose verbatim disclaimers ("My guess is…"); the
   speaker can voice a `[?]` line naturally without cluttering the notes. Treat
   every `[?]` as a seed for cheap, effective follow-up runs that can confirm
   or disconfirm it even partially before paper freeze.

@@ -162,7 +162,7 @@ def markdown(deck: Deck, only: str | None = None) -> str:
             out += [shown.strip("\n"), ""]
         for number, spoken in enumerate(beat.notes, 1):
             look = f" *(look: {', '.join(spoken.targets)})*" if spoken.targets else ""
-            words = next(made).strip().replace("\n", "\n   ")
+            words = next(made).strip().replace("\n", "\n   ").replace(r"\[?\]", "[?]")
             out.append(f"{number}. {words}{look}")
         out.append("")
     return "\n".join(out)

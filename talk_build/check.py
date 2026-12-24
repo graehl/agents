@@ -39,7 +39,7 @@ def could_be_written(figure: Figure) -> str:
     if freehand or count["text"] < 6 or curves > 2:
         return ""
     if count["circle"] >= 3:
-        return "a .chart block (form: dots or lines) can draw this from its numbers"
+        return "a .chart block (form: dots or lines) or a table with .bars can show these numbers"
     if len(re.findall(r"<(?:path|polyline)\b", svg)) <= 8:
         return "this is a table or a list; write it in Markdown, with .bars for bars"
     return ""
@@ -72,7 +72,10 @@ def visible(beat: Beat) -> str:
 
 def unseen_percentages(beat: Beat) -> list[tuple[int, str]]:
     """Percentages a note says that its slide does not show, with the note's number."""
-    percentage = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?=\s?\\?%)")
+    percentage = re.compile(
+        # "72 to 82%" and "12.0 and 24.2%" say two.
+        r"(?<![\d.])\d+(?:\.\d+)?(?=(?:\s?(?:to|and|against|–\u2060?|-)\s?\d+(?:\.\d+)?)?\s?\\?%)"
+    )
     shown = {float(n) for n in re.findall(r"(?<![\d.])\d+(?:\.\d+)?", visible(beat))}
     return [
         (index, number)
@@ -164,7 +167,7 @@ def problems(deck: Deck) -> list[dict]:
             if crowded:
                 message = (
                     f"{figure.id}: too many dots to follow in {unescape(crowded[1])}; "
-                    "write a table with the best value marked, or split the slide"
+                    "split the slide, or write a table with the best value marked"
                 )
                 report("warning", beat, "crowded-chart", message)
             if figure.drawn and named:

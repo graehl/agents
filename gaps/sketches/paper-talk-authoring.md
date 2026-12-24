@@ -663,3 +663,13 @@ tweet-thread clips without requiring any timing data during authoring.
 Contributing-model: 4-neon
 Contributing-model: 6.3-astra
 Contributing-model: opus-5.6
+
+## Asked for by a fresh author (2026-12-24)
+
+A new agent converted three old slides from the guidance alone. It needed no
+drawing and no styling, and its split of a crowded slide was better than ours.
+It wanted, and could not write:
+
+- a reference line across a `.bars` column, such as chance or the start;
+- rows grouped under one name, so a model is written once above its tasks;
+- a second number beside each row of dots, and a range in a table cell.

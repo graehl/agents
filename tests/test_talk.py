@@ -536,6 +536,12 @@ def test_a_slide_with_only_bullets_is_reported_blank(talk):
     assert "empty-slide" in codes(check.problems(talk_), "warning")
 
 
+def test_both_ends_of_a_spoken_range_are_checked(talk):
+    found = check.problems(talk(TALK.replace("It starts high.", "From 71 to 92%.")))
+    said = [p["message"] for p in found if p["code"] == "unseen-number"]
+    assert [m.split()[3] for m in said] == ["71%,", "92%,"]
+
+
 def test_series_are_told_apart_without_color():
     def bare(form: str, role: str) -> str:
         given = "points: {1: 5, 2: 6}" if form == "lines" else "x: 0"

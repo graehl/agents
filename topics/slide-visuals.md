@@ -8,8 +8,10 @@ Governs: drawing, choosing or revising a figure, table or diagram for a slide
 
 For figures in papers and reports see
 [`document-writing-figures`](document-writing-figures.md). For how a talk
-points at the parts of a figure see [`paper-talk`](paper-talk.md). For chart
-form and color, use the `dataviz` skill where it is installed.
+points at the parts of a figure see [`paper-talk`](paper-talk.md). This
+topic and `talk` settle a slide's chart form, color and labels. The `dataviz`
+skill is written for pages with a pointer to hover, and differs; for a slide,
+follow this.
 
 ## What to show
 
@@ -29,13 +31,14 @@ form and color, use the `dataviz` skill where it is installed.
 - **Point at every row that has an id.** Parts that notes name stay hidden
   until their note, so an unnamed row is the brightest thing on the slide.
   `talk check` reports it (`unmentioned`). Name the row in the note that
-  covers it, and say in that note why it is there.
+  covers it, and say in that note why it is there. When notes point at a
+  chart's series, give its rows no id.
 - **One comparison per picture.** Split a multi-panel paper figure into beats,
   and keep the full version in a detour.
 - **Do not reuse a paper figure unchanged.** Redraw it from the same data with
   fewer series and larger type.
 - A table suits a slide when each row is a choice the listener might make, up
-  to about five rows. Highlight whole rows. If only one cell is highlighted,
+  to about five rows, or seven of one line each. With more, split the slide. Highlight whole rows. If only one cell is highlighted,
   the rest of its row can give the answer away.
 
 ## Write it before you draw it
@@ -77,6 +80,9 @@ work the same on words, rows, cards and chart items:
 | `.good`, `.wrong` | a right and a wrong outcome |
 | `.context` | everything else, in gray |
 
+In a chart a role is the part a series plays, not how well it did: a rival that
+fails is still `.rival`. `.wrong` is for a method shown to do harm. Methods that
+tie for the same argument may share `.focus` in a chart of single dots.
 Give a thing the same role on every slide, and keep to one `.focus` where you
 can. A card that ends well is `.good` even when it began with a failure: the
 role is about what is in it, and is never picked for its hue.
@@ -132,16 +138,20 @@ A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
 - `bars` compares separate things and always starts at zero. `lines` and `dots`
   need not, so say so when a gap looks larger than it is.
 - In `dots` and `lines`, `[11.9, 11.3, 12.6]` in place of a value is the value,
-  then the lowest and highest seen. Say in the title what the range is.
+  then the lowest and highest seen, also inside a row's `values`. Say in the title what the range is.
 - `log: true` spaces a line chart's x by ratio, for 1, 2, 4, 8 or a sweep from
   1% to 100%.
 - With several series in `dots`, point at series or at rows, not at both.
 - The role decides a series' mark, fill, line style and color, so a chart reads
   in grayscale and you choose none of them. Two series of one role would look
   the same and are refused.
-- Dots show how a gap varies from row to row. With four series, or values a
-  point or two apart, write a table and mark the best in each row
-  (`crowded-chart`).
+- Dots show how a gap varies from row to row. With four series, split the slide:
+  three for the claim, and the other pair in a detour. A table with the best in
+  each row marked is second best (`crowded-chart`).
+- Rounding must not hide the claim. If two values read 85% and 85% and one is
+  said to win, show a decimal.
+- When the claim is that one measure moves and another does not, two `.bars`
+  columns show it better than dots.
 - Sort rows by what the slide claims, such as the size of the lead.
 - The slide's title says what the chart shows: "Logged loss finds planted errors
   best on all five benchmarks", not "During training: log, prune, and retrain".
