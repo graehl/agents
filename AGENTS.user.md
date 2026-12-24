@@ -53,10 +53,10 @@ peer-check rule.
 Use extra worktrees or scratch clones whenever convenient, but all work must
 end up on named branches of the clone path graehl knows (e.g.
 `~/lw-sherpa-onnx`), never only in another clone or on a detached HEAD
-(2026-12-24). ML runs are the exception: launch them from the primary tree,
-since another worktree strands run records and needs a redundant pixi
-environment; where the project allows a pinned checkout for a run, bring its
-records back.
+(2026-12-24). Test and smoke runs are fine there. Take care with other ML
+runs: prefer the primary tree, since a worktree can strand run records and
+need a redundant pixi environment; if a run does use one, say how its records
+get back and which environment it reuses.
 
 ## Background assumptions
 
