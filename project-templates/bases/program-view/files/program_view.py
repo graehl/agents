@@ -6,7 +6,7 @@ and `<program>/papers-index.html` for each program with papers. The repository
 root is the root program whether or not it has a `PROGRAM.md`; every other
 program is declared by one. Each program shows what the `project-directory`
 conventions place in its directory: charter, glossary, `ROOT.md` focus,
-handoffs, topics, gaps and sketches, and optionally papers, field surveys,
+handoffs, topics, gaps and sketches, and optionally papers, talks, field surveys,
 handouts and other documents, with the last commit (its `Contributing-model:`
 trailers and the agentctl session note), uncommitted files, and registered
 agent sessions whose scope lies inside it, including completed work.
@@ -34,7 +34,7 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
-SECTIONS = ("papers", "surveys", "handouts", "documents", "sessions")
+SECTIONS = ("papers", "talks", "surveys", "handouts", "documents", "sessions")
 # Characters of a document's source each list row embeds for its hover
 # excerpt; every row pays this, so it bounds how the page grows per file.
 PREVIEW_CHARS = 200
@@ -572,6 +572,31 @@ def paper_outputs(paper: Path, names: list[str]) -> list[Path]:
     )
 
 
+def is_talk(rel: str) -> bool:
+    """A talk's source by name: `talk*.md`, outside the program's own collections."""
+    path = Path(rel)
+    return (
+        path.name.startswith("talk")
+        and path.suffix == ".md"
+        and not {"topics", "gaps", "handoffs"} & set(path.parts[:-1])
+        and not NOT_DOCUMENTS.search(path.name)
+    )
+
+
+def talk_page(source: Path) -> Path | None:
+    """The reading page `talk build` wrote for this source. Talks in one directory
+    share `_build/`, whose receipt names the one it was built from."""
+    build = source.parent / "_build"
+    page, receipt = build / "talk.html", build / "talk.receipt.json"
+    if not page.is_file():
+        return None
+    if receipt.is_file():
+        built_from = json.loads(receipt.read_text(encoding="utf-8")).get("source", "")
+        if Path(built_from).name != source.name:
+            return None
+    return page
+
+
 class Program:
     """A program directory and the files the conventions place in it."""
 
@@ -918,6 +943,19 @@ class Dashboard:
             )
         return found
 
+    def talks(self, program: Program) -> list[dict[str, object]]:
+        """Talk sources this program owns, each with its reading page if built."""
+        return [
+            {
+                "source": self.root / f,
+                "page": talk_page(self.root / f),
+                "title": front_matter(self.root / f)["title"] or Path(f).parent.name,
+            }
+            for f in program.owned(is_talk)
+            # `git ls-files` still names a tracked file deleted from the worktree.
+            if (self.root / f).is_file()
+        ]
+
     def handouts(self, program: Program) -> list[str]:
         return program.owned(is_handout)
 
@@ -929,6 +967,7 @@ class Dashboard:
                 and f.endswith(".md")
                 and not NOT_DOCUMENTS.search(Path(f).name)
                 and not is_handout(f)
+                and not is_talk(f)
             )
         )
 
@@ -1039,6 +1078,7 @@ class Dashboard:
     def program_record(self, program: Program) -> dict[str, object]:
         enabled = self.project.enabled
         papers = self.papers(program) if enabled("papers") else []
+        talks = self.talks(program) if enabled("talks") else []
         surveys = self.surveys(program) if enabled("surveys") else []
         page = (
             self.papers_page(program, papers, surveys)
@@ -1062,6 +1102,7 @@ class Dashboard:
             "program": program,
             "depth": len(Path(program.rel).parts),
             "papers": papers,
+            "talks": talks,
             "proposals": program.dir / "paper-proposals.md"
             if (program.dir / "paper-proposals.md").is_file()
             else None,
@@ -1129,6 +1170,7 @@ class Dashboard:
             else []
         )
         chips = [plural(len(r["papers"]), "paper")] if r["papers"] else []
+        chips += [plural(len(r["talks"]), "talk")] if r["talks"] else []
         chips += [plural(len(r["surveys"]), "survey")] if r["surveys"] else []
         chips += [plural(len(r["handouts"]), "handout")] if r["handouts"] else []
         chips += [plural(len(r["handoffs"]), "handoff")] if r["handoffs"] else []
@@ -1195,6 +1237,26 @@ class Dashboard:
                     list(paper_labels),
                     titles=paper_labels,
                     labels=paper_labels,
+                )
+            )
+        if r["talks"]:
+            talk_labels = {}
+            for talk in r["talks"]:
+                source = talk["source"].relative_to(self.root).as_posix()
+                shown = (talk["page"] or talk["source"]).relative_to(self.root)
+                rel = shown.as_posix()
+                self.file_activity[rel] = self.activity(source)
+                self.previews[rel] = self.preview(source)
+                talk_labels[rel] = talk["title"] + (
+                    "" if talk["page"] else " (not built)"
+                )
+            lists.append(
+                self.kind_list(
+                    page,
+                    "Talks",
+                    list(talk_labels),
+                    titles=talk_labels,
+                    labels=talk_labels,
                 )
             )
         if r["surveys"]:
@@ -1380,7 +1442,8 @@ def describe(root: Path) -> str:
         topics, gaps, sketches = r["counts"]
         lines.append(f"{program.rel or '.'}: {program.name}")
         lines.append(
-            f"  papers {len(r['papers'])} ({sum(p['outline'] for p in r['papers'])} outlines), surveys {len(r['surveys'])},"
+            f"  papers {len(r['papers'])} ({sum(p['outline'] for p in r['papers'])} outlines), talks {len(r['talks'])},"
+            f" surveys {len(r['surveys'])},"
             f" handouts {len(r['handouts'])}, handoffs {len(r['handoffs'])}, documents"
             f" {len(r['documents'])}, topics {topics}, gaps {gaps}, sketches {sketches}"
             + (f", focus: {r['focus']}" if r["focus"] else "")

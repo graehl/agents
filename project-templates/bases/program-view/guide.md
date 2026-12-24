@@ -32,6 +32,8 @@ agent sessions whose registered scope lies inside it. Below, a
 full-width row of expandable lists shows:
 - papers, linked to their built HTML when available, otherwise their source;
   a `papers/<slug>.md` outline is listed with them, marked "(outline)";
+- talks (`talk*.md`), linked to the reading page `talk build` wrote
+  (`_build/talk.html`), or to the source marked "(not built)";
 - field surveys, including those without a program charter;
 - sketches (`gaps/sketches/`), with each sketch's title as its tooltip;
 - handouts;
@@ -87,7 +89,7 @@ surveys below the program with their manifest sizes.
 
 ## Optional sections
 
-Papers, surveys, handouts, documents and recent sessions appear only when the
+Papers, talks, surveys, handouts, documents and recent sessions appear only when the
 repository holds them. `.project-template/program-view.json` may give the page
 a title and turn sections off:
 

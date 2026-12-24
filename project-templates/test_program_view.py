@@ -314,6 +314,35 @@ class ProgramViewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown sections"):
             program_view.pages(self.repo)
 
+    def test_talks_link_to_their_reading_page_once_built(self) -> None:
+        talk = self.repo / "research/mt/papers/big/talk"
+        talk.mkdir()
+        (talk / "talk.md").write_text('---\ntitle: "Two curves"\n---\n\n# Loss\n')
+        (talk / "talk-short.md").write_text('---\ntitle: "Short"\n---\n\n# Loss\n')
+        (self.repo / "research/mt/topics").mkdir()
+        (self.repo / "research/mt/topics/talking.md").write_text("# Not a talk\n")
+        records = self.records()
+        self.assertEqual(records["research"]["talks"], [])
+        self.assertEqual(
+            [(t["title"], t["page"]) for t in records["research/mt"]["talks"]],
+            [("Short", None), ("Two curves", None)],
+        )
+        index = program_view.pages(self.repo)["index.html"]
+        self.assertIn("Two curves (not built)", index)
+        build = talk / "_build"
+        build.mkdir()
+        (build / "talk.html").write_text("<p>talk")
+        (build / "talk.receipt.json").write_text(
+            json.dumps({"source": str(talk / "talk.md")})
+        )
+        index = program_view.pages(self.repo)["index.html"]
+        self.assertIn('data-kind="Talks"', index)
+        self.assertRegex(
+            index,
+            r'href="research/mt/papers/big/talk/_build/talk\.html"[^>]*>Two curves</a>',
+        )
+        self.assertIn("Short (not built)", index)
+
     def test_profile_builds_link_from_dashboard_and_papers_page(self) -> None:
         paper = self.repo / "research/mt/papers/big"
         (paper / "_quarto.yml").write_text(
