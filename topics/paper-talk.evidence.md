@@ -80,12 +80,15 @@ and more honest:
 
 Contributing-model: 4-neon-high
 
-- **Directive (graehl, 2026-12-24):** In a talk, speaker notes should be
-  encouraged to offer reasonable speculation/hypotheses directly and
-  assertively to prime audience intuition—unlike papers, where those belong in
-  tentative open-questions framing. Tag speculative notes compactly with
-  `[?]` (or `[hyp]`) rather than padding spoken prose with verbose disclaimers
-  (the speaker already knows how to voice a `[?]` tag appropriately).
+- **Directive (graehl, 2026-12-24):** Unmarked speaker notes should be
+  supported by runs by default (or overwhelmingly standard field folklore,
+  acknowledging folklore is occasionally overturned). Beyond that, speaker
+  notes are encouraged to include speculative mechanistic links / "just-so"
+  stories as cognitive-map helpers and mnemonics for speaker and audience,
+  stated assertively to prime intuition—unlike papers, where those belong in
+  tentative open-questions framing. Tag speculative notes compactly with `[?]`
+  (or `[hyp]`) rather than padding spoken prose with verbose disclaimers (the
+  speaker already knows how to voice a `[?]` tag appropriately).
 - **Experimental payoff:** Writing concrete, falsifiable hypotheses into talk
   review repeatedly germinated cheap, decisive probes during
   `loo-unlearn-filter` (e.g., questioning `"halfway"` spawned the `1%–100%`

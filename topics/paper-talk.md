@@ -170,12 +170,14 @@ for two screens, which needs popups, so it does not work from a YA artifact link
 - Write for the ear: "loss gets it right 92% of the time" rather than "an
   AUROC of 0.92". Name the metric in a detour.
 - **Devising hypotheses (`[?]`) and germinating quick tests (2026-12-24):**
-  Unlike a paper—where untested mechanisms belong in tentative open-questions
-  prose—speaker notes are encouraged to state reasonable speculation and
-  mechanistic hypotheses directly and assertively to prime audience
-  understanding. Tag those notes compactly with `[?]` (or `[hyp]`) instead of
-  verbose verbatim disclaimers ("My guess is…"); the speaker can frame a `[?]`
-  line naturally while speaking without cluttering the notes. Treat every `[?]`
-  as a seed for cheap, effective follow-up runs that can confirm or disconfirm
-  it even partially before paper freeze.
+  Unmarked speaker notes should by default be supported by runs or be
+  overwhelmingly standard field folklore. Beyond that, speaker notes are
+  encouraged to include speculative mechanistic links and "just-so"
+  explanations as cognitive-map helpers and mnemonics for speaker and audience
+  — stated directly and assertively rather than buried in tentative
+  open-questions prose as in a paper. Tag those lines compactly with `[?]`
+  (or `[hyp]`) instead of verbose verbatim disclaimers ("My guess is…"); the
+  speaker can voice a `[?]` line naturally without cluttering the notes. Treat
+  every `[?]` as a seed for cheap, effective follow-up runs that can confirm
+  or disconfirm it even partially before paper freeze.
 - Titles are full claims a listener could disagree with.
