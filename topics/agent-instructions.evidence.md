@@ -7551,4 +7551,8 @@ Contributing-model: opus-5.6
   and the "restrictions on ancillary worktrees" clause in
   `topics/instruction-ablation.sketches.md`. The durable-storage and
   commit-before-transfer rules stay.
+- **Runs (user, same day)** — the `~/draft` worktree limit "was only intended
+  to cover runs. i.e. stranded run records and redundant pixi env bringups";
+  the user asked that this stay covered. Kept as the ML-run exception in
+  `AGENTS.user.md`, and `~/draft/AGENTS.local.md` now limits only runs.
 - **Status** — `assumed`.
