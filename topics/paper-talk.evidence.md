@@ -76,7 +76,7 @@ and more honest:
   (priority, one-comparison visuals, specimens, human review) -> venue paper
   draft.
 
-## 2026-12-24 — encourage assertive `[hyp]` speculation in speaker notes to prime understanding and germinate cheap tests
+## 2026-12-24 — encourage assertive `[?]` speculation in speaker notes to prime understanding and germinate cheap tests
 
 Contributing-model: 4-neon-high
 
@@ -84,13 +84,13 @@ Contributing-model: 4-neon-high
   encouraged to offer reasonable speculation/hypotheses directly and
   assertively to prime audience intuition—unlike papers, where those belong in
   tentative open-questions framing. Tag speculative notes compactly with
-  `[hyp]` rather than padding spoken prose with verbose disclaimers (the
-  speaker already knows how to voice a `[hyp]` tag appropriately).
+  `[?]` (or `[hyp]`) rather than padding spoken prose with verbose disclaimers
+  (the speaker already knows how to voice a `[?]` tag appropriately).
 - **Experimental payoff:** Writing concrete, falsifiable hypotheses into talk
   review repeatedly germinated cheap, decisive probes during
   `loo-unlearn-filter` (e.g., questioning `"halfway"` spawned the `1%–100%`
   move-back sweep revealing two regimes; questioning post-relearn step-back
   uncovered Lao `+16.9` pt ALL and Serbian `weak40` `+5.4` pt rescues;
   questioning autoregressive decoder vs encoder memorization spawned selective
-  move-back probes). Recording `[hyp]` directly in notes keeps those leads
+  move-back probes). Recording `[?]` directly in notes keeps those leads
   visible so cheap confirmation/disconfirmation runs happen before paper freeze.
