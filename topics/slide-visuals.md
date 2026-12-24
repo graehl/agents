@@ -72,6 +72,7 @@ source beside its pictures: `talk shots ~/agents/talk_build/specimen`.
 | two or three pictures to compare at once | `::: {.compare}` | `#side-by-side`, `#own-scales` |
 | the best number, an estimate, one cell | `better=`, `.estimated`, `row:column` | `#one-cell` |
 | values that change, rows that trade places | a `.chart` with `states` | `#moving-chart` |
+| steps, each compared with the last | rows with `from=previous` | `#step-by-step`, `#step-table` |
 | something that turns, spreads or merges | a scene | `#moving-scene` |
 | a mechanism, a flow, a map | an SVG, following [Drawing it](#drawing-it) | |
 

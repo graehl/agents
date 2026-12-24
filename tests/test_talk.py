@@ -474,7 +474,8 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     )
     source += "\n## Last {#last .down}\n\nWords.\n\n- The last words.\n"
     (tmp_path / "talk.html").write_text(render.page(talk(source)))
-    (tmp_path / "moving.html").write_text(render.page(talk(MOVING)))
+    steps = STEPS.split("---\n\n", 1)[1].replace("#a ", "#steps ")
+    (tmp_path / "moving.html").write_text(render.page(talk(MOVING + "\n" + steps)))
     driver = REPO / "tests/talk_browser.py"
     done = subprocess.run(
         ["uv", "run", "-q", "--script", driver, tmp_path],
@@ -490,6 +491,9 @@ def test_the_views_and_the_speaker_window_agree(talk, tmp_path):
     assert there == sorted(there, reverse=True) and back == sorted(back)
     assert len(set(there)) > 2 and len(set(back)) > 2  # however few frames
     assert seen["back"][-1] == seen["start"] and seen["there"][-1][1] == "10.5%"
+    places = [place for place, _ in seen["copied"]]
+    assert places == sorted(places) and places[0] < places[-1] / 2
+    assert {number for _, number in seen["copied"]} == {"9.0%", "10.0%"}
     assert seen["jumped"][1] == seen["turned"][1] == "10.5%"
     assert seen["calm"] == [*seen["start"], *seen["there"][-1]]
     assert seen["opened"] == ["read", ""]
@@ -1054,6 +1058,61 @@ def test_a_picture_opens_clear_and_the_next_one_waits(talk):
     assert [s["clean.x"] for s in states] == ["current", "current", "past", "past"]
     assert [s["noisy.x"] for s in states] == ["future", "future", "current", "past"]
     assert [s["noisy.y"] for s in states] == ["future", "future", "past", "current"]
+
+
+def test_the_author_decides_what_shows_ahead(talk):
+    def arrival(source: str) -> list[str]:
+        return list(deck.lighting(talk(source).beats[0])[0].values())
+
+    assert arrival(MOVING.replace("{#moves", "{#moves ahead=blur")) == ["future"] * 2
+    assert arrival(MOVING.replace("{#error", "{#error ahead=blur")) == ["future"] * 2
+    assert arrival(CELLS)[0] == "future"
+    states = deck.lighting(talk(CELLS.replace("{#a}", "{#a ahead=dim}")).beats[0])
+    assert [s["two"] for s in states] == ["current", "past", "current", "past"]
+    # One thing overrules its slide.
+    one = CELLS.replace("{#a}", "{#a ahead=dim}").replace("{#two", "{#two ahead=blur")
+    states = deck.lighting(talk(one).beats[0])[0]
+    assert (states["one"], states["two"]) == ("current", "future")
+    for wrong in ("{#a ahead=no}", "{ahead=no}"):
+        with pytest.raises(deck.DeckError, match="blur or dim"):
+            talk(CELLS.replace("{#a}", wrong))
+
+
+STEPS = CELLS.replace("{#a}", "{#a from=previous}").replace("two:noisy", "two")
+STEPS = STEPS.replace("{#noisy .col better", "{better")
+
+
+def test_a_row_comes_from_the_row_before(talk):
+    deck_ = talk(STEPS)
+    assert not check.problems(deck_)
+    beat = deck_.beats[0]
+    assert deck.arrivals(beat) == {"two": "one", "three": "two"}
+    # The first is there to be read, and the others wait, or they could not arrive.
+    first = deck.lighting(beat)[0]
+    assert (first["two"], first["three"]) == ("future", "future")
+    assert slide_data(render.page(deck_))["beats"][0]["arrivals"] == {
+        "t-two": "t-one",
+        "t-three": "t-two",
+    }
+    named = STEPS.replace("{#a from=previous}", "{#a}")
+    named = named.replace("{#three", "{#three from=one")
+    assert deck.arrivals(talk(named).beats[0]) == {"three": "one"}
+    lost = CELLS.replace("{#one", "{#one from=three")
+    assert "no-source" in codes(check.problems(talk(lost)))
+
+
+def test_rows_of_a_note_come_from_those_of_the_note_before_in_order(talk):
+    rows = "".join(f"  - {{id: r{i}, name: R{i}, value: {i}}}\n" for i in range(1, 6))
+    source = "---\ntitle: T\n---\n\n# A {#a}\n\n```{#c .chart from=previous}\n"
+    source += f"form: bars\nalt: A.\nrows:\n{rows}```\n\n"
+    source += (
+        '- [One.]{at="c.r1 c.r2"}\n- [Two.]{at="c.r3 c.r4"}\n- [Last.]{at="c.r5"}\n'
+    )
+    assert deck.arrivals(talk(source).beats[0]) == {
+        "c.r3": "c.r1",
+        "c.r4": "c.r2",
+        "c.r5": "c.r4",
+    }
 
 
 def test_the_best_measured_number_is_marked(talk):

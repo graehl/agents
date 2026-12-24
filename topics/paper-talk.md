@@ -116,6 +116,10 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
   so that viewers can begin to read it at once. Bullets then light a part and dim
   the rest a little. Only a second picture, which comes up later, is blurred until
   a bullet first points into it.
+- `ahead=blur` or `ahead=dim` decides otherwise, for a slide (`# Title {#id ahead=dim}`)
+  or one chart, card or row, which overrules its slide. `blur` hides each part until its
+  bullet, and suits a run of bars compared a few at a time. `dim` hides nothing: use it
+  where scanning ahead does no harm, such as a table that viewers know how to read.
 - Alt text states what the picture shows, with its numbers. It is what `talk
   md` prints and what a screen reader says.
 - Math is `\( ... \)` and `\[ ... \]`. The page embeds a math font when there is
@@ -213,6 +217,20 @@ states:
 - [Averaging fails on strangers, at 48.5%.]{at="rate"}
 - [Training takes that to 18%.]{at="rate" to="repaired"}
 ````
+
+**A row can come from the row before it.** With `from=previous` on a slide or a chart
+(`# Title {#id from=previous}`), each newly named row starts as a copy of the one
+named before, then slides to its place while its bar takes its own length. The eye
+is carried along the column it has to compare. Two rows in a note come from the two
+in the note before, in order. `[Merged]{#merged .row from=stock}` names one source.
+It works for the rows of a table, and of `bars` and `dots` charts without `states`;
+those rows are blurred until they arrive. It has to be asked for, because a bar that
+turns into another says that one thing became the next: right for the steps of a
+recipe or doses of one treatment, wrong for rival methods.
+
+While a picture moves, a number that changes is not shown, since no value between
+was measured. It goes at the start, and the new one comes at the end. In a table
+column without bars the old number travels and turns into the new one on arrival.
 
 Anything else, flat or in space, is a **scene**: a module that returns the picture
 as SVG for any position, and names the positions a note can move to. It is an

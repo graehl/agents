@@ -293,7 +293,7 @@ BAR = """() => {
   const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
   const row = root.getElementById('t-error--b');
   const long = Number(row.querySelector('path').getAttribute('d').match(/h([\\d.]+)/)[1]);
-  return [long, row.querySelector('text:last-of-type').textContent];
+  return [long, row.querySelector(':scope > text').textContent];
 }"""
 
 
@@ -335,6 +335,27 @@ async def moving(context, address: str, seen: dict) -> None:
     at_rest = "() => ({})()[1] === '10.5%'".format(BAR)
     await page.wait_for_function(at_rest)
     seen["turned"] = await page.evaluate(BAR)
+    # A row that comes from another: on it at first, with no number that is neither's.
+    await page.evaluate("talk.go('steps', 1)")
+    await page.evaluate(
+        """() => {
+          const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
+          const [one, two] = ['t-one', 't-two'].map((id) => root.getElementById(id));
+          const top = (row) => row.cells[1].getBoundingClientRect().top;
+          window.copy = [];
+          const look = () => {
+            const cell = two.cells[1];
+            if (two.style.filter === 'none') copy.push([Math.round(top(two) - top(one)), cell.textContent]);
+            window.looking = requestAnimationFrame(look);
+          };
+          look();
+        }"""
+    )
+    await page.keyboard.press("ArrowRight")
+    await page.wait_for_function("copy.length > 20 && copy.at(-1)[1] === '10.0%'")
+    await page.wait_for_timeout(200)
+    seen["copied"] = await page.evaluate("cancelAnimationFrame(looking), copy")
+    await page.evaluate("talk.go('moves', 3)")
     await page.emulate_media(reduced_motion="reduce")
     await page.keyboard.press("ArrowLeft")
     await page.keyboard.press("ArrowLeft")

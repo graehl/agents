@@ -12,6 +12,7 @@ from talk_build.deck import (
     Compare,
     Deck,
     Figure,
+    arrivals,
     attributes,
     owners,
     cell_at,
@@ -179,6 +180,14 @@ def problems(deck: Deck) -> list[dict]:
                         "every cell under it, so leave one column unnamed"
                     )
                     report("error", beat, "no-cells", message)
+        coming = arrivals(beat)
+        for name, source in beat.comes_from.items():
+            if (source != "previous" and coming.get(name) != source) or not coming:
+                message = (
+                    f"from={source}: it needs rows of a table or of bars or dots, and "
+                    "notes that name the earlier row first"
+                )
+                report("error", beat, "no-source", message)
         spoken_of = {name for t in targets for name in re.split("[.:]", t)}
         spoken_of |= {
             side.id

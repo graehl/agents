@@ -56,55 +56,103 @@
   // A picture is a function of its position among its drawings, so going back plays the
   // same move backwards, and a jump shows where the move would have ended.
   const NUMBER = /-?\d+(?:\.\d+)?/g;
-  const COUNTED = /-?\d[\d,]*(?:\.\d+)?/g; // words write 1,200 where a path's comma parts two numbers
-  const places = (number) => (number.split(".")[1] ?? "").length;
-  const mix = (from, to, part, isWords) => {
-    const pattern = isWords ? COUNTED : NUMBER;
-    if (from.replace(pattern, "#") !== to.replace(pattern, "#")) return part < 0.5 ? from : to;
-    const ends = to.match(pattern) ?? [];
-    const value = (text) => Number(text.replaceAll(",", ""));
+  const mix = (from, to, part) => {
+    if (from.replace(NUMBER, "#") !== to.replace(NUMBER, "#")) return part < 0.5 ? from : to;
+    const ends = to.match(NUMBER) ?? [];
     let i = 0;
-    return from.replace(pattern, (start) => {
+    return from.replace(NUMBER, (start) => {
       const end = ends[i++];
-      if (start === end) return start;
-      const digits = isWords ? Math.max(places(start), places(end)) : 2;
-      return (value(start) + (value(end) - value(start)) * part).toLocaleString("en-US", {
-        minimumFractionDigits: isWords ? digits : 0, maximumFractionDigits: digits,
-        useGrouping: isWords && (start + end).includes(","),
-      });
+      return start === end ? start : `${+(+start + (end - start) * part).toFixed(2)}`;
     });
   };
+  // A number that changes is never shown between its two values, which nobody measured. It
+  // goes at `gone` and the new one comes at `back`, as parts of the move.
+  const swap = (text, holder, from, to, part, gone = 0, back = 1) => {
+    const FADE = 0.12;
+    text.data = part < (gone + back) / 2 ? from : to;
+    const seen = Math.max(1 - (part - gone) / FADE, 1 - (back - part) / FADE);
+    holder.style.opacity = seen >= 1 ? "" : Math.max(0, seen);
+  };
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const mover = (svg, { stops, changes, smooth, seconds }) => {
-    const nodes = [svg, ...svg.querySelectorAll("*")];
-    for (const [index, key] of changes) if (key === null && nodes[index].firstChild?.nodeType !== 3) nodes[index].prepend("");
-    let position = stops.at(-1); // the page holds the last drawing
+  // Takes put, which shows any position, from where it is to another one: at once, or in time.
+  const player = (put, position) => {
     let goal = position;
     let running = 0;
-    const put = (next) => {
-      position = next;
-      const near = smooth ? Math.floor(next) : Math.round(next);
-      const part = next - near;
-      for (const [index, key, drawings] of changes) {
-        const text = smooth && part ? mix(drawings[near], drawings[near + 1], part, key === null) : drawings[near];
-        if (key === null) nodes[index].firstChild.data = text;
-        else nodes[index].setAttribute(key, text);
-      }
-    };
-    return (state, play) => {
-      if (stops[state] === goal && (play || position === goal)) return;
+    const show = (next) => put((position = next));
+    return (to, seconds, play, done = () => {}) => {
+      if (to === goal && (play || position === goal)) return;
       cancelAnimationFrame(running);
-      goal = stops[state];
-      if (!play || calm.matches || document.hidden) return put(goal);
+      goal = to;
+      const finish = () => (show(goal), done());
+      if (!play || calm.matches || document.hidden) return finish();
       const from = position;
       const began = performance.now();
       const tick = (now) => {
         const part = Math.min(1, Math.max(0, now - began) / (seconds * 1000));
-        put(part === 1 ? goal : from + (goal - from) * (part * part * (3 - 2 * part)));
-        if (part < 1) running = requestAnimationFrame(tick);
+        if (part === 1) return finish();
+        show(from + (goal - from) * (part * part * (3 - 2 * part)));
+        running = requestAnimationFrame(tick);
       };
+      show(from);
       running = requestAnimationFrame(tick);
     };
+  };
+  const mover = (svg, { stops, changes, smooth, seconds }) => {
+    const nodes = [svg, ...svg.querySelectorAll("*")];
+    for (const [index, key] of changes) if (key === null && nodes[index].firstChild?.nodeType !== 3) nodes[index].prepend("");
+    const put = (position) => {
+      const near = smooth ? Math.floor(position) : Math.round(position);
+      const part = position - near;
+      for (const [index, key, drawings] of changes) {
+        const [from, to] = [drawings[near], smooth && part ? drawings[near + 1] : drawings[near]];
+        if (key !== null) nodes[index].setAttribute(key, from === to ? from : mix(from, to, part));
+        else swap(nodes[index].firstChild, nodes[index], from, to, from === to ? 1 : part);
+      }
+    };
+    const play = player(put, stops.at(-1)); // the page holds the last drawing
+    return (state, moving) => play(stops[state], seconds, moving);
+  };
+
+  // A row that comes from an earlier one: at 0 its marks and numbers lie on that one's,
+  // at 1 they are its own. Its name only fades in, since the name is what is not the same.
+  const ARRIVAL = 0.7; // seconds
+  const words = (node) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) if (/\d/.test(walker.currentNode.data)) return walker.currentNode;
+  };
+  const arrival = (to, from) => {
+    const puts = [];
+    const change = (start, end, set) => start !== end && puts.push((part) => set(part === 1 ? end : mix(start, end, part)));
+    if (to.tagName === "TR") {
+      // The rows are measured, not the cells: inside a blurred row a cell's place counts from the row.
+      [...to.cells].forEach((cell, i) => {
+        const other = from.cells[i];
+        if (!other || !words(cell) || !words(other) || cell.classList.contains("name")) return;
+        puts.push((part) => (cell.style.transform = part === 1 ? "" : `translateY(${(from.offsetTop - to.offsetTop) * (1 - part)}px)`));
+        const [was, is] = [other, cell].map((c) => c.querySelector(".bar"));
+        if (was && is) change(was.style.width, is.style.width, (width) => (is.style.width = width));
+        const text = words(cell);
+        const holder = make("span");
+        text.replaceWith(holder);
+        holder.append(text);
+        const [old, own] = [words(other).data, text.data];
+        // Without a bar the number is what moves: the old one goes along, and turns into the new one there.
+        if (is || old !== own) puts.push((part) => swap(text, holder, old, own, part, is ? 0 : 0.7));
+      });
+    } else {
+      const marks = (row) => [...row.querySelectorAll(":not(g)")].filter((e) => !e.closest(".name"));
+      const [was, is] = [marks(from), marks(to)];
+      if (was.length === is.length && was.every((e, i) => e.tagName === is[i].tagName))
+        is.forEach((mark, i) => {
+          for (const { name, value } of [...mark.attributes])
+            if (was[i].hasAttribute(name)) change(was[i].getAttribute(name), value, (text) => mark.setAttribute(name, text));
+          if (mark.tagName !== "text") return;
+          const [old, own] = [was[i].textContent, mark.textContent];
+          puts.push((part) => swap(mark.firstChild, mark, old, own, part));
+        });
+    }
+    for (const name of to.querySelectorAll(".name")) puts.push((part) => (name.style.opacity = part === 1 ? "" : part));
+    return player((part) => puts.forEach((put) => put(part)), 1);
   };
 
   // ---- one slide ----------------------------------------------------------
@@ -141,16 +189,44 @@
       body.append(line("details", "Details: ", links));
     }
     root.append(body);
+    const arrivals = new Map(
+      Object.entries(beat.arrivals ?? {}).map(([to, from]) => [to, arrival(root.getElementById(to), root.getElementById(from))]),
+    );
+    const leaving = new Set(); // rows on their way back
+    let last; // the click shown before this one
     const movers = Object.entries(beat.motions ?? {}).map(([id, motion]) => [id, mover(root.getElementById(id), motion)]);
     let fitted = false;
     return {
       host,
       show(click, play = false) {
-        for (const [target, state] of Object.entries(beat.states[click]))
-          for (const part of parts(root, target)) {
-            Object.assign(part.style, light[state]);
-            part.classList.toggle("marked", state === "marked");
+        for (const [target, state] of Object.entries(beat.states[click])) {
+          const look = () => {
+            for (const part of parts(root, target)) {
+              Object.assign(part.style, light[state], { transition: "" });
+              part.classList.toggle("marked", state === "marked");
+            }
+          };
+          const arrive = arrivals.get(target);
+          const was = beat.states[last]?.[target];
+          if (!arrive || (was !== "future" && state !== "future")) look();
+          else if (!play || was === state) {
+            arrive(1, 0, false);
+            look();
+          } else if (state !== "future") {
+            look();
+            parts(root, target)[0].style.transition = "none"; // the copy is there at once, not out of a blur
+            if (!leaving.delete(target)) arrive(0, 0, false);
+            arrive(1, ARRIVAL, true);
+          } else {
+            leaving.add(target);
+            arrive(0, ARRIVAL, true, () => {
+              leaving.delete(target);
+              look();
+              arrive(1, 0, false);
+            });
           }
+        }
+        last = click;
         for (const [id, move] of movers) move(beat.poses[click][id], play);
       },
       // Shrink a picture that is too tall for the slide, and let words that leave it half

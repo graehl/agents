@@ -55,6 +55,7 @@ class Chart:
     series: frozenset[str]  # the ids a note can point at
     rows: frozenset[str]  # the same for rows, and for a reference
     crowded: tuple[str, ...]  # rows with too many dots to follow
+    reference: str = ""  # the id of its reference line, which is no row
     motion: Motion | None = None  # how it moves; the svg shows its last state
     wide: float = WIDTH
 
@@ -211,12 +212,11 @@ def naming_marks(row: dict, middle: float, layout: Layout) -> list[str]:
     if note:
         marks.append(text(0, middle + 34, note, SMALL, tone="muted"))
     if layout.named:
-        return marks
+        return [f'<g class="name">{"".join(marks)}</g>']
     # Named by the chart before it. On a phone the two are stacked, and these then
     # show in the margin where that chart has its names.
-    return [
-        f'<g class="again" transform="translate({-layout.again:.0f} 0)">{"".join(marks)}</g>'
-    ]
+    away = f'transform="translate({-layout.again:.0f} 0)"'
+    return [f'<g class="name again" {away}>{"".join(marks)}</g>']
 
 
 def fitting(rows: list[dict], most: float, pitch: float) -> None:
@@ -968,6 +968,7 @@ def finish(spec: dict, layout: Layout) -> Chart:
         ids(spec.get("series")),
         ids([*(spec.get("rows") or []), *reference]),
         tuple(dict.fromkeys(name for _, crowd in drawn for name in crowd)),
+        str((spec.get("reference") or {}).get("id") or ""),
         moving(spec, svgs) if len(poses) > 1 else None,
         layout.wide,
     )

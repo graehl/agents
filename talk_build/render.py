@@ -17,6 +17,7 @@ from talk_build.deck import (
     Deck,
     DeckError,
     Figure,
+    arrivals,
     attributes,
     dom_id,
     fragments,
@@ -317,6 +318,8 @@ def slide_data(deck: Deck, html: Html) -> str:
                 "states": states,
             }
         )
+        if coming := arrivals(beat):
+            beats[-1]["arrivals"] = {dom_id(t): dom_id(s) for t, s in coming.items()}
         moving = {dom_id(f.id): f.motion.data() for f in beat.figures() if f.motion}
         if moving:
             places = [{dom_id(f): s for f, s in pose.items()} for pose in poses(beat)]

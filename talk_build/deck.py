@@ -24,6 +24,7 @@ READER = (
 REF = re.compile(r"<!--\s*(?:refs?|runs?):\s*(.*?)\s*-->", re.S)
 SPOKEN_WORDS_PER_MINUTE = 140
 SPEAKING_SHARE = 0.7  # of a slot; the rest is pauses and looking at the picture
+AHEAD = {"blur", "dim"}  # how what is still to be said looks, where the author says
 PRIORITIES = {"1": 1, "2": 2, "3": 3}  # always said, can be cut, is cut first
 # A target becomes an HTML id, a CSS selector and a script string, and "." splits
 # a figure from its part, so names keep to characters that are safe in all four.
@@ -105,6 +106,9 @@ class Beat:
     notes: list[Note] = field(default_factory=list)
     refs: list[str] = field(default_factory=list)
     names: list[str] = field(default_factory=list)  # ids on stage, in order
+    # Names on stage, and "" for the whole slide, with a word of AHEAD.
+    ahead: dict[str, str] = field(default_factory=dict)
+    comes_from: dict[str, str] = field(default_factory=dict)  # likewise, of from=
 
     def stage_blocks(self) -> list:
         return [i for i in self.stage if not isinstance(i, (Figure, Compare))]
@@ -375,6 +379,24 @@ def everywhere(beat: Beat) -> None:
                     note.targets.append(row)
 
 
+def said_of(node: dict, key: str, where: str) -> dict[str, str]:
+    """The value of this attribute for each name in a piece of the document that has it."""
+    found = {}
+    for item in walk(node):
+        if item["t"] not in ATTRIBUTED:
+            continue
+        name, _, pairs = item["c"][ATTRIBUTED[item["t"]]]
+        value = dict(pairs).get(key)
+        if value is None:
+            continue
+        if key == "ahead" and value not in AHEAD:
+            raise DeckError(f"“{where}”: ahead={value}: say blur or dim")
+        if not name:
+            raise DeckError(f"“{where}”: {key}={value} needs an id beside it")
+        found["" if item["t"] == "Header" else name] = value
+    return found
+
+
 def load(path: Path) -> Deck:
     text = path.read_text()
     tree = json.loads(pandoc(mark_tbd(text), "-f", READER, "-t", "json"))
@@ -397,6 +419,8 @@ def load(path: Path) -> Deck:
                 raise DeckError(f"“{title}”: priority={given} is not 1, 2 or 3")
             priority = PRIORITIES[given] if given else None if down else 1
             beats.append(Beat(ident, inlines, title, down, priority, refs=refs))
+            beats[-1].ahead = said_of(block, "ahead", title)
+            beats[-1].comes_from = said_of(block, "from", title)
             continue
         if not beats:
             raise DeckError("content before the first # heading")
@@ -407,6 +431,8 @@ def load(path: Path) -> Deck:
         if block["t"] == "BulletList":
             beat.notes += [note(item) for item in block["c"]]
             continue
+        beat.ahead |= said_of(block, "ahead", beat.title_text)
+        beat.comes_from |= said_of(block, "from", beat.title_text)
         side = compare(block, path.parent, beat.title_text)
         shown = side or figure(block, path.parent, beat.title_text)
         beat.stage.append(shown or block)
@@ -569,6 +595,50 @@ def columns_of_cells(beat: Beat) -> dict[str, str]:
     return found
 
 
+def arrivals(beat: Beat) -> dict[str, str]:
+    """For each row that comes from an earlier one, that one: it starts as its copy.
+
+    `from=previous` pairs the rows of a note with those of the note before, in order,
+    or all with its last one where the numbers of rows differ.
+    """
+    if not beat.comes_from:
+        return {}
+    targets, holders = beat.targets(), around(beat)
+    rows: dict[str, str] = {}  # each row with the picture or table it is in
+    for picture in beat.figures():
+        if picture.chart and not picture.motion:
+            names = picture.chart.rows - {picture.chart.reference}
+            rows |= {f"{picture.id}.{name}": picture.id for name in names}
+    for number, table in enumerate(
+        i for i in walk(beat.stage_blocks()) if i["t"] == "Table"
+    ):
+        if not lit_columns(table, targets):
+            owned = owners(table, targets)
+            rows |= {name: f"table {number}" for row in owned for name in row[0]}
+    found: dict[str, str] = {}
+    last: dict[str, list[str]] = {}  # the rows of the note before, in each picture
+    named: set[str] = set()
+    for note in beat.notes:
+        new: dict[str, list[str]] = {}
+        for target in note.targets:
+            if target in rows and target not in named:
+                new.setdefault(rows[target], []).append(target)
+        for place, group in new.items():
+            before = last.get(place, [])
+            for index, target in enumerate(group):
+                around_it = [target, *holders.get(target, []), ""]
+                says = [beat.comes_from[n] for n in around_it if n in beat.comes_from]
+                if says and says[0] != "previous":
+                    if says[0] in named and rows[says[0]] == place:
+                        found[target] = says[0]
+                elif says and before:
+                    paired = len(before) == len(group)
+                    found[target] = before[index if paired else -1]
+        named |= {target for group in new.values() for target in group}
+        last |= new
+    return found
+
+
 def poses(beat: Beat) -> list[dict[str, int]]:
     """For arrival and then each note, the state every picture that moves is in."""
     moving = {f.id: f.motion.states for f in beat.figures() if f.motion}
@@ -596,7 +666,8 @@ def lighting(beat: Beat) -> list[dict[str, str]]:
 
     A picture is taken in as one thing. All of the one that the first note is about
     is there from the start, so that the audience can begin to read it, and another
-    one is hidden until a note first points into it.
+    one is hidden until a note first points into it. `ahead=` on a slide or on one
+    thing decides otherwise: blur hides each part until its note, dim hides none.
     """
     holders = around(beat)
     named = list(dict.fromkeys(t for n in beat.notes for t in n.targets))
@@ -610,6 +681,7 @@ def lighting(beat: Beat) -> list[dict[str, str]]:
         parts = (within_picture.get(t.split(".")[0], set()) for t in targets)
         return set().union(*parts)
 
+    arriving = arrivals(beat)
     opening = pictures(next((n.targets for n in beat.notes if n.targets), []))
     cells, columns = [t for t in named if ":" in t], columns_of_cells(beat)
 
@@ -638,7 +710,13 @@ def lighting(beat: Beat) -> list[dict[str, str]]:
             return "current"
         if any(covers(note, target) for note in seen):
             return "past"
-        if drawn := pictures([target]):
+        named_here = [target, *holders.get(target, []), ""]
+        look = next((beat.ahead[n] for n in named_here if n in beat.ahead), None)
+        if target in arriving:  # it cannot come from anywhere if it is there already
+            return "future"
+        if look == "dim":
+            return "past" if now else "current"
+        if look is None and (drawn := pictures([target])):
             reached = opening.union(*(pictures(note.targets) for note in seen))
             shown = "past" if now else "current"
             return shown if drawn & reached else "future"
