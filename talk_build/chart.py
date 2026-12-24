@@ -67,6 +67,51 @@ def color(item: dict) -> str:
     return f"var(--{role})"
 
 
+# How a line of each role is drawn, so that it is told apart without its color.
+STROKES = {
+    "focus": 'stroke-width="7"',
+    "rival": 'stroke-width="5" stroke-dasharray="26 13"',
+    "context": 'stroke-width="5" stroke-dasharray="1 12"',
+    "good": 'stroke-width="3"',
+    "wrong": 'stroke-width="5" stroke-dasharray="26 12 1 12"',
+}
+
+
+def marker(item: dict, x: float, y: float, size: float = 16) -> str:
+    """A point whose shape and fill say its role, so that color only repeats it."""
+    ink, role = color(item), item.get("role", "context")
+    hollow = f'stroke-width="{size * 0.32:.1f}" style="fill:#fff;stroke:{ink}"'
+    solid = f'stroke-width="4" style="fill:{ink};stroke:#fff"'
+    if role == "focus":
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size:.1f}" {solid}/>'
+    if role == "context":
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size * 0.6:.1f}" {hollow}/>'
+    if role == "rival":
+        a = size * 0.95
+        return f'<path d="M{x:.1f} {y - a:.1f}l{a:.1f} {a:.1f}l-{a:.1f} {a:.1f}l-{a:.1f} -{a:.1f}z" {hollow}/>'
+    a = size * 0.8
+    if role == "good":
+        return f'<path d="M{x - a:.1f} {y - a:.1f}h{2 * a:.1f}v{2 * a:.1f}h-{2 * a:.1f}z" {solid}/>'
+    cross = f"M{x - a:.1f} {y - a:.1f}l{2 * a:.1f} {2 * a:.1f}m0 -{2 * a:.1f}l-{2 * a:.1f} {2 * a:.1f}"
+    return (
+        f'<path d="{cross}" stroke-width="{size * 0.8:.1f}" style="fill:none;stroke:#fff"/>'
+        f'<path d="{cross}" stroke-width="{size * 0.4:.1f}" style="fill:none;stroke:{ink}"/>'
+    )
+
+
+def distinct(series: list[dict]) -> None:
+    """A role decides a series' mark, so two of one role could not be told apart."""
+    owners: dict[str, str] = {}
+    for item in series:
+        role = item.get("role", "context")
+        if role in owners:
+            raise ChartError(
+                f"series: {owners[role]} and {item['name']} are both {role}, so they "
+                "would look the same; give one another role, or split the slide"
+            )
+        owners[role] = item["name"]
+
+
 def group(item: dict, marks: list[str]) -> str:
     ident = f' id="{escape(str(item["id"]))}"' if item.get("id") else ""
     return f"<g{ident}>{''.join(marks)}</g>"
@@ -201,6 +246,7 @@ def lines(spec: dict) -> tuple[list[str], int]:
         raise ChartError(
             "series: at most four lines can be told apart; split the slide"
         )
+    distinct(series)
     points, bands = [], []
     for item in series:
         given = item.get("points")
@@ -403,16 +449,13 @@ def lines(spec: dict) -> tuple[list[str], int]:
             edge += [(x, least) for x, least, _ in reversed(bands[i])]
             outline = "L".join(f"{px(x):.1f} {py(y):.1f}" for x, y in edge)
             band = f'<path d="M{outline}z" opacity="0.14" style="fill:{ink}"/>'
-        dots = "".join(
-            f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="9" stroke-width="4" style="fill:{ink};stroke:#fff"/>'
-            for x, y in line
-        )
+        dots = "".join(marker(item, px(x), py(y), 11) for x, y in line)
         out.append(
             group(
                 item,
                 [
                     band,
-                    f'<path d="M{path}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" '
+                    f'<path d="M{path}" {STROKES[item.get("role", "context")]} stroke-linejoin="round" stroke-linecap="round" '
                     f'style="fill:none;stroke:{ink}"/>',
                     dots,
                     labels(i),
@@ -431,6 +474,7 @@ def dots(spec: dict) -> tuple[list[str], int]:
         raise ChartError("series: each needs an id, which the rows' values name")
     if series and len(series) > 4:
         raise ChartError("series: at most four can be told apart; split the slide")
+    distinct(series or [])
 
     def seen(row: dict) -> list[tuple[dict, list[float]]]:
         """What to color each dot by, and its [value, low, high]."""
@@ -461,25 +505,46 @@ def dots(spec: dict) -> tuple[list[str], int]:
     right = WIDTH - (widest / 2 if series else widest + 56)
     pitch = min(116, (820 if series else 700) / len(rows))
     fitting(rows, left, pitch - (28 if series else 0))
-    out, top = [], 0.0
+    out, top, crowded = [], 0.0, []
 
     def px(value: float) -> float:
         return left + (value - low) / (high - low) * (right - left)
 
+    named: list[tuple[float, float]] = []
     if series:
+        # Each name with its mark, over its own dot in the first row where all fit.
+        wide = [width(item["name"], SMALL) + 34 for item in series]
+        first = {item["id"]: px(three[0]) for item, three in shown[0]}
+        wanted = [
+            first.get(item["id"], right) - w / 2
+            for item, w in zip(series, wide, strict=True)
+        ]
+        order = sorted(range(len(series)), key=wanted.__getitem__)
+        room = WIDTH - left - sum(wide)
+        gap = min(48.0, room / max(1, len(series) - 1))
         x = left
-        for item in series:
-            out.append(
-                f'<circle cx="{x + 11:.0f}" cy="24" r="11" style="fill:{color(item)}"/>'
-                + text(x + 32, 35, item["name"], SMALL)
-            )
-            x += width(item["name"], SMALL) + 80
-        top = 64
+        placed = [0.0] * len(series)
+        for i in order:
+            x = placed[i] = max(wanted[i], x)
+            x += wide[i] + gap
+        stop = float(WIDTH)
+        for i in reversed(order):
+            placed[i] = min(placed[i], stop - wide[i])
+            stop = placed[i] - gap
+        named = [(x, x + w) for x, w in zip(placed, wide, strict=True)]
     if reference:
         words = f"{reference['name']}: {number(reference['value'], unit, places)}"
         half = width(words, SMALL) / 2
         at = min(max(px(extra[0]), half), WIDTH - half)
-        out.append(text(at, top + 26, words, SMALL, tone="muted", anchor="middle"))
+        out.append(text(at, 26, words, SMALL, tone="muted", anchor="middle"))
+        if not named or any(
+            a - 24 < at + half and at - half - 24 < b for a, b in named
+        ):
+            top = 44
+    if series:
+        for item, (x, _) in zip(series, named, strict=True):
+            out.append(marker(item, x + 12, top + 16, 13))
+            out.append(text(x + 34, top + 26, item["name"], SMALL))
         top += 44
     bottom = top + pitch * len(rows)
     for t in ticks(low, high):
@@ -511,28 +576,75 @@ def dots(spec: dict) -> tuple[list[str], int]:
         if note:
             marks.append(text(0, y + 32, note, SMALL, tone="muted"))
         words = [number(three[0], unit, places) for _, three in found]
+        at = [px(three[0]) for _, three in found]
+        # Marks that would cover each other are stacked, each still at its value.
+        off, stack = [0.0] * len(found), []
+        stacks = [stack]
+        for k in sorted(range(len(found)), key=at.__getitem__):
+            if stack and at[k] - at[stack[-1]] >= 30:
+                stack = []
+                stacks.append(stack)
+            stack.append(k)
+        for stack in stacks:
+            for n, k in enumerate(stack):
+                off[k] = (n - (len(stack) - 1) / 2) * 30
+        tallest = max(map(len, stacks))
+        if series and (tallest > 2 or len(series) > 3):
+            crowded.append(row["name"])
+        main = any(item.get("role") == "focus" for item, _ in found)
+        strong = [not main or item.get("role") == "focus" for item, _ in found]
+        # Equal values of equal weight share one label.
+        labels = list(dict.fromkeys(zip(words, strong, strict=True)))
         gap = max(width(w, SMALL) for w in words) + 8
-        above = spread([px(three[0]) for _, three in found], gap, left, right)
-        for (item, (value, least, most)), word, label_x in zip(
-            found, words, above, strict=True
-        ):
+        above = dict(
+            zip(
+                labels,
+                spread(
+                    [
+                        at[list(zip(words, strong, strict=True)).index(k)]
+                        for k in labels
+                    ],
+                    gap,
+                    left,
+                    right,
+                ),
+                strict=True,
+            )
+        )
+        if series and len(found) > 1:
+            # It belongs to what the talk argues for, so it gives nothing away early.
+            owner = next(
+                (m for m, _ in found if m.get("role") == "focus"), found[-1][0]
+            )
+            marks.append(
+                f'<g data-part="{escape(str(owner["id"]))}"><path d="M{min(at):.1f} {y:.1f}H{max(at):.1f}" '
+                'stroke-width="4" style="stroke:var(--rule)"/></g>'
+            )
+        for k, (item, (value, least, most)) in enumerate(found):
+            level = y + off[k]
             mark = ""
             if least < most:
                 mark = (
-                    f'<path d="M{px(least):.1f} {y:.1f}H{px(most):.1f}" stroke-width="7" '
+                    f'<path d="M{px(least):.1f} {level:.1f}H{px(most):.1f}" stroke-width="7" '
                     f'stroke-linecap="round" opacity="0.45" style="stroke:{color(item)}"/>'
                 )
-            mark += (
-                f'<circle cx="{px(value):.1f}" cy="{y:.1f}" r="13" stroke-width="4" '
-                f'style="fill:{color(item)};stroke:#fff"/>'
-            )
+            mark += marker(item, px(value), level)
             if series:
-                mark += text(label_x, y - 24, word, SMALL, weight=600, anchor="middle")
+                mark += text(
+                    above[words[k], strong[k]],
+                    y - 28 + min(off),
+                    words[k],
+                    SMALL,
+                    weight=700 if strong[k] else 400,
+                    anchor="middle",
+                )
                 mark = f'<g data-part="{escape(str(item["id"]))}">{mark}</g>'
             else:
-                mark += text(right + 40, y + 13, word, VALUE, weight=700)
+                mark += text(right + 40, y + 13, words[k], VALUE, weight=700)
             marks.append(mark)
         out.append(group(row, marks))
+    if crowded:
+        out.append(f'<g data-crowded="{escape(", ".join(dict.fromkeys(crowded)))}"/>')
     return out, math.ceil(bottom + 56)
 
 

@@ -536,6 +536,56 @@ def test_a_slide_with_only_bullets_is_reported_blank(talk):
     assert "empty-slide" in codes(check.problems(talk_), "warning")
 
 
+def test_series_are_told_apart_without_color():
+    def bare(form: str, role: str) -> str:
+        given = "points: {1: 5, 2: 6}" if form == "lines" else "x: 0"
+        given = given if form == "lines" else ""
+        series = f"{{id: a, name: A, role: {role}{', ' * bool(given)}{given}}}"
+        rows = "" if form == "lines" else "rows: [{name: R, values: {a: 5}}]\n"
+        spec = (
+            f"form: {form}\nalt: x\ny: {{min: 0, max: 9}}\nseries: [{series}]\n{rows}"
+        )
+        if form == "dots":
+            spec = spec.replace("y: {", "scale: {")
+        return re.sub(r"var\(--[a-z]+\)", "", chart.draw(spec)[0])
+
+    for form in ("dots", "lines"):
+        assert len({bare(form, role) for role in chart.ROLES}) == len(chart.ROLES)
+
+
+def test_two_series_of_one_role_are_refused():
+    spec = """form: dots
+series: [{id: a, name: A, role: rival}, {id: b, name: B, role: rival}]
+rows: [{name: R, values: {a: 1, b: 2}}]"""
+    with pytest.raises(chart.ChartError, match="A and B are both rival"):
+        chart.draw(spec)
+
+
+def test_equal_dots_are_both_seen_and_share_a_label():
+    spec = """form: dots
+unit: "%"
+scale: {min: 0, max: 100}
+series: [{id: a, name: A}, {id: b, name: B, role: rival}, {id: c, name: C, role: focus}]
+rows: [{name: R, values: {a: 87, b: 87, c: 99}}]"""
+    svg, _ = chart.draw(spec)
+    row = svg[svg.index(">R<") :]
+    small, large = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)"', row)
+    diamond = re.search(r'<path d="M([\d.]+) ([\d.]+)l', row)
+    assert diamond[1] == small[0] and float(diamond[2]) > float(small[1])
+    line = re.search(r'<path d="M[\d.]+ ([\d.]+)H', row)
+    assert line[1] == large[1]  # the dot that stands alone stays on the row's line
+    assert len(set(re.findall(r'<text x="(\d+)"[^>]*>87%<', row))) == 1
+
+
+def test_four_series_of_dots_suggest_a_table(talk):
+    roles = ("focus", "rival", "wrong", "context")
+    series = ", ".join(f"{{id: {r}, name: {r}, role: {r}}}" for r in roles)
+    values = ", ".join(f"{r}: {n}" for n, r in enumerate(roles))
+    drawn = f"form: dots\nalt: x\nseries: [{series}]\nrows: [{{name: R, values: {{{values}}}}}]"
+    source = f'---\ntitle: T\nminutes: 1\n---\n\n# One {{#one}}\n\n```{{#c .chart}}\n{drawn}\n```\n\n- [A.]{{at="c"}}\n'
+    assert "crowded-chart" in codes(check.problems(talk(source)), "warning")
+
+
 def test_chart_part_no_note_names_is_reported(talk):
     rows = "rows: [{id: a, name: A, value: 1}, {id: b, name: B, value: 2}]"
     drawn = f"```{{#c .chart}}\nform: bars\nalt: A is less.\n{rows}\n```"

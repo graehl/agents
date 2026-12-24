@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from html import unescape
 
 from talk_build.deck import (
     CLASSES,
@@ -157,6 +158,15 @@ def problems(deck: Deck) -> list[dict]:
         for figure in figures.values():
             named = {t.split(".")[1] for t in targets if t.startswith(figure.id + ".")}
             # Parts that notes name stay hidden until named, so the others would lead.
+            crowded = figure.drawn and re.search(
+                r'data-crowded="([^"]*)"', figure.svg()
+            )
+            if crowded:
+                message = (
+                    f"{figure.id}: too many dots to follow in {unescape(crowded[1])}; "
+                    "write a table with the best value marked, or split the slide"
+                )
+                report("warning", beat, "crowded-chart", message)
             if figure.drawn and named:
                 for part in sorted(parts[figure.id] - named):
                     message = (

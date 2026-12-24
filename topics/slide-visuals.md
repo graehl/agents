@@ -136,6 +136,15 @@ A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
 - `log: true` spaces a line chart's x by ratio, for 1, 2, 4, 8 or a sweep from
   1% to 100%.
 - With several series in `dots`, point at series or at rows, not at both.
+- The role decides a series' mark, fill, line style and color, so a chart reads
+  in grayscale and you choose none of them. Two series of one role would look
+  the same and are refused.
+- Dots show how a gap varies from row to row. With four series, or values a
+  point or two apart, write a table and mark the best in each row
+  (`crowded-chart`).
+- Sort rows by what the slide claims, such as the size of the lead.
+- The slide's title says what the chart shows: "Logged loss finds planted errors
+  best on all five benchmarks", not "During training: log, prune, and retrain".
 - Quote a name that contains a comma or a colon.
 
 ## Drawing it
@@ -149,7 +158,7 @@ A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
 
 - Draw at the size it is shown (the stage is 1600 wide in these figures), with
   no text under 30 px and key numbers at 38 px or more.
-- **Label lines and bars directly, and drop the legend.** Put the final value
+- **Label lines and bars directly, with no legend.** Put the final value
   in the label: "Loss: 48%".
 - **Name the axis in words the speaker uses**: "How often a wrong label ranks
   above a right one". Keep the metric's proper name for a detour.
