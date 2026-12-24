@@ -75,3 +75,22 @@ and more honest:
   outline (claims, definitions, flat evidence matrix) -> talk troubleshooting
   (priority, one-comparison visuals, specimens, human review) -> venue paper
   draft.
+
+## 2026-12-24 — encourage assertive `[hyp]` speculation in speaker notes to prime understanding and germinate cheap tests
+
+Contributing-model: 4-neon-high
+
+- **Directive (graehl, 2026-12-24):** In a talk, speaker notes should be
+  encouraged to offer reasonable speculation/hypotheses directly and
+  assertively to prime audience intuition—unlike papers, where those belong in
+  tentative open-questions framing. Tag speculative notes compactly with
+  `[hyp]` rather than padding spoken prose with verbose disclaimers (the
+  speaker already knows how to voice a `[hyp]` tag appropriately).
+- **Experimental payoff:** Writing concrete, falsifiable hypotheses into talk
+  review repeatedly germinated cheap, decisive probes during
+  `loo-unlearn-filter` (e.g., questioning `"halfway"` spawned the `1%–100%`
+  move-back sweep revealing two regimes; questioning post-relearn step-back
+  uncovered Lao `+16.9` pt ALL and Serbian `weak40` `+5.4` pt rescues;
+  questioning autoregressive decoder vs encoder memorization spawned selective
+  move-back probes). Recording `[hyp]` directly in notes keeps those leads
+  visible so cheap confirmation/disconfirmation runs happen before paper freeze.

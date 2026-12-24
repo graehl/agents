@@ -169,6 +169,13 @@ for two screens, which needs popups, so it does not work from a YA artifact link
   for the rest yourself. If a result is worth saying, give it a row or a mark.
 - Write for the ear: "loss gets it right 92% of the time" rather than "an
   AUROC of 0.92". Name the metric in a detour.
-- Mark a guess as a guess ("My guess is..."). A listener cannot check a
-  citation while you talk.
+- **Devising hypotheses (`[hyp]`) and germinating quick tests (2026-12-24):**
+  Unlike a paper—where untested mechanisms belong in tentative open-questions
+  prose—speaker notes are encouraged to state reasonable speculation and
+  mechanistic hypotheses directly and assertively to prime audience
+  understanding. Tag those notes compactly with `[hyp]` instead of verbose
+  verbatim disclaimers ("My guess is…"); the speaker can frame a `[hyp]` line
+  naturally while speaking without cluttering the notes. Treat every `[hyp]`
+  as a seed for cheap, effective follow-up runs that can confirm or disconfirm
+  it even partially before paper freeze.
 - Titles are full claims a listener could disagree with.
