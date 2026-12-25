@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="32pt" height="19pt" viewBox="0 0 32 19">
+<defs>
+<clipPath id="clip_0">
+<path transform="matrix(1,0,0,-1,0,19)" d="M0 0H32V19H0Z"/>
+</clipPath>
+<path id="font_1_2" d="M.3919983 0V.7001953H.27900697C.274999 .6735942 .2666626 .6513112 .2539978 .63334658 .24133301 .615392 .22583008 .6009267 .20748902 .58995059 .18915813 .57898458 .16849263 .57133486 .14549256 .56700137 .12249247 .56267806 .09866333 .56085208 .07400513 .56152346V.45410157H.25V0H.3919983Z"/>
+<path id="font_1_1" d="M.05999756 .15429688V0H.21699524V.15429688H.05999756Z"/>
+</defs>
+<g clip-path="url(#clip_0)">
+<path transform="matrix(1,0,0,-1,0,19)" d="M2 16H29C30.10457 16 31 15.10457 31 14V4C31 2.895431 30.10457 2 29 2H2C.8954305 2 0 2.895431 0 4V14C0 15.10457 .8954305 16 2 16ZM2 16" fill="#666666"/>
+<use data-text="1" xlink:href="#font_1_2" transform="matrix(14,0,0,-14,6.1430056,14.935059)" fill="#fcffff"/>
+<use data-text="." xlink:href="#font_1_1" transform="matrix(14,0,0,-14,13.927002,14.935059)" fill="#fcffff"/>
+<use data-text="1" xlink:href="#font_1_2" transform="matrix(14,0,0,-14,17.819,14.935059)" fill="#fcffff"/>
+</g>
+</svg>
