@@ -7596,3 +7596,19 @@ Contributing-model: opus-5.6
   marker when the range is contiguous, so they are not reviewed twice.
 - **Status** — `assumed`; the cross-vendor route has not completed a review
   under this rule yet.
+
+## 2026-12-25 — first cross-vendor review after implementing
+
+Contributing-model: opus-5.6
+
+- **Observed** — Codex `gpt-6.2-sol` at high effort reviewed `79eff374`, which
+  Opus 5.6 wrote and a fresh Opus subagent had reviewed as a patch. Sol reported
+  five blockers and four advisories; each held up against the code and none was
+  in either Opus report. Several were older than the commit: a scene's changing
+  `<style>` reaching the whole page, estimates winning in charts of several
+  series. One commit, so it says nothing of how often the vendors differ, or
+  how much a third pass by any model would have found.
+- **Tool** — `ya-v0 new --wait-timeout` ended with exit 11 on a busy server
+  while the review went on; the procedure now says to follow it again.
+- **Status** — the route works end to end; its value is `assumed` beyond this
+  case.

@@ -534,7 +534,10 @@ commits), with each finding reproduced where possible, and says to change no
 tracked file, commit nothing, and start no agents. Leave out your own doubts
 and conclusions, which would anchor the reviewer.
 
-5. Confirm each finding against the code before acting on it. Then
+5. The command may end before the review does: exit 11 or 13 is only the
+   watching that stopped. `ya-v0 read <sessionId>` shows `activity`; while it is
+   `working`, go on with `ya-v0 follow <sessionId>`.
+6. Confirm each finding against the code before acting on it. Then
    `ya-v0 stop <sessionId>`.
 
 If the launch fails, or the turn ends on a login, usage limit or refusal, stop
