@@ -7586,6 +7586,10 @@ Contributing-model: opus-5.6
 - **Scope (user, same day)** — "exploratory includes throwaway scripting to
   achieve job control, edit, other routine computer use".
 - **Timing (user, same day)** — "this sort of review can precede commit".
+- **Stopping (user, 2026-12-25)** — asked whether fixes made for a review need
+  a review of their own, with "only if they are themselves significant"
+  proposed: "agree, we don't want an infinite loop". The first use had gone two
+  rounds; the second did find two blockers in the fixes to the first.
 - **Traces** — a delegated worker that reviews its own part would nest agents:
   left to the parent. A trivial fix or exploratory prototype: outside the
   rule. `review-due` firing on the same commits: `harsh-review` advances its
