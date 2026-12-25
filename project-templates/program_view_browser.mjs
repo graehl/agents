@@ -187,6 +187,65 @@ try {
 	await since.fill("7d");
 	await blur();
 	await sinceHelp.waitFor({ state: "hidden" });
+	// Back and reload return to the view the reader left, though the URL still
+	// names a program that view leaves out.
+	await page.evaluate(() => {
+		location.hash = "#program-research-mt";
+	});
+	await page.getByRole("button", { name: "A–Z", exact: true }).click();
+	await page.getByRole("button", { name: "Flat", exact: true }).click();
+	await since.fill("2w");
+	await since.press("Enter");
+	await solo.click({ button: "right" });
+	const program = page.locator("details.program").first();
+	const wasOpen = await program.evaluate((d) => d.open);
+	await program.locator(":scope > summary h2, :scope > summary").first().click({
+		position: { x: 5, y: 5 },
+	});
+	assert.equal(await program.evaluate((d) => d.open), !wasOpen);
+	const view = () =>
+		page.evaluate(() => ({
+			checked: [...document.querySelectorAll(".kind-controls :checked")].map(
+				(i) => i.value,
+			),
+			shown: [
+				...new Set(
+					[...document.querySelectorAll("details.kind:not([hidden])")].map(
+						(d) => d.dataset.kind,
+					),
+				),
+			],
+			pressed: [
+				...document.querySelectorAll('.segmented [aria-pressed="true"]'),
+			].map((b) => b.textContent),
+			since: document.querySelector("#browser-since").value,
+			search: document.querySelector("#browser-search").value,
+			summary: document.querySelector(".view-status").textContent,
+			programs: [...document.querySelectorAll("details.program")].map((d) => [
+				d.id,
+				d.open,
+			]),
+		}));
+	const settled = () =>
+		page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+	const leaveAndReturn = async () => {
+		await page.goto("about:blank");
+		await page.goBack();
+		await settled();
+	};
+	let left = await view();
+	assert.deepEqual(left.checked, ["Documents"]);
+	assert.deepEqual(left.shown, ["Documents"]);
+	assert.deepEqual(left.pressed, ["A–Z", "Flat"]);
+	await leaveAndReturn();
+	assert.deepEqual(await view(), left);
+	await page.reload();
+	await settled();
+	assert.deepEqual(await view(), left);
+	await box.fill("extra");
+	left = await view();
+	await leaveAndReturn();
+	assert.deepEqual(await view(), left);
 	assert.deepEqual(errors, []);
 } finally {
 	await browser.close();

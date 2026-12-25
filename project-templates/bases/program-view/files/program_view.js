@@ -2,6 +2,7 @@
   const dayMs = 864e5;
   const defaultCutoffDays = 7;
   const rowsBeforeMore = 4;
+  let cutoffText = `${defaultCutoffDays}d`;
   let cutoff = Date.now() - defaultCutoffDays * dayMs;
   let expandAll = false;
   const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -139,6 +140,7 @@
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.value = kind;
+    checkbox.autocomplete = "off"; // the saved view restores it, not the browser
     checkbox.addEventListener("change", () => {
       if (checkbox.checked) {
         hiddenKinds.delete(kind);
@@ -355,11 +357,53 @@
       : "";
     for (const checkbox of kindControls.querySelectorAll("input"))
       checkbox.checked = !hiddenKinds.has(checkbox.value);
+    for (const b of controls.querySelectorAll("[data-order]"))
+      b.ariaPressed = b.dataset.order === order;
+    for (const b of controls.querySelectorAll("[data-grouping]"))
+      b.ariaPressed = (b.dataset.grouping === "flat") === flat;
     controls.querySelector("[data-action=expand]").textContent = expandAll
       ? "Collapse all items"
       : "Expand all items";
     main.querySelector(".view-status").textContent =
       `${order === "newest" ? "Newest first" : "A–Z"} · ${flat ? "flat list" : "nested"} · ${query ? "search results" : expandAll ? "all items expanded" : "older items collapsed"}`;
+    scheduleSave();
+  }
+  // The view is kept in this history entry, so Back and reload return to it.
+  let saveTimer;
+  function saveView() {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    const programView = {
+      order,
+      flat,
+      query: search.value,
+      since: cutoffText,
+      expandAll,
+      hiddenKinds: [...hiddenKinds],
+      collapsedKinds: [...collapsedKinds],
+      openPrograms: programs
+        .filter((p) => (beforeSearch ? beforeSearch.get(p.id) : p.node.open))
+        .map((p) => p.id),
+    };
+    history.replaceState({ ...history.state, programView }, "");
+  }
+  // Delayed because browsers limit how often a page may replace its state.
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveView, 150);
+  }
+  function restoreView(view) {
+    since.value = view.since;
+    applyCutoff();
+    ({ order, flat, expandAll } = view);
+    for (const kind of view.hiddenKinds) hiddenKinds.add(kind);
+    for (const kind of view.collapsedKinds) collapsedKinds.add(kind);
+    const open = new Set(view.openPrograms);
+    for (const p of programs) p.node.open = open.has(p.id);
+    search.value = view.query;
+    query = search.value.trim().toLocaleLowerCase();
+    renderSessions();
+    render();
   }
   function parseCutoff(value) {
     const duration = value.trim().match(/^(\d+(?:\.\d+)?)([hdw]?)$/i);
@@ -422,6 +466,7 @@
       return;
     }
     cutoff = next;
+    cutoffText = since.value;
     expandAll = false;
     range.value = Math.max(1, Math.min(90, (Date.now() - cutoff) / dayMs));
     feedback.textContent = `Now: since ${new Date(cutoff).toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -449,8 +494,6 @@
     if (button.dataset.order || button.dataset.grouping) {
       if (button.dataset.order) order = button.dataset.order;
       else flat = button.dataset.grouping === "flat";
-      for (const b of button.parentElement.children)
-        b.setAttribute("aria-pressed", b === button);
       render();
     }
     if (button.dataset.action === "expand") {
@@ -513,7 +556,7 @@
     if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       const id = a.hash.slice(1);
-      history.replaceState(null, "", a.hash);
+      history.replaceState(history.state, "", a.hash);
       reveal(id);
     }
   });
@@ -605,10 +648,20 @@
   });
   document.addEventListener("scroll", hidePreview, true);
   window.addEventListener("resize", hidePreview);
-  since.value = `${defaultCutoffDays}d`;
-  applyCutoff();
-  window.addEventListener("pageshow", () => {
-    if (location.hash)
+  const savedView = history.state?.programView;
+  if (savedView) restoreView(savedView);
+  else {
+    since.value = cutoffText;
+    applyCutoff();
+  }
+  host.addEventListener("toggle", scheduleSave, true);
+  window.addEventListener("pagehide", () => {
+    if (saveTimer) saveView();
+  });
+  // A returning reader keeps the restored view and scroll position; revealing
+  // the hash's program again could undo their filter.
+  window.addEventListener("pageshow", (event) => {
+    if (location.hash && !savedView && !event.persisted)
       requestAnimationFrame(() => reveal(location.hash.slice(1)));
   });
 })();

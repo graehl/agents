@@ -88,8 +88,8 @@ BROWSER_CONTROLS = """
 <button type="button" data-grouping="nested" aria-pressed="true">Nested</button>
 <button type="button" data-grouping="flat" aria-pressed="false">Flat</button></div></div>
 <div class="with-help"><div class="age-row"><label class="control-label" for="browser-since">Collapse items older than</label>
-<input type="text" name="since" id="browser-since" aria-describedby="since-help since-date"></div>
-<div class="range-row"><span>1d</span><input type="range" min="1" max="90" aria-label="Days to keep expanded"><span>90d</span></div>
+<input type="text" name="since" id="browser-since" autocomplete="off" aria-describedby="since-help since-date"></div>
+<div class="range-row"><span>1d</span><input type="range" autocomplete="off" min="1" max="90" aria-label="Days to keep expanded"><span>90d</span></div>
 <div class="help-panel" role="tooltip" hidden><dl id="since-help">
 <dt>12h, 7d, 2w</dt><dd>hours, days or weeks ago</dd>
 <dt>11-01</dt><dd>since that date this year</dd>
