@@ -459,9 +459,11 @@ hand-started sessions.
     [--idempotency-key <key>] [--detach] [--wait-timeout <s>] [--no-block-exit]`
   - `follow <sessionId> [--after <cursor>] [--timeout <s>] [--no-block-exit]`
   - `read <sessionId> [--limit N] [--tail-compactions N]`
-  - `scope <sessionId> [--max-chars N]`: what a session was asked to do (all its
-    user messages, latest compaction summary and reply, transcript path); an
-    older server returns 404
+  - `scope <sessionId>`: brings the session's readable conversation file on the
+    server's host up to date and prints its path, with the user's first and
+    latest messages and the native transcript path. The file has everything both
+    sides said and the transcript line of each item; Claude, Codex and Pi only.
+    An older server returns 404
   - `receipt <receiptId> [--follow] [--timeout <s>]`
 - Control: `requests <sessionId>`,
   `respond <sessionId> <requestId> --allow|--deny`, `inputs <sessionId>`,
