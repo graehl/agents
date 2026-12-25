@@ -241,8 +241,9 @@ def draw_bars(
         long = longest * value / denom
         if column in refs:
             ref_pos = longest * refs[column][0] / denom
+            wrap_w = max(long, ref_pos) + 0.2
             bar = (
-                f'<span class="bar-wrap">'
+                f'<span class="bar-wrap" style="min-width:{wrap_w:.2f}em">'
                 f'<i class="bar" style="width:{long:.2f}em"></i>'
                 f'<i class="bar-ref" style="left:{ref_pos:.2f}em"></i>'
                 f"</span>"

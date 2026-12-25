@@ -295,11 +295,18 @@ def group_header_marks(
     return marks
 
 
-def row_collisions(rows: list[dict], pitch: float) -> list[str]:
+def row_collisions(
+    rows: list[dict], pitch: float, slots: tuple[int, ...] = ()
+) -> list[str]:
     """Flag rows whose note subtitle nearly collides with the next row's label."""
+    ordered = (
+        [rows[i] for i in sorted(range(len(rows)), key=slots.__getitem__)]
+        if slots
+        else rows
+    )
     tight: list[str] = []
-    for i, row in enumerate(rows[:-1]):
-        if (row.get("group") or "") != (rows[i + 1].get("group") or ""):
+    for i, row in enumerate(ordered[:-1]):
+        if (row.get("group") or "") != (ordered[i + 1].get("group") or ""):
             continue
         needed = 86.0 if row.get("note") else 50.0
         if pitch < needed:
@@ -402,7 +409,7 @@ def bars(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[st
         0,
         f'<path d="M{left:.0f} {start}V{y:.0f}" stroke-width="2" style="stroke:var(--rule)"/>',
     )
-    return out, math.ceil(y + 8), [], row_collisions(rows, pitch)
+    return out, math.ceil(y + 8), [], row_collisions(rows, pitch, layout.slots)
 
 
 def spread(wanted: list[float], gap: float, low: float, high: float) -> list[float]:
@@ -907,10 +914,11 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[st
         for k, (item, (value, least, most)) in enumerate(found):
             level = y + off[k]
             mark = ""
-            if least < most:
+            if least < most or layout.first is not None:
+                r_op = "0.45" if least < most else "0"
                 mark = (
                     f'<path d="M{px(least):.1f} {level:.1f}H{px(most):.1f}" stroke-width="7" '
-                    f'stroke-linecap="round" opacity="0.45" style="stroke:{color(item)}"/>'
+                    f'stroke-linecap="round" opacity="{r_op}" style="stroke:{color(item)}"/>'
                 )
             began = (layout.first or {}).get(
                 (row.get("id"), item.get("id") if series else None)
@@ -944,7 +952,7 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[st
         out,
         math.ceil(bottom + 56),
         crowded,
-        row_collisions(rows, pitch - (28 if series else 0)),
+        row_collisions(rows, pitch - (28 if series else 0), layout.slots),
     )
 
 
@@ -1040,14 +1048,14 @@ def pareto(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[
     def log_ticks(lo: float, hi: float) -> list[float]:
         p0, p1 = math.floor(math.log10(lo)), math.ceil(math.log10(hi))
         cands = [
-            round(m * (10**p), 10)
+            m * (10.0**p)
             for p in range(p0, p1 + 1)
             for m in (1, 2, 5)
-            if lo - 1e-9 <= m * (10**p) <= hi + 1e-9
+            if lo * (1 - 1e-9) <= m * (10.0**p) <= hi * (1 + 1e-9)
         ]
         if len(cands) < 3:
-            return ticks(lo, hi)
-        return [int(t) if float(t).is_integer() else t for t in cands]
+            return [lo, math.sqrt(lo * hi), hi]
+        return [int(t) if t >= 1 and float(t).is_integer() else t for t in cands]
 
     marks_y = log_ticks(y_lo, y_hi) if y_log else ticks(y_lo, y_hi)
     marks_x = log_ticks(x_lo, x_hi) if x_log else ticks(x_lo, x_hi)
@@ -1231,6 +1239,8 @@ def pareto(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[
                     + "</g>"
                 )
             out.append(group(iso, imarks))
+        elif iso.get("id"):
+            out.append(group(iso, []))
 
     # Pareto frontier step-line
     pts_meta = [
@@ -1523,7 +1533,7 @@ def waterfall(
         x0 = cx - bar_w / 2
         y_start = (
             py(0.0)
-            if (is_tot and low < 0 < high)
+            if (is_tot and low <= 0 <= high)
             else (bottom if is_tot else py(prior))
         )
         y_end = py(accu)
@@ -1630,16 +1640,13 @@ def slope(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[s
 
     pad_v = (high - low) * 0.06 if "min" not in scale and "max" not in scale else 0.0
     lo_d, hi_d = low - pad_v, high + pad_v
-    left_lbl_w = max(
-        width(f"{r['name']}  {number(p[0], unit, places)}", SMALL)
-        for r, p in zip(rows, pairs, strict=True)
+    widest_val = max(
+        width(number(v, unit, places), SMALL) for v in (*every, *layout.printed)
     )
-    right_lbl_w = max(
-        width(f"{number(p[1], unit, places)}  {r['name']}", SMALL)
-        for r, p in zip(rows, pairs, strict=True)
-    )
-    x0 = min(left_lbl_w + 36, wide * 0.36)
-    x1 = wide - min(right_lbl_w + 36, wide * 0.36)
+    widest_name = max(width(r["name"], SMALL) for r in rows)
+    lbl_w = widest_name + widest_val + width("  ", SMALL)
+    x0 = min(lbl_w + 36, wide * 0.36)
+    x1 = wide - min(lbl_w + 36, wide * 0.36)
     top, bottom = 74.0, max(440.0, 74.0 + len(rows) * 76.0)
 
     def py(v: float) -> float:
@@ -1878,7 +1885,7 @@ def stacked(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list
                 f'style="fill:{fill_t}">{escape(lbl)}</text></g>'
             )
         out.append(group(row, marks))
-    return out, math.ceil(bottom + 24), [], row_collisions(rows, pitch)
+    return out, math.ceil(bottom + 24), [], row_collisions(rows, pitch, layout.slots)
 
 
 def read(source: str) -> dict:
@@ -2265,7 +2272,7 @@ def finish(spec: dict, layout: Layout) -> Chart:
     return Chart(
         svgs[-1],
         str(spec.get("alt") or ""),
-        ids(spec.get("series")),
+        frozenset() if spec["form"] == "slope" else ids(spec.get("series")),
         ids([*(spec.get("rows") or []), *reference]),
         tuple(dict.fromkeys(name for _, crowd, _ in drawn for name in crowd)),
         str((spec.get("reference") or {}).get("id") or ""),
@@ -2350,6 +2357,7 @@ def draw_together(
     also: list[float] = []
     written: list[float] = []
     across, trail = None, 0.0
+    shared_neg, shared_pos = 0.0, 0.0
     if (
         len(forms) == 1
         and not own_scales
@@ -2372,13 +2380,36 @@ def draw_together(
                 raise ChartError(
                     "compare: stacked charts differ in mode; mark the block .own-scales"
                 )
-            if (specs[0].get("mode") or "parts") == "parts":
+            mode = specs[0].get("mode") or "parts"
+            if mode == "parts":
                 for spec in specs:
                     given = spec.get("max")
                     if given is not None:
                         ends.append(given)
                 for spec in specs:
                     spec["max"] = max(ends)
+            elif mode == "diverging":
+                for poses in posing:
+                    for pose, _ in poses:
+                        sids = [s["id"] for s in pose["series"]]
+                        n_s = len(sids)
+                        mid_i = n_s // 2 if n_s % 2 == 1 else -1
+                        for row in pose["rows"]:
+                            vals = [
+                                reals([row["values"][sid]], f"{row['name']}.{sid}")[0]
+                                for sid in sids
+                            ]
+                            tot = sum(vals) or 1.0
+                            if pose.get("unit") == "%" and abs(tot - 100.0) > 1.5:
+                                vals = [100.0 * v / tot for v in vals]
+                            if mid_i >= 0:
+                                neg = vals[mid_i] / 2.0 + sum(vals[:mid_i])
+                                pos = vals[mid_i] / 2.0 + sum(vals[mid_i + 1 :])
+                            else:
+                                neg = sum(vals[: n_s // 2])
+                                pos = sum(vals[n_s // 2 :])
+                            shared_neg = max(shared_neg, neg)
+                            shared_pos = max(shared_pos, pos)
         else:
             for spec in specs:
                 given = spec.get(key)
@@ -2429,6 +2460,8 @@ def draw_together(
                 over=any(s.get("reference") for s in specs if s["form"] != "lines"),
                 heading=head,
                 also=tuple(also),
+                also_neg=shared_neg,
+                also_pos=shared_pos,
                 printed=tuple(written),
                 column=0 if once and index else column,
                 again=column,

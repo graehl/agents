@@ -1883,3 +1883,66 @@ def test_tier1_edge_cases_and_regressions(talk):
 
     leak_check = "---\ntitle: T\n---\n\n# A {#a}\n\n[secret]{.bars ref='/private/run.json'}\n\n- N.\n\n<!-- ref: t -->\n"
     assert "/private/run.json" not in render.page(talk(leak_check))
+
+    # 7. Diverging stacked draw_together shares bounds so equal values have equal widths
+    d1 = (
+        "form: stacked\nmode: diverging\nalt: A.\nunit: '%'\n"
+        "series: [{id: l, name: L, role: wrong}, {id: w, name: W, role: good}]\n"
+        "rows: [{name: R, values: {l: 20, w: 80}}]\n"
+    )
+    d2 = (
+        "form: stacked\nmode: diverging\nalt: B.\nunit: '%'\n"
+        "series: [{id: l, name: L, role: wrong}, {id: w, name: W, role: good}]\n"
+        "rows: [{name: R, values: {l: 80, w: 20}}]\n"
+    )
+    c1, c2 = chart.draw_together([d1, d2])
+    w_80_a = float(re.search(r'data-part="w"><rect[^>]*width="([\d.]+)"', c1.svg)[1])
+    w_80_b = float(re.search(r'data-part="l"><rect[^>]*width="([\d.]+)"', c2.svg)[1])
+    assert abs(w_80_a - w_80_b) < 2.0
+
+    # 8. Negative waterfall total anchored at y=0 when y.max == 0
+    neg_wf = chart.draw(
+        "form: waterfall\nalt: A.\ny: {min: -10, max: 0}\n"
+        "rows: [{id: a, name: Start, value: -10, total: true}]\n"
+    )
+    h_neg = float(re.search(r'<rect[^>]*height="([\d.]+)"', neg_wf.svg)[1])
+    assert h_neg > 100.0
+
+    # 9. Small positive pareto log values (1e-12) do not crash, and off-plot iso emits target
+    tiny_p = chart.draw(
+        "form: pareto\nalt: A.\nx: {log: true}\n"
+        "iso: [{id: iso_off, slope: 0, through: [1.0e-12, 999]}]\n"
+        "rows: [{name: A, x: 1.0e-12, y: 1}, {name: B, x: 2.0e-12, y: 2}]\n"
+    )
+    assert 'id="iso_off"' in tiny_p.svg
+
+    # 10. Dumbbell range widening from zero preserves DOM invariance
+    widening = chart.draw(
+        "form: dumbbell\nalt: A.\nseries: [{id: a, name: A, role: rival}, {id: b, name: B, role: focus}]\n"
+        "rows: [{id: r, name: R, values: {a: [10, 10, 10], b: [20, 20, 20]}}]\n"
+        "states:\n  spread: {r: {a: [11, 10, 12]}}\n"
+    )
+    assert widening.motion is not None
+
+    # 11. Grouped bars work cleanly and focus-dimmed catches span inside dimmed parent card
+    gbars = chart.draw(
+        "form: bars\nalt: A.\nrows:\n"
+        "  - {group: G1, name: A, value: 10}\n"
+        "  - {group: G1, name: B, value: 20}\n"
+    )
+    assert gbars.svg.count(">G1<") == 1
+
+    parent_dim = (
+        "---\ntitle: T\n---\n\n# A {#a}\n\n"
+        "::: {#card1 .card}\n[Win]{#win .focus}\n:::\n\n"
+        "::: {#card2 .card}\nRival\n:::\n\n"
+        '- [First.]{at="card1"}\n- [Second.]{at="card2"}\n\n<!-- ref: t -->\n'
+    )
+    assert "focus-dimmed" in codes(check.problems(talk(parent_dim)), "warning")
+
+    # 12. .bars ref= sets min-width so ref=100% does not spill out of its cell
+    wide_ref = (
+        "---\ntitle: T\n---\n\n# A {#a}\n\n| M | [Score]{.bars ref=100%} |\n|:--|:--|\n"
+        "| [x]{#x .row} | 1% |\n\n- [X.]{at='x'}\n\n<!-- ref: t -->\n"
+    )
+    assert 'class="bar-wrap" style="min-width:' in render.page(talk(wide_ref))

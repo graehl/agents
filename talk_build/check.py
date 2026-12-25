@@ -13,6 +13,7 @@ from talk_build.deck import (
     Deck,
     DeckError,
     Figure,
+    around,
     arrivals,
     attributes,
     cell_at,
@@ -272,8 +273,20 @@ def problems(deck: Deck) -> list[dict]:
                         focus_targets.add(f"{figure.id}.{fid}")
             if focus_targets:
                 final = lighting(beat)[-1]
-                dimmed = sorted(t for t in focus_targets if final.get(t) == "past")
-                active = any(final.get(t) == "current" for t in focus_targets)
+                holders = around(beat)
+
+                def effective_state(target: str) -> str | None:
+                    if target in final:
+                        return final[target]
+                    for anc in holders.get(target, []):
+                        if anc in final:
+                            return final[anc]
+                    return None
+
+                dimmed = sorted(
+                    t for t in focus_targets if effective_state(t) == "past"
+                )
+                active = any(effective_state(t) == "current" for t in focus_targets)
                 if dimmed and not active:
                     report(
                         "warning",
