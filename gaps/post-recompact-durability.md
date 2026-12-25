@@ -25,7 +25,8 @@ still only partially validated in value per token.
 
 1. **Short-term:** Segment compiled boots at `<=24 KB` per part in
    `scripts/build-boot` (respecting `agy`'s 24 KB per-file cap and safely
-   under Codex's 32 KiB project-doc default): deliver `agy` overflow parts as
+   under Codex's 32 KiB project-doc default, which `66c42945` found does not
+   bound its global boot, now one file again): deliver `agy` overflow parts as
    additional rule files in a global plugin (`~/.gemini/config/plugins/`) so
    every chunk loads without truncation, and emit explicit continuation
    pointers for harnesses that only auto-load a single file.

@@ -117,6 +117,8 @@ targets structural practices that frontier models rarely enforce unprompted:
   (3 segments under `agy`'s 24,000 B per-file cap)
 - Compiled `AGENTS.boot.codex.md` (+ `.part-2..4`): **79,915 B**
   (4 segments under 24,000 B; Codex native single-file cap is 32 KiB)
+  - Correction 2026-12-25: that cap bounds project files, not the global boot,
+    which is one file again since `66c42945`.
 
 ### Expected-value triage & relocation targets
 

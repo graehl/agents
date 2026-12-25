@@ -60,6 +60,9 @@ tool-free probe. Check delivery with `agy plugin validate
 has also compiled to two parts since `d3a91809`, so the single-file statements
 above are historical.
 
+**Corrected 2026-12-25 (opus-5.6):** Codex's boot is one file again since
+`66c42945`: the 32 KiB limit bounds project files, not the global one.
+
 **Remaining (optional follow-up):** If `AGENTS.user.md` § GPU Spot workers is
 compressed to a pointer into `topics/cloud-gpu.md`, `AGENTS.boot.agy.md` drops
 back below 24 KB single-file with zero segmentation.
