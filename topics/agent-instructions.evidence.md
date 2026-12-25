@@ -7683,3 +7683,24 @@ Contributing-model: 4-neon
      blocker first.
 - **Status** — `assumed`; cross-harness compliance and YA wake integration to
   be verified once YA implements `[YA-DONE]` parsing (`~/ya/gaps/sketches/ya-done-formal-completion-wake.md`).
+
+
+## 2026-12-25 — exempt project boss sessions from raw `[YA-ASK]` / `[YA-DONE]` blocks
+
+Contributing-model: 4-neon
+
+- **Incident (user-directed)** — a project boss session emitted raw
+  `[YA-ASK mode=async]` and `[YA-DONE scope=step]` blocks in its user-facing
+  reply because Antigravity lacks `request_user_input_async` and the global
+  rule did not exempt bosses. The user flagged this directly: *"bosses do not
+  ask questions this way; they use standard facilities."*
+- **Change** — narrowed both `## Surfacing questions and direction requests`
+  and `## Signaling task completion` in `AGENTS.global.md` so project boss
+  sessions never emit `[YA-ASK]` or `[YA-DONE]` blocks (bosses use standard
+  question tools `AskUserQuestion` / `ask_question` or plain prose, and have
+  no supervising boss above them).
+- **Trace** — a project boss needing a decision invokes `ask_question` /
+  `AskUserQuestion` (or plain prose for quick yes/no) with no raw tag noise;
+  a worker session under a boss still emits `[YA-ASK]` / `[YA-DONE]` when no
+  native tool fits.
+- **Status** — `assumed`.
