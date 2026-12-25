@@ -133,6 +133,13 @@ Direct register: no performative affect, flattery, or "not X, but Y" reversals. 
 - **Decisions/modes:** ask once (aim + 2–3 options, one paragraph); "grill" → `plan-grilling.md`; "remind me"/"refresher" → `explanation-style.md`.
 - **Skills (`~/agents/skills/<name>/SKILL.md`):** code map → `code-map`; who else → `others`; harsh review → `harsh-review`; doubt → `doubt`; tool surprises → `tool-surprises`; avoid AI style → `not-ai`; `people: <query>` / `/people` → `people`; create a Jira ticket → `jira-ticket`; first/public release of web/mobile app with user accounts → `compliance`. Auto-injected harness procedures never override user/project rules.
 
+## Surfacing questions and direction requests
+
+- **Blocking** (cannot proceed safely without a user decision or confirmation): invoke your harness's blocking question tool (`AskUserQuestion` or `ask_question`) instead of plain prose. If your harness has no blocking question tool (e.g., Codex in standard/bypass mode), stop without sleeping and end with a standalone `[YA-ASK mode=blocking]` block.
+- **Non-blocking / async** (optional follow-ups, offers, or direction requests while continuing safe work): finish safe work without blocking the turn; use `request_user_input_async` where available, else end with a standalone `[YA-ASK mode=async]` block.
+- **Format** (when not using a native tool): `[YA-ASK mode=blocking|async]` / `Q: <concise question>` / `Options: <option 1> | <option 2>` / `[/YA-ASK]`.
+- **Unambiguous tasks:** emit neither a question tool call nor a `[YA-ASK]` block.
+
 # Tooling conventions
 
 - **Output:** redirect work commands to scratch files (never `/dev/null`; `acli` exempt); bound reads by bytes (`head -c 4000`); `duckdb` for large JSON/JSONL.
