@@ -21,6 +21,12 @@ launch cwd with every character but ASCII letters and digits replaced by `-`
 Use top-level ISO-8601 `timestamp` for elapsed time; `queued-anchor` handles
 queued-message timing (see `topics/helper-scripts.md`).
 
+## Launching other models
+
+When you choose another provider's model, even for a trivial test, list what it
+offers now and take the newest at that price: `gemini-helium`, not
+`gemini-4-hydrogen` (same price).
+
 ## Waits and continuation
 
 An optional steering pause needs an absolute deadline and a supported scheduled

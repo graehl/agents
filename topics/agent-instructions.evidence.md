@@ -7639,3 +7639,18 @@ Contributing-model: opus-5.6
   Antigravity `gemini-4-hydrogen`, told to use no tools, both quoted the
   supplement's `ya-artifact grant` command. Copilot was checked only by its
   built file. The effect on behaviour is `assumed`.
+
+## 2026-12-25 — Claude launched a superseded Gemini at the same price
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — a one-line reminder in `AGENTS.claude.md`,
+  because so far only Claude has done this.
+- **Observed** — an Opus 5.6 session ran the boot check of the entry above on
+  `gemini-4-hydrogen` with `gemini-helium` available. No instruction named
+  Hydrogen for it; `~/draft/AGENTS.md` already names Helium as the replacement.
+- **Checked** — Pi's catalog of 2026-12-25 (Copilot route) prices both at $1.50
+  in and $7.50 out per million tokens; `agy models` lists both.
+- **Why the global rule missed it** — "Unversioned model names" covers a name
+  the user gives, not a model the agent picks itself.
+- **Status** — `assumed`.
