@@ -14,7 +14,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from talk_build import chart
+from talk_build import chart, diagram, diff
 from talk_build.motion import SCENE, Motion, MotionError, scene
 
 READER = (
@@ -30,7 +30,7 @@ PRIORITIES = {"1": 1, "2": 2, "3": 3}  # always said, can be cut, is cut first
 # a figure from its part, so names keep to characters that are safe in all four.
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
 LOOKS = {"quiet", "outline", "mark", "big", "sub", "label", "card", "columns"}
-LOOKS |= {"compare", "own-scales", "estimated"}
+LOOKS |= {"compare", "own-scales", "estimated", "d2", "diff", "magic-move"}
 TABLE_MARKS = {"row", "col", "bars", "apart"}
 OLD_LOOKS = {"card-muted"} | {
     f"{kind}-{name}"
@@ -111,7 +111,14 @@ class Beat:
     comes_from: dict[str, str] = field(default_factory=dict)  # likewise, of from=
 
     def stage_blocks(self) -> list:
-        return [i for i in self.stage if not isinstance(i, (Figure, Compare))]
+        return [
+            i
+            for i in self.stage
+            if not isinstance(i, (Figure, Compare, diff.DiffBlock))
+        ]
+
+    def diffs(self) -> list[diff.DiffBlock]:
+        return [i for i in self.stage if isinstance(i, diff.DiffBlock)]
 
     def figures(self) -> list[Figure]:
         out: list[Figure] = []
@@ -315,6 +322,84 @@ def is_chart(block: dict) -> bool:
     return block["t"] == "CodeBlock" and "chart" in block["c"][0][1]
 
 
+def is_d2(block: dict) -> bool:
+    return block["t"] == "CodeBlock" and "d2" in block["c"][0][1]
+
+
+def d2_figure(block: dict, base: Path, where: str) -> Figure:
+    ident, classes, pairs = attributes(block)
+    layout = pairs.get("layout", "dagre")
+    sketch = "sketch" in classes or pairs.get("sketch") == "true"
+    alt = pairs.get("alt", "")
+    try:
+        svg, motion, _ = diagram.compile_d2(
+            block["c"][1], layout=layout, sketch=sketch, cwd=base
+        )
+    except diagram.DiagramError as error:
+        raise DeckError(f"“{where}”: d2 #{ident}: {error}") from error
+    return Figure(
+        ident,
+        base / f"d2 #{ident}",
+        alt,
+        by_hand=True,
+        drawn=svg,
+        motion=motion,
+    )
+
+
+def diff_block(block: dict, where: str) -> diff.DiffBlock | None:
+    if block["t"] != "Div":
+        return None
+    ident, classes, _ = attributes(block)
+    if "diff" in classes:
+        entries: list[tuple[str, str, str, str]] = []
+        for idx, child in enumerate(block["c"][1]):
+            if child["t"] == "Div":
+                cid, ccls, _ = attributes(child)
+                role = next((c for c in ccls if c in chart.ROLES), "")
+                raw = plain(child["c"][1]).strip()
+                label = ""
+                inlines = (
+                    child["c"][1][0]["c"]
+                    if child["c"][1] and child["c"][1][0]["t"] in ("Para", "Plain")
+                    else []
+                )
+                if inlines and inlines[0]["t"] in ("Strong", "Span"):
+                    label = plain(inlines[0]).strip()
+                    raw = plain(inlines[1:]).strip()
+                entries.append((cid or f"v{idx + 1}", label, role, raw))
+            elif child["t"] in ("Para", "Plain"):
+                inlines = child["c"]
+                cid, label, role = f"v{idx + 1}", "", ""
+                if inlines and inlines[0]["t"] == "Span":
+                    sid, scls, _ = attributes(inlines[0])
+                    if "label" in scls or sid:
+                        cid = sid or cid
+                        role = next((c for c in scls if c in chart.ROLES), "")
+                        label = plain(inlines[0]).strip()
+                        inlines = inlines[1:]
+                elif inlines and inlines[0]["t"] == "Strong":
+                    label = plain(inlines[0]).strip()
+                    inlines = inlines[1:]
+                entries.append((cid, label, role, plain(inlines).strip()))
+        try:
+            return diff.render_text_diff(ident, entries)
+        except diff.DiffError as error:
+            raise DeckError(f"“{where}”: diff #{ident}: {error}") from error
+    if "magic-move" in classes:
+        steps: list[tuple[str, str]] = []
+        for idx, child in enumerate(block["c"][1]):
+            if child["t"] != "CodeBlock":
+                continue
+            cid, _, _ = attributes(child)
+            steps.append((cid or f"step{idx + 1}", child["c"][1]))
+        try:
+            return diff.render_magic_move(ident, steps)
+        except diff.DiffError as error:
+            raise DeckError(f"“{where}”: magic-move #{ident}: {error}") from error
+    return None
+
+
 def charts(
     blocks: list[dict], base: Path, where: str, own_scales=False, panels=0
 ) -> list[Figure]:
@@ -338,9 +423,11 @@ def charts(
 def figure(block: dict, base: Path, where: str) -> Figure | None:
     if is_chart(block):
         return charts([block], base, where)[0]
+    if is_d2(block):
+        return d2_figure(block, base, where)
     if block["t"] != "Para" or [i["t"] for i in block["c"]] != ["Image"]:
         return None
-    (ident, classes, _), alt, (src, label) = block["c"][0]["c"]
+    (ident, classes, pairs), alt, (src, label) = block["c"][0]["c"]
     src = base / urllib.parse.unquote(src)
     made = Figure(ident, src, plain(alt), by_hand="by-hand" in classes, label=label)
     if src.name.endswith(SCENE) and src.is_file():
@@ -349,6 +436,17 @@ def figure(block: dict, base: Path, where: str) -> Figure | None:
             made.drawn, made.motion = scene(src)
         except MotionError as error:
             raise DeckError(f"“{where}”: scene {src.name}: {error}") from error
+    elif src.suffix.lower() == diagram.D2_EXT and src.is_file():
+        made.by_hand = True
+        try:
+            made.drawn, made.motion, _ = diagram.compile_d2(
+                src.read_text(),
+                layout=dict(pairs).get("layout", "dagre"),
+                sketch="sketch" in classes,
+                cwd=src.parent,
+            )
+        except diagram.DiagramError as error:
+            raise DeckError(f"“{where}”: d2 {src.name}: {error}") from error
     return made
 
 
@@ -444,7 +542,11 @@ def load(path: Path) -> Deck:
         beat.ahead |= said_of(block, "ahead", beat.title_text)
         beat.comes_from |= said_of(block, "from", beat.title_text)
         side = compare(block, path.parent, beat.title_text)
-        shown = side or figure(block, path.parent, beat.title_text)
+        shown = (
+            side
+            or figure(block, path.parent, beat.title_text)
+            or diff_block(block, beat.title_text)
+        )
         beat.stage.append(shown or block)
         if shown:
             made = [side, *side.figures] if side else [shown]
@@ -653,6 +755,7 @@ def sources(beat: Beat) -> dict[str, str | None]:
 def poses(beat: Beat) -> list[dict[str, int]]:
     """For arrival and then each note, the state every picture that moves is in."""
     moving = {f.id: f.motion.states for f in beat.figures() if f.motion}
+    moving |= {d.id: d.states for d in beat.diffs() if d.states and d.id}
     now = dict.fromkeys(moving, 0)
     out = [dict(now)]
     for note in beat.notes:

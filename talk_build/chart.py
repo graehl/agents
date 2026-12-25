@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from html import escape
 
-from talk_build.motion import Motion, MotionError, changes
+from talk_build.motion import Motion, MotionError, changes, reconcile, staged_windows
 
 WIDTH = 1700
 BETWEEN = 60  # the room between charts drawn together
@@ -26,7 +26,7 @@ ROLES = ("focus", "rival", "good", "wrong", "context")
 NAME, VALUE, SMALL = 36, 38, 30  # type sizes: a name, a value, an axis
 KEYS = {
     "bars": {"max", "rows", "states"},
-    "lines": {"x", "y", "log", "series"},
+    "lines": {"x", "y", "log", "series", "states"},
     "dots": {"scale", "series", "rows", "states", "connect"},
     "dumbbell": {"scale", "series", "rows", "states", "connect"},
     "slope": {"scale", "series", "rows", "states"},
@@ -463,6 +463,7 @@ def lines(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[s
     reference = spec.get("reference")
     every = [y for band in bands for _, *ends in band for y in ends]
     every += reals([reference.get("value")], "reference") if reference else []
+    every += [*layout.also]
     ends, places = endings(spec)
     low, high = axis.get("min", min(0, *every)), axis.get("max", max(every))
     if low > min(every) or high < max(every) or low >= high:
@@ -642,11 +643,13 @@ def lines(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[s
         path = "L".join(f"{px(x):.1f} {py(y):.1f}" for x, y in line)
         ink = color(item)
         band = ""
-        if any(least < most for _, least, most in bands[i]):
+        has_band = any(least < most for _, least, most in bands[i])
+        if has_band or layout.first is not None:
             edge = [(x, most) for x, _, most in bands[i]]
             edge += [(x, least) for x, least, _ in reversed(bands[i])]
             outline = "L".join(f"{px(x):.1f} {py(y):.1f}" for x, y in edge)
-            band = f'<path d="M{outline}z" opacity="0.14" style="fill:{ink}"/>'
+            b_op = "0.14" if has_band else "0"
+            band = f'<path d="M{outline}z" opacity="{b_op}" style="fill:{ink}"/>'
         dots = "".join(marker(item, px(x), py(y), 11) for x, y in line)
         out.append(
             group(
@@ -2013,6 +2016,31 @@ def posed(spec: dict) -> list[tuple[dict, tuple[int, ...]]]:
 
     A state says what changes from the one before it.
     """
+    form = spec["form"]
+    if form == "lines":
+        series = spec.get("series") or []
+        known = [s.get("id") for s in series]
+        out = [(spec, tuple(range(len(series))))]
+        states = spec.get("states")
+        if states is None:
+            return out
+        if not isinstance(states, dict) or not states or START in states:
+            raise ChartError(
+                "states: give {name: {series id: {x: y, ...}}}; `start` is taken"
+            )
+        for name, change in states.items():
+            if not isinstance(change, dict) or not change:
+                raise ChartError(f"states: {name}: give {{series id: {{x: y, ...}}}}")
+            cur = copy.deepcopy(out[-1][0])
+            for ident, pts in change.items():
+                ident = str(ident)
+                if ident not in known:
+                    raise ChartError(f"states: {name}: no series has the id {ident}")
+                if not isinstance(pts, dict) or not pts:
+                    raise ChartError(f"states: {name}: {ident}: give {{x: y, ...}}")
+                cur["series"][known.index(ident)]["points"] |= pts
+            out.append((cur, out[-1][1]))
+        return out
     rows = spec.get("rows") or []
     known = [row.get("id") for row in rows]
     out = [(spec, tuple(range(len(rows))))]
@@ -2021,7 +2049,6 @@ def posed(spec: dict) -> list[tuple[dict, tuple[int, ...]]]:
         return out
     if not isinstance(states, dict) or not states or START in states:
         raise ChartError("states: give {name: {row id: new value}}; `start` is taken")
-    form = spec["form"]
     for name, change in states.items():
         if not isinstance(change, dict) or not change:
             raise ChartError(f"states: {name}: give {{row id: new value}}")
@@ -2145,14 +2172,20 @@ def heading(spec: dict, wide: float) -> int:
     return 74 if title or better else 0
 
 
-def moving(spec: dict, svgs: list[str]) -> Motion:
+def moving(spec: dict, svgs: list[str]) -> tuple[str, Motion]:
     try:
-        found = changes(svgs)
+        aligned = reconcile(svgs)
+        found = changes(aligned)
     except MotionError as error:
         raise ChartError(
             f"states: a mark or a range is in one state and not in another: {error}"
         ) from error
-    return Motion((START, *map(str, spec["states"])), tuple(range(len(svgs))), found)
+    return aligned[-1], Motion(
+        (START, *map(str, spec["states"])),
+        tuple(range(len(aligned))),
+        found,
+        stages=staged_windows(found),
+    )
 
 
 def winners(items: list[dict], values: list[float], better: str | None) -> list[bool]:
@@ -2232,6 +2265,18 @@ def finish(spec: dict, layout: Layout) -> Chart:
                         d = v1 - v0
                         w_txt = f"{'+' if d > 0 else '−' if d < 0 else ''}{number(abs(d), u, places_all)}"
                         delta_col = max(delta_col, width(w_txt, SMALL) + 44)
+        across = layout.across
+        trail = layout.trail
+        if spec["form"] == "lines":
+            if across is None:
+                xs_all = [
+                    x
+                    for pose, _ in poses
+                    for s in pose["series"]
+                    for x in reals(s["points"], "points")
+                ]
+                across = (min(xs_all), max(xs_all))
+            trail = max(trail, *(trailing(pose) for pose, _ in poses))
         layout = replace(
             layout,
             also=(*layout.also, *ends),
@@ -2239,6 +2284,8 @@ def finish(spec: dict, layout: Layout) -> Chart:
             also_neg=also_neg,
             also_pos=also_pos,
             delta_col=delta_col,
+            across=across,
+            trail=trail,
             printed=(*layout.printed, *written),
             first=moved,
         )
@@ -2269,14 +2316,15 @@ def finish(spec: dict, layout: Layout) -> Chart:
                 else {"id": "frontier"}
             )
             extra_parts.append(f_cfg)
+    final_svg, motion = moving(spec, svgs) if len(poses) > 1 else (svgs[-1], None)
     return Chart(
-        svgs[-1],
+        final_svg,
         str(spec.get("alt") or ""),
         frozenset() if spec["form"] == "slope" else ids(spec.get("series")),
         ids([*(spec.get("rows") or []), *reference]),
         tuple(dict.fromkeys(name for _, crowd, _ in drawn for name in crowd)),
         str((spec.get("reference") or {}).get("id") or ""),
-        moving(spec, svgs) if len(poses) > 1 else None,
+        motion,
         layout.wide,
         focus_ids(spec.get("series")) | focus_ids(spec.get("rows")),
         tuple(dict.fromkeys(name for _, _, coll in drawn for name in coll)),

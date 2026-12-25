@@ -97,7 +97,7 @@
       running = requestAnimationFrame(tick);
     };
   };
-  const mover = (svg, { stops, changes, smooth, seconds }) => {
+  const mover = (svg, { stops, changes, smooth, seconds, stages }) => {
     const nodes = [svg, ...svg.querySelectorAll("*")];
     // Where words change, in an element or after it, there has to be a text to hold them.
     const texts = changes.map(([index, key]) => {
@@ -111,13 +111,60 @@
       const part = position - near;
       changes.forEach(([index, key, drawings], i) => {
         const [from, to] = [drawings[near], smooth && part ? drawings[near + 1] : drawings[near]];
-        if (!texts[i]) nodes[index].setAttribute(key, from === to ? from : mix(from, to, part));
-        else if (smooth) swap(texts[i], nodes[index], from, to, from === to ? 1 : part);
+        const seg = stages?.[i];
+        const local = seg && part > 0 && part < 1
+          ? Math.min(1, Math.max(0, (part - seg[0]) / Math.max(1e-4, seg[1] - seg[0])))
+          : part;
+        if (!texts[i]) nodes[index].setAttribute(key, from === to ? from : mix(from, to, local));
+        else if (smooth) swap(texts[i], nodes[index], from, to, from === to ? 1 : local);
         else texts[i].data = from; // a scene says itself what is hidden
       });
     };
     const play = player(put, NaN); // a copy of a picture may be anywhere: the first call sets it all
     return (state, moving) => play(stops[state], seconds, moving);
+  };
+
+  // Zero-network FLIP morphing for .magic-move progressive code blocks.
+  const magicMover = (el, host) => {
+    const code = el?.querySelector("code");
+    if (!code || !el.dataset.mm) return () => {};
+    const steps = JSON.parse(el.dataset.mm);
+    let current = -1;
+    return (state, play) => {
+      const idx = Math.max(0, Math.min(steps.length - 1, state ?? 0));
+      if (idx === current) return;
+      const animate = play && current >= 0 && !calm.matches && !document.hidden;
+      const before = new Map();
+      if (animate) {
+        for (const tok of code.querySelectorAll("[data-tok]")) {
+          before.set(tok.dataset.tok, tok.getBoundingClientRect());
+        }
+      }
+      code.innerHTML = steps[idx];
+      current = idx;
+      if (!animate) return;
+      const zoom = parseFloat(host?.dataset.scale || "1") || 1;
+      for (const tok of code.querySelectorAll("[data-tok]")) {
+        const prev = before.get(tok.dataset.tok);
+        if (prev) {
+          const now = tok.getBoundingClientRect();
+          const dx = (prev.left - now.left) / zoom;
+          const dy = (prev.top - now.top) / zoom;
+          if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+            tok.animate(
+              [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+              { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+            );
+          }
+        } else {
+          tok.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 420,
+            delay: 110,
+            fill: "backwards",
+          });
+        }
+      }
+    };
   };
 
   // A row that comes from an earlier one: at 0 its marks and numbers lie on that one's,
@@ -232,6 +279,10 @@
     const leaving = new Set(); // rows on their way back
     let last; // the click shown before this one
     const movers = Object.entries(beat.motions ?? {}).map(([id, motion]) => [id, mover(root.getElementById(id), motion)]);
+    const magics = (beat.magic ?? []).map((id) => [
+      id,
+      magicMover(root.getElementById(id), host),
+    ]);
     let fitted = false;
     return {
       host,
@@ -267,6 +318,7 @@
         }
         last = click;
         for (const [id, move] of movers) move(beat.poses[click][id], play);
+        for (const [id, move] of magics) move(beat.poses[click][id], play);
       },
       // Shrink a picture that is too tall for the slide, and let words that leave it half
       // empty grow. It can be measured only once shown.

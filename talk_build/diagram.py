@@ -1,0 +1,327 @@
+"""Compile offline D2 diagrams (.d2 blocks or files) into themed inline SVG.
+
+Runs the local `d2` binary at build time (zero network at build or view time),
+decodes D2 node/edge classes into `<g id="...">` click targets for `at=`, maps
+semantic role classes (`focus`, `rival`, `good`, `wrong`, `context`, `estimated`)
+to `var(--role)` CSS variables, and compiles `steps:` into `Motion` transitions
+for `to=`.
+"""
+
+from __future__ import annotations
+
+import base64
+import html
+import re
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from talk_build.motion import (
+    Motion,
+    MotionError,
+    changes,
+    plain_tag,
+    reconcile,
+    staged_windows,
+)
+
+D2_EXT = ".d2"
+ROLE_CLASSES = ("focus", "rival", "good", "wrong", "context", "estimated")
+SAFE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+EDGE_KEY = re.compile(r"^\((.+?)\s*(?:->|<->|<-|--)\s*(.+?)\)\[(\d+)\]$")
+FONT_FACE = re.compile(r"@font-face\s*\{[^}]*\}", re.DOTALL)
+SHAPE_TAGS = {"rect", "path", "polygon", "ellipse", "circle"}
+REMOTE_ICON = re.compile(r"\bicon\s*:\s*[\"']?https?://", re.IGNORECASE)
+
+
+class DiagramError(ValueError):
+    """A .d2 diagram could not be compiled or post-processed."""
+
+
+def find_d2() -> str | None:
+    """Locate a local offline `d2` binary."""
+    if found := shutil.which("d2"):
+        return found
+    for cand in (Path.home() / ".local/bin/d2", Path.home() / "bin/d2"):
+        if cand.is_file() and cand.stat().st_mode & 0o111:
+            return str(cand)
+    return None
+
+
+TIMEOUT = 30
+
+
+def extract_steps(source: str) -> list[str]:
+    """Return top-level step names declared inside `steps: { ... }` in order."""
+    m = re.search(r"(?m)^\s*steps\s*:\s*\{", source)
+    if not m:
+        return []
+    depth = 1
+    pos = m.end()
+    end = len(source)
+    in_quote: str | None = None
+    while pos < len(source) and depth > 0:
+        ch = source[pos]
+        if in_quote:
+            if ch == "\\" and pos + 1 < len(source):
+                pos += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+        elif ch in ('"', "'"):
+            in_quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                end = pos
+                break
+        pos += 1
+    body = source[m.end() : end]
+    steps: list[str] = []
+    cur_depth = 0
+    in_quote = None
+    for line in body.splitlines():
+        stripped = line.strip()
+        if cur_depth == 0:
+            sm = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*\{", stripped)
+            if sm:
+                steps.append(sm.group(1))
+        for i, ch in enumerate(stripped):
+            if in_quote:
+                if ch == in_quote and (i == 0 or stripped[i - 1] != "\\"):
+                    in_quote = None
+            elif ch in ('"', "'"):
+                in_quote = ch
+            elif ch == "{":
+                cur_depth += 1
+            elif ch == "}":
+                cur_depth -= 1
+    return steps
+
+
+def _inject_role_classes(source: str) -> str:
+    """Declare semantic role classes in D2 so `class: focus` etc. always compile cleanly."""
+    if re.search(r"(?m)^\s*classes\s*:\s*\{", source):
+        return source
+    used = [r for r in ROLE_CLASSES if re.search(rf"\b{r}\b", source)]
+    if not used:
+        return source
+    lines = ["classes: {"]
+    for r in used:
+        if r == "estimated":
+            lines.append("  estimated: { style.stroke-dash: 6 }")
+        else:
+            lines.append(f"  {r}: {{ style.stroke-width: 3 }}")
+    lines.append("}\n")
+    return "\n".join(lines) + source
+
+
+def _decode_d2_token(token: str) -> str | None:
+    """Decode a D2 base64 class token into a clean talk_build target id."""
+    if len(token) < 2 or not re.fullmatch(r"[A-Za-z0-9+/]+=*", token):
+        return None
+    try:
+        raw = base64.b64decode(token, validate=True).decode("utf-8")
+    except Exception:
+        return None
+    text = html.unescape(raw).strip()
+    if SAFE_NAME.match(text):
+        return text
+    if "." in text:
+        joined = text.replace(".", "_")
+        if SAFE_NAME.match(joined):
+            return joined
+    em = EDGE_KEY.match(text)
+    if em:
+        src = re.sub(r"[^A-Za-z0-9_-]+", "_", em.group(1).strip()).strip("_")
+        dst = re.sub(r"[^A-Za-z0-9_-]+", "_", em.group(2).strip()).strip("_")
+        idx = int(em.group(3))
+        edge_id = f"{src}_to_{dst}" + (f"_{idx}" if idx else "")
+        if SAFE_NAME.match(edge_id):
+            return edge_id
+    return None
+
+
+def _style_role(group_el: ET.Element, role: str) -> None:
+    """Apply talk_build semantic CSS variables to a role-tagged D2 node/edge."""
+    is_est = role == "estimated"
+    ink = "var(--muted)" if is_est else f"var(--{role})"
+    fill = "#fff" if is_est else f"color-mix(in srgb, {ink} 12%, #fff)"
+    dash = ";stroke-dasharray:8 6" if is_est else ""
+    for child in group_el.iter():
+        tag = plain_tag(child.tag)
+        if tag in SHAPE_TAGS:
+            cls = child.get("class", "")
+            is_conn = (
+                "connection" in cls or tag == "path" and child.get("fill") == "none"
+            )
+            if is_conn:
+                child.set("style", f"fill:none;stroke:{ink};stroke-width:3{dash}")
+            else:
+                child.set("style", f"fill:{fill};stroke:{ink};stroke-width:3{dash}")
+        elif tag == "text":
+            prev = (child.get("style") or "").rstrip(";")
+            extra = "fill:var(--ink);font-family:var(--sans)"
+            child.set("style", f"{prev};{extra}" if prev else extra)
+
+
+def postprocess(svg: str) -> tuple[str, set[str]]:
+    """Strip embedded D2 fonts, assign `<g id=...>` targets, and map role classes."""
+    svg = re.sub(r"^\s*(<\?xml.*?\?>|<!DOCTYPE.*?>|\s)*", "", svg, flags=re.DOTALL)
+    # Normalize D2's per-board hash prefixes so <style>, <mask>, and <marker> IDs stay
+    # unique within each board and deterministic across steps.
+    svg = re.sub(r"\bd2-\d+\b", "d2-board", svg)
+    seen_mk: dict[str, str] = {}
+
+    def norm_mk(match: re.Match) -> str:
+        tok = match.group(0)
+        return seen_mk.setdefault(tok, f"mk-arrow-{len(seen_mk)}")
+
+    svg = re.sub(r"\bmk-[A-Za-z0-9_-]+", norm_mk, svg)
+    root = ET.fromstring(svg)
+    parts: set[str] = set()
+
+    def walk_el(el: ET.Element) -> None:
+        el.tag = plain_tag(el.tag)
+        if el.tag == "style" and el.text:
+            el.text = FONT_FACE.sub("", el.text)
+            el.text = re.sub(
+                r"font-family\s*:[^;}\n]+", "font-family:var(--sans)", el.text
+            )
+        elif el.tag == "g":
+            classes = (el.get("class") or "").split()
+            role = next((c for c in classes if c in ROLE_CLASSES), None)
+            for tok in classes:
+                if tok in ROLE_CLASSES or tok in ("shape", "connection"):
+                    continue
+                decoded = _decode_d2_token(tok)
+                if decoded and not el.get("id"):
+                    el.set("id", decoded)
+                    parts.add(decoded)
+                    break
+            if role:
+                _style_role(el, role)
+        elif el.tag == "text":
+            el.set("font-family", "var(--sans)")
+        for child in el:
+            walk_el(child)
+
+    walk_el(root)
+    if "xmlns" not in root.attrib:
+        root.set("xmlns", "http://www.w3.org/2000/svg")
+    return ET.tostring(root, encoding="unicode"), parts
+
+
+def _harmonize_viewboxes(svgs: list[str]) -> list[str]:
+    """Use one union viewBox across all step SVGs so transitions never jump."""
+    if len(svgs) <= 1:
+        return svgs
+    roots = [ET.fromstring(s) for s in svgs]
+    boxes: list[tuple[float, float, float, float]] = []
+    for r in roots:
+        vb = (r.get("viewBox") or "").split()
+        if len(vb) == 4:
+            boxes.append(tuple(map(float, vb)))
+    if len(boxes) != len(roots):
+        return svgs
+    x0 = min(b[0] for b in boxes)
+    y0 = min(b[1] for b in boxes)
+    x1 = max(b[0] + b[2] for b in boxes)
+    y1 = max(b[1] + b[3] for b in boxes)
+    union = f"{x0:g} {y0:g} {x1 - x0:g} {y1 - y0:g}"
+    out = []
+    # Use the last board's <style> across all boards so <style> stays invariant across steps
+    last_styles = [
+        el.text or "" for el in roots[-1].iter() if plain_tag(el.tag) == "style"
+    ]
+    for r in roots:
+        r.set("viewBox", union)
+        r.set("width", f"{x1 - x0:g}")
+        r.set("height", f"{y1 - y0:g}")
+        for idx, el in enumerate(e for e in r.iter() if plain_tag(e.tag) == "style"):
+            if idx < len(last_styles):
+                el.text = last_styles[idx]
+        out.append(ET.tostring(r, encoding="unicode"))
+    return out
+
+
+def compile_d2(
+    source: str,
+    *,
+    layout: str = "dagre",
+    sketch: bool = False,
+    cwd: Path | None = None,
+    runner=None,
+) -> tuple[str, Motion | None, set[str]]:
+    """Compile a D2 diagram (with optional `steps:`) into inline SVG + Motion + part IDs."""
+    if REMOTE_ICON.search(source):
+        raise DiagramError(
+            "d2: remote http(s) icons are forbidden in zero-network mode; use local files"
+        )
+    d2_bin = None if runner else find_d2()
+    if not runner and not d2_bin:
+        raise DiagramError(
+            "d2 is not installed locally; install https://d2lang.com for offline .d2 diagrams"
+        )
+    prepared = _inject_role_classes(source)
+    steps = extract_steps(prepared)
+    targets = [""] + [f"steps.{s}" for s in steps]
+    svgs: list[str] = []
+    parts: set[str] = set()
+    with tempfile.TemporaryDirectory() as tmp:
+        src_path = Path(tmp) / "diagram.d2"
+        src_path.write_text(prepared)
+        for idx, target in enumerate(targets):
+            out_path = Path(tmp) / f"board_{idx}.svg"
+            if runner:
+                raw_svg = runner(prepared, target, layout, sketch)
+            else:
+                cmd = [
+                    d2_bin,
+                    "--pad",
+                    "24",
+                    "--layout",
+                    layout,
+                    "--target",
+                    target,
+                ]
+                if sketch:
+                    cmd.append("--sketch")
+                cmd += [str(src_path), str(out_path)]
+                try:
+                    done = subprocess.run(
+                        cmd,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        cwd=str(cwd) if cwd else None,
+                        timeout=TIMEOUT,
+                    )
+                except subprocess.TimeoutExpired as error:
+                    raise DiagramError(f"d2 timed out after {TIMEOUT}s") from error
+                if done.returncode != 0 or not out_path.is_file():
+                    err = (done.stderr or done.stdout).strip()[:300]
+                    raise DiagramError(f"d2 failed: {err}")
+                raw_svg = out_path.read_text()
+            clean, found_parts = postprocess(raw_svg)
+            svgs.append(clean)
+            parts |= found_parts
+    svgs = _harmonize_viewboxes(svgs)
+    if len(svgs) == 1:
+        return svgs[0], None, parts
+    try:
+        aligned = reconcile(svgs)
+        found = changes(aligned)
+    except MotionError as error:
+        raise DiagramError(f"d2 steps could not be animated: {error}") from error
+    motion = Motion(
+        ("start", *steps),
+        tuple(range(len(aligned))),
+        found,
+        stages=staged_windows(found),
+    )
+    return aligned[-1], motion, parts

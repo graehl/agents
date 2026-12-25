@@ -27,7 +27,7 @@ from talk_build.motion import SCENE, words
 from talk_build.table import dress
 
 LONG_NOTE_WORDS = 45
-MOVING = 6  # generous motion allowance; warn only when motion loses focus
+MOVING = 10  # generous motion allowance; warn only when motion loses focus
 PICTURES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
@@ -62,6 +62,8 @@ def visible(beat: Beat, states: list[dict[str, int]] = ()) -> str:
     A photo's text is unknown, so its alt text stands in.
     """
     out = [plain(beat.title), plain(beat.stage_blocks())]
+    for d in beat.diffs():
+        out.append(d.plain_text)
     for figure in beat.figures():
         out.append(figure.label)
         if figure.motion:
@@ -130,9 +132,9 @@ def problems(deck: Deck) -> list[dict]:
                 )
                 report("error", beat, "nested-chart", message)
         figures = beat.figures()
-        parts: dict[str, set[str]] = {}
+        parts: dict[str, set[str]] = {d.id: set(d.parts) for d in beat.diffs() if d.id}
         for figure in figures:
-            if figure.chart:
+            if figure.chart or figure.drawn:
                 parts[figure.id] = figure.parts()
             elif (
                 figure.src.suffix.lower() not in PICTURES
@@ -207,6 +209,7 @@ def problems(deck: Deck) -> list[dict]:
             if isinstance(side, Compare) and spoken_of & {f.id for f in side.figures}
         }
         motions = {f.id: f.motion.states for f in figures if f.motion}
+        motions |= {d.id: d.states for d in beat.diffs() if d.states and d.id}
         reached = set()
         for index, note in enumerate(beat.notes, 1):
             for move in note.moves:
@@ -307,7 +310,11 @@ def problems(deck: Deck) -> list[dict]:
             report("warning", beat, "no-ref", "no <!-- ref: ... --> names its evidence")
         for text in tbds(beat):
             report("tbd", beat, "tbd", text)
-    moving = [beat for beat in deck.beats if any(f.motion for f in beat.figures())]
+    moving = [
+        beat
+        for beat in deck.beats
+        if any(f.motion for f in beat.figures()) or any(d.states for d in beat.diffs())
+    ]
     for beat in moving[MOVING:]:
         message = (
             f"{len(moving)} slides have pictures that move; keep it for the {MOVING} "

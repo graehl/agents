@@ -35,14 +35,173 @@ class Motion:
     changes: tuple[tuple[int, str | None, tuple[str, ...]], ...]
     smooth: bool = True  # the page draws what is between two drawings
     seconds: float = SECONDS
+    # Optional Gemini-style per-change [start, end] sub-intervals in [0, 1]
+    stages: tuple[tuple[float, float], ...] = ()
 
     def data(self) -> dict:
-        return {
+        out = {
             "stops": self.stops,
             "changes": self.changes,
             "smooth": self.smooth,
             "seconds": self.seconds,
         }
+        if self.stages:
+            out["stages"] = self.stages
+        return out
+
+
+ATTR_DEFAULTS = {
+    "opacity": "1",
+    "fill-opacity": "1",
+    "stroke-opacity": "1",
+    "stroke-dasharray": "none",
+    "stroke-width": "0",
+    "transform": "translate(0 0)",
+    "style": "",
+}
+
+
+def _strip_ns(elem: ET.Element) -> None:
+    """Remove SVG XML namespace prefixes so reconciled trees serialize cleanly."""
+    elem.tag = plain_tag(elem.tag)
+    for child in elem:
+        _strip_ns(child)
+
+
+def _child_key(
+    elem: ET.Element, counts: dict[tuple[str, str | None, str | None], int]
+) -> tuple[str, str | None, str | None, int]:
+    base = (plain_tag(elem.tag), elem.get("id"), elem.get("data-part"))
+    idx = counts.get(base, 0)
+    counts[base] = idx + 1
+    return (*base, idx)
+
+
+def _set_hidden_opacity(elem: ET.Element, hidden: bool) -> None:
+    """Hide/show an element via opacity on its children when it has an id (so talk.js
+    lighting() on the parent <g id=...> multiplies with 0 and never unhides it)."""
+    val = "0" if hidden else "1"
+    targets = list(elem) if (elem.get("id") and list(elem)) else [elem]
+    for target in targets:
+        if hidden:
+            target.set("opacity", "0")
+            if style := target.get("style"):
+                cleaned = re.sub(r"\bopacity\s*:[^;]+;?", "", style).strip(" ;")
+                target.set("style", cleaned)
+        elif "opacity" not in target.attrib:
+            target.set("opacity", val)
+
+
+def _clone_hidden(elem: ET.Element) -> ET.Element:
+    copy_el = ET.fromstring(ET.tostring(elem, encoding="unicode"))
+    _set_hidden_opacity(copy_el, True)
+    return copy_el
+
+
+def _reconcile_pair(containers: list[ET.Element]) -> None:
+    """Align children and attribute keys across matching container elements in-place."""
+    # Harmonize attributes on the container itself
+    all_keys = sorted({k for el in containers for k in el.keys()})
+    for el in containers:
+        for k in all_keys:
+            if k not in el.attrib:
+                el.set(k, ATTR_DEFAULTS.get(k, ""))
+
+    # Build ordered union of child keys across all states
+    ordered_keys: list[tuple[str, str | None, str | None, int]] = []
+    seen_keys: set[tuple[str, str | None, str | None, int]] = set()
+    by_state: list[dict[tuple[str, str | None, str | None, int], ET.Element]] = []
+    prototypes: dict[tuple[str, str | None, str | None, int], ET.Element] = {}
+    for el in containers:
+        counts: dict[tuple[str, str | None, str | None], int] = {}
+        mapping: dict[tuple[str, str | None, str | None, int], ET.Element] = {}
+        for child in list(el):
+            key = _child_key(child, counts)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                ordered_keys.append(key)
+                prototypes[key] = child
+            mapping[key] = child
+        by_state.append(mapping)
+
+    if not ordered_keys:
+        return
+
+    # Rebuild each container's children in unified order, inserting hidden clones where absent
+    for el, mapping in zip(containers, by_state, strict=True):
+        el[:] = []
+        for key in ordered_keys:
+            if key in mapping:
+                child = mapping[key]
+                # Ensure opacity exists if any state hides this child
+                if any(key not in m for m in by_state):
+                    _set_hidden_opacity(child, False)
+                el.append(child)
+            else:
+                el.append(_clone_hidden(prototypes[key]))
+
+    # Recurse into aligned children
+    for idx in range(len(ordered_keys)):
+        _reconcile_pair([el[idx] for el in containers])
+
+
+def reconcile(svgs: list[str]) -> list[str]:
+    """Align SVG element trees across states by fading entering/exiting elements.
+
+    Returns the input unchanged when all drawings already share identical structure.
+    """
+    if len(svgs) <= 1:
+        return svgs
+    roots = [ET.fromstring(svg) for svg in svgs]
+
+    def shape(root: ET.Element) -> list:
+        return [
+            (plain_tag(e.tag), e.get("id"), e.get("data-part"), sorted(e.keys()))
+            for e in root.iter()
+        ]
+
+    first = shape(roots[0])
+    if all(shape(r) == first for r in roots[1:]):
+        return svgs
+    for root in roots:
+        _strip_ns(root)
+    _reconcile_pair(roots)
+    out = []
+    for root in roots:
+        if "xmlns" not in root.attrib:
+            root.set("xmlns", "http://www.w3.org/2000/svg")
+        out.append(ET.tostring(root, encoding="unicode"))
+    return out
+
+
+def staged_windows(
+    found: tuple[tuple[int, str | None, tuple[str, ...]], ...],
+) -> tuple[tuple[float, float], ...]:
+    """Assign Gemini-style [start, end] sub-intervals when enter/exit or rescale occur.
+
+    Returns () when all changes are plain moves (keeping single-stage default timing).
+    """
+    exits, enters, moves = [], [], []
+    for i, (_, key, given) in enumerate(found):
+        if key == "opacity" and len(set(given)) > 1:
+            if given[-1] in ("0", "0.0") and given[0] not in ("0", "0.0"):
+                exits.append(i)
+            elif given[0] in ("0", "0.0") or any(v in ("0", "0.0") for v in given):
+                enters.append(i)
+            else:
+                moves.append(i)
+        else:
+            moves.append(i)
+    if not (exits or enters) or not moves:
+        return ()
+    windows: list[tuple[float, float]] = [(0.0, 1.0)] * len(found)
+    for i in exits:
+        windows[i] = (0.0, 0.35)
+    for i in moves:
+        windows[i] = (0.20 if exits else 0.0, 0.80 if enters else 1.0)
+    for i in enters:
+        windows[i] = (0.65, 1.0)
+    return tuple(windows)
 
 
 def changes(svgs: list[str]) -> tuple:
@@ -165,12 +324,18 @@ def scene(path: Path) -> tuple[str, Motion | None]:
         for svg in made["drawings"]
     ]
     try:
+        drawn = reconcile(drawn)
         found = changes(drawn)
     except ET.ParseError as error:
         raise MotionError(f"it does not draw an SVG: {error}") from error
     if len(made["states"]) == 1:
         return drawn[-1], None
     motion = Motion(
-        tuple(made["states"]), tuple(made["stops"]), found, False, made["seconds"]
+        tuple(made["states"]),
+        tuple(made["stops"]),
+        found,
+        False,
+        made["seconds"],
+        staged_windows(found),
     )
     return drawn[-1], motion

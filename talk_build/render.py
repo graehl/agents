@@ -10,7 +10,7 @@ import re
 from html import escape
 from pathlib import Path
 
-from talk_build import chart, fonts, mathfont, reveal, table
+from talk_build import chart, diff, fonts, mathfont, reveal, table
 from talk_build.deck import (
     Beat,
     Compare,
@@ -134,6 +134,8 @@ class Html:
                 if isinstance(item, Figure)
                 else self.compare(item)
                 if isinstance(item, Compare)
+                else self.diff_html(item)
+                if isinstance(item, diff.DiffBlock)
                 else self.named(next(made), beat)
                 for item in beat.stage
             ]
@@ -171,6 +173,15 @@ class Html:
         """An unnamed figure still needs an id of its own, to keep its styles to itself."""
         self.unnamed += not figure.id
         return dom_id(figure.id) if figure.id else f"unnamed-{self.unnamed}"
+
+    @staticmethod
+    def diff_html(block: diff.DiffBlock) -> str:
+        """Prefix DiffBlock outer and part ids with dom_id()."""
+        html = block.html
+        if block.id:
+            html = html.replace(f'id="{block.id}--', f'id="{dom_id(block.id)}--')
+            html = html.replace(f'id="{block.id}"', f'id="{dom_id(block.id)}"')
+        return html
 
     @staticmethod
     def named(html: str, beat: Beat) -> str:
@@ -237,6 +248,12 @@ def markdown(deck: Deck, only: str | None = None) -> str:
             if isinstance(item, (Figure, Compare)):
                 figures = item.figures if isinstance(item, Compare) else [item]
                 out += [*map(told, figures), ""]
+                continue
+            if isinstance(item, diff.DiffBlock):
+                if item.states:
+                    out += [f"```text\n{item.plain_text.rstrip()}\n```", ""]
+                else:
+                    out += [escape(item.plain_text), ""]
                 continue
             out += [next(made).strip("\n"), ""]
             if said := tips(item):
@@ -329,9 +346,14 @@ def slide_data(deck: Deck, html: Html) -> str:
                 (index, key, [themed(value) for value in given])
                 for index, key, given in motion["changes"]
             ]
-        if moving:
+        magic = [dom_id(d.id) for d in beat.diffs() if d.states and d.id]
+        if moving or magic:
             places = [{dom_id(f): s for f, s in pose.items()} for pose in poses(beat)]
-            beats[-1] |= {"motions": moving, "poses": places}
+            beats[-1]["poses"] = places
+            if moving:
+                beats[-1]["motions"] = moving
+            if magic:
+                beats[-1]["magic"] = magic
     css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
     data = {
         "title": deck.title,

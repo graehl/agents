@@ -1316,7 +1316,6 @@ def test_a_scene_is_drawn_at_every_position(talk, tmp_path):
     "old, new, complaint",
     [
         ("${x}", "${Math.random()}", "same picture"),
-        ("<circle", "${x > 5 ? '<path/>' : ''}<circle", "opacity"),
         ("b: { x", "b: { y", "same parameters"),
         ("</svg>", "", "does not draw an SVG"),
     ],
@@ -1946,3 +1945,153 @@ def test_tier1_edge_cases_and_regressions(talk):
         "| [x]{#x .row} | 1% |\n\n- [X.]{at='x'}\n\n<!-- ref: t -->\n"
     )
     assert 'class="bar-wrap" style="min-width:' in render.page(talk(wide_ref))
+
+
+def test_motion_reconcile_enter_exit_and_staged_windows():
+    from talk_build import motion
+
+    s1 = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g id="a"><circle cx="10" cy="10" r="5"/></g></svg>'
+    s2 = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g id="a"><circle cx="50" cy="10" r="5"/></g><g id="b"><rect x="60" y="5" width="10" height="10"/></g></svg>'
+    aligned = motion.reconcile([s1, s2])
+    found = motion.changes(aligned)
+    # Entering group "b" fades opacity 0 -> 1 while "a" moves cx 10 -> 50
+    assert any(k == "opacity" and vals == ("0", "1") for _, k, vals in found)
+    assert any(k == "cx" and vals == ("10", "50") for _, k, vals in found)
+    stages = motion.staged_windows(found)
+    assert len(stages) == len(found)
+    # Entering element starts later than moving element
+    enter_i = next(
+        i for i, (_, k, v) in enumerate(found) if k == "opacity" and v == ("0", "1")
+    )
+    move_i = next(i for i, (_, k, _) in enumerate(found) if k == "cx")
+    assert stages[enter_i][0] > stages[move_i][0]
+
+
+def test_lines_states_with_range_bands():
+    src = """form: lines
+alt: Curve drops from 25% to 15%.
+unit: "%"
+x: Steps
+y: {min: 10, max: 30}
+series:
+  - {id: a, name: Model A, role: focus, points: {1: [25, 24, 26], 2: [22, 21, 23]}}
+states:
+  better:
+    a: {1: [18, 17, 19], 2: [15, 14, 16]}
+"""
+    built = chart.draw(src)
+    assert built.motion is not None and built.motion.states == ("start", "better")
+    assert "15%" in built.svg
+
+
+def test_d2_diagram_postprocess_steps_and_missing_binary(monkeypatch, talk):
+    from talk_build import diagram
+
+    # Mocked runner test (works even without d2 binary)
+    b64_a = "YQ=="  # "a"
+    b64_b = "Yg=="  # "b"
+    svg_root = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><style>@font-face {{ src: url(x); }}</style><g class="{b64_a} focus"><rect x="10" y="10" width="60" height="40"/><text x="40" y="30">A</text></g></svg>'
+    svg_s1 = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><style>@font-face {{ src: url(x); }}</style><g class="{b64_a} focus"><rect x="10" y="10" width="60" height="40"/><text x="40" y="30">A</text></g><g class="{b64_b} good"><rect x="150" y="10" width="60" height="40"/><text x="180" y="30">B</text></g></svg>'
+
+    def fake_runner(_src, target, _layout, _sketch):
+        return svg_root if target == "" else svg_s1
+
+    svg, mot, parts = diagram.compile_d2(
+        "a -> b\nsteps: {\n  add_b: { b }\n}\n", runner=fake_runner
+    )
+    assert parts == {"a", "b"}
+    assert 'id="a"' in svg and 'id="b"' in svg
+    assert "var(--focus)" in svg and "var(--good)" in svg
+    assert "@font-face" not in svg
+    assert mot is not None and mot.states == ("start", "add_b")
+
+    # Graceful error when d2 binary is absent
+    monkeypatch.setattr(diagram, "find_d2", lambda: None)
+    with pytest.raises(diagram.DiagramError, match="not installed"):
+        diagram.compile_d2("a -> b")
+
+
+def test_text_diff_and_magic_move_blocks(talk):
+    source = """---
+title: T
+---
+
+# Diff and code {#d}
+
+::: {#tx .diff}
+[Before]{#a .label} the cat sat on the mat
+
+[After]{#b .label .good} the dog sat on the warm mat
+:::
+
+::: {#code .magic-move}
+```python
+x = loss(y)
+```
+
+```{#step2 .python}
+x = loss(y, reduction="none")
+```
+:::
+
+- [Before vs after.]{at="tx.a tx.b"}
+- [Morph code.]{at="code" to="step2"}
+
+<!-- ref: test -->
+"""
+    d = talk(source)
+    assert check.problems(d) == []
+    page_html = render.page(d)
+    assert "diff-del" in page_html and "cat" in page_html
+    assert "diff-ins" in page_html and "dog" in page_html and "warm" in page_html
+    assert 'class="magic-move"' in page_html and "data-mm=" in page_html
+    assert "data-tok=" in page_html
+    assert '"magic": ["t-code"]' in page_html
+    # Markdown export fences magic-move code cleanly
+    md_out = render.markdown(d)
+    assert "```text\n" in md_out
+
+
+def test_tier2_review_regressions(talk, tmp_path):
+    from talk_build import diagram, diff, motion
+
+    # 1. Dynamic scene adding an element now succeeds via relaxed motion.reconcile()
+    dyn = with_scene(
+        tmp_path, SCENE.replace("<circle", "${x > 5 ? '<path/>' : ''}<circle")
+    )
+    built_dyn = talk(dyn)
+    assert built_dyn.beats[0].figures()[0].motion is not None
+
+    # 2. Reconcile preserves sibling elements sharing the same data-part
+    a = '<svg xmlns="http://www.w3.org/2000/svg"><g id="r"><g data-part="x"><path d="M0 0H10"/></g><g data-part="x"><circle cx="10" cy="0" r="3"/></g></g></svg>'
+    b = '<svg xmlns="http://www.w3.org/2000/svg"><g id="r"><g data-part="x"><path d="M0 0H20"/></g><g data-part="x"><circle cx="20" cy="0" r="3"/></g></g></svg>'
+    rec = motion.reconcile([a, b])
+    assert rec[1].count('data-part="x"') == 2
+
+    # 3. D2 refuses remote http(s) icons (zero-network enforcement)
+    with pytest.raises(diagram.DiagramError, match="zero-network"):
+        diagram.compile_d2("a: { icon: https://example.com/icon.svg }")
+
+    # 4. D2 marker normalization preserves distinct markers without duplicate IDs
+    svg_mk = '<svg xmlns="http://www.w3.org/2000/svg"><defs><marker id="mk-111"/><marker id="mk-222"/></defs><path marker-end="url(#mk-111)"/><path marker-end="url(#mk-222)"/></svg>'
+    clean_mk, _ = diagram.postprocess(svg_mk)
+    assert 'id="mk-arrow-0"' in clean_mk and 'id="mk-arrow-1"' in clean_mk
+
+    # 5. Text diff tokenizer preserves underscores
+    assert "foo_bar" in diff.tokenize_words("foo_bar baz")
+
+    # 6. Lines states: adding a range band in a later state stays DOM-invariant
+    band_add = chart.draw(
+        """form: lines
+alt: Adds band.
+unit: "%"
+x: Steps
+y: {min: 10, max: 30}
+series:
+  - {id: a, name: A, role: focus, points: {1: 25, 2: 20}}
+states:
+  with_band:
+    a: {1: [24, 22, 26], 2: [18, 16, 20]}
+"""
+    )
+    assert band_add.motion is not None
