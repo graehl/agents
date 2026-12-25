@@ -7717,3 +7717,29 @@ Contributing-model: 4-neon
   UI once the server restarts onto `468c2b33e`).
 - **Change** — reverted the boss-exemption wording in `AGENTS.global.md` back
   to the uniform rule from `f7857bfb`.
+
+
+## 2026-12-25 — precautionary ban on spawning `agy` from non-`agy` harnesses
+
+Contributing-model: 4-neon
+
+- **Trigger (user-directed)** — user requested a quick precaution across all
+  non-`agy` harnesses (especially Codex and Claude) against spawning
+  Antigravity (`agy`) sessions due to low-credence concern over automated
+  Google ToS ban flags.
+- **External check (2026-12-25 web search)** — Google's revised Antigravity
+  ToS Section 6 and FAQs explicitly permit invoking the unmodified official
+  `agy` CLI headlessly (`agy -p`), calling it as a subagent from external
+  harnesses, and wrapping it via ACP/third-party UIs; prohibitions target
+  direct OAuth token hijacking outside the official runtime, raw model
+  proxying, and quota pooling, with enforcement scoped to Antigravity access
+  rather than the broader Google account. Kept the rule as requested as a
+  low-cost precaution, allowing explicit user override in the current turn.
+- **Change** — added one bullet under `## Delegation` in `AGENTS.global.md`
+  wrapped in `<!-- omit:begin agy --> ... <!-- omit:end -->` so Codex, Claude,
+  Grok, Copilot, and fallback boots carry it while `AGENTS.boot.agy.md` omits
+  it.
+- **Trace** — Claude or Codex needing an independent reviewer or worker picks
+  Codex/Claude via `ya-v0` instead of `agy`; an explicit user request ("have
+  neon/agy look at X") still succeeds.
+- **Status** — `assumed`.
