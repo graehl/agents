@@ -396,8 +396,9 @@
       expandAll,
       hiddenKinds: [...hiddenKinds],
       collapsedKinds: [...collapsedKinds],
-      openPrograms: programs
-        .filter((p) => (beforeSearch ? beforeSearch.get(p.id) : p.node.open))
+      // The closed ones, so a program added since then opens as usual.
+      closedPrograms: programs
+        .filter((p) => !(beforeSearch ? beforeSearch.get(p.id) : p.node.open))
         .map((p) => p.id),
       openFolds: folds()
         .filter((d) => d.open)
@@ -416,14 +417,14 @@
     ({ order, flat, expandAll } = view);
     for (const kind of view.hiddenKinds) hiddenKinds.add(kind);
     for (const kind of view.collapsedKinds) collapsedKinds.add(kind);
-    const open = new Set(view.openPrograms);
-    for (const p of programs) p.node.open = open.has(p.id);
+    const closed = new Set(view.closedPrograms);
+    for (const p of programs) p.node.open = !closed.has(p.id);
     search.value = view.query;
     query = search.value.trim().toLocaleLowerCase();
     renderSessions();
     render();
     // Rendering opens everything after "Expand all items", and shuts new folds.
-    if (!query) for (const p of programs) p.node.open = open.has(p.id);
+    if (!query) for (const p of programs) p.node.open = !closed.has(p.id);
     const openFolds = new Set(view.openFolds);
     for (const fold of folds()) fold.open = openFolds.has(foldKey(fold));
   }

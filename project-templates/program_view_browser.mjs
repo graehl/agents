@@ -1,6 +1,7 @@
 // Browser check of the folds program_view.js builds: usage
 //   node program_view_browser.mjs <index.html> <dir whose node_modules has @playwright/test>
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -277,6 +278,16 @@ try {
 	left = await view();
 	await leaveAndReturn();
 	assert.deepEqual(await view(), left);
+	// A program added when the page is made again opens, as on a first visit.
+	const [known] = left.programs.find(([, open]) => open);
+	const html = readFileSync(input, "utf8");
+	writeFileSync(input, html.replaceAll(known, `${known}-added`));
+	await page.reload();
+	await settled();
+	assert.deepEqual(
+		(await view()).programs.find(([id]) => id === `${known}-added`),
+		[`${known}-added`, true],
+	);
 	assert.deepEqual(errors, []);
 } finally {
 	await browser.close();
