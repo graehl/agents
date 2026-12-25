@@ -1,0 +1,55 @@
+# Metadata manifest for surveys/technical-talks.
+#
+# Primary academic anchors for declarative diagramming, animated chart
+# grammars, and interactive mechanistic ML visualization.
+# Build and check extracts with `related-work fetch` / `related-work audit`.
+
+meta:
+  field_slug: technical-talks
+  coverage_cutoff: 2026-12-25
+  grounding_mode: grounded
+
+papers:
+  - key: pollock2024-bluefish
+    title: "Bluefish: Composing Diagrams with Declarative Relations"
+    authors: [Josh Pollock, Catherine Mei, Grace Huang, Elliot Evans, Daniel Jackson, Arvind Satyanarayan]
+    venue: ACM UIST
+    year: 2024
+    arxiv: "2307.00146"
+    verified: true
+    cluster: declarative-diagramming
+    grounded: true
+    fetched: 2026-12-25
+
+  - key: cho2024-transformer-explainer
+    title: "Transformer Explainer: Learning LLM Transformers with Interactive Visual Explanation and Experimentation"
+    authors: [Aeree Cho, Grace C. Kim, Alexander Karpekov, Seongmin Lee, Alec Helbling, Benjamin Hoover, Zijie J. Wang, Minsuk Kahng, Duen Horng Chau]
+    venue: ACM CHI
+    year: 2026
+    arxiv: "2408.04619"
+    verified: true
+    cluster: mechanistic-ml-visuals
+    grounded: true
+    fetched: 2026-12-25
+
+  - key: kim2020-gemini
+    title: "Gemini: A Grammar and Recommender System for Animated Transitions in Statistical Graphics"
+    authors: [Younghoon Kim, Jeffrey Heer]
+    venue: IEEE TVCG (VIS)
+    year: 2020
+    arxiv: "2009.01429"
+    verified: true
+    cluster: animated-transitions
+    grounded: true
+    fetched: 2026-12-25
+
+  - key: zong2022-animated-vegalite
+    title: "Animated Vega-Lite: Unifying Animation with a Grammar of Interactive Graphics"
+    authors: [Jonathan Zong, Josh Pollock, Dylan Wootton, Arvind Satyanarayan]
+    venue: IEEE TVCG (VIS)
+    year: 2022
+    arxiv: "2208.03869"
+    verified: true
+    cluster: animated-transitions
+    grounded: true
+    fetched: 2026-12-25
