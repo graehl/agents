@@ -69,7 +69,7 @@ class Figure:
     def parts(self) -> set[str]:
         """The ids inside it that a note can point at."""
         if self.chart:
-            return {*self.chart.series, *self.chart.rows}
+            return {*self.chart.series, *self.chart.rows, *self.chart.annotations}
         if not self.is_svg() or not (self.drawn or self.src.is_file()):
             return set()
         found = re.findall(r"""<g\b[^>]*?\bid=(["'])(.+?)\1""", self.svg())
@@ -261,14 +261,14 @@ ATTRIBUTED = {"Header": 1} | dict.fromkeys(
 DROPPED = object()  # None is a value in Pandoc's tree
 
 
-def take_refs(node, refs: list[str], where: str):
+def take_refs(node, refs: list[str], where: str, in_table_head: bool = False):
     """Collect evidence references, and return the tree without any trace of them.
 
     References name local paths, so they must not reach a built page. Markup that
     no output can show is refused here, because dropping it would go unnoticed.
     """
     if isinstance(node, list):
-        kept = (take_refs(item, refs, where) for item in node)
+        kept = (take_refs(item, refs, where, in_table_head) for item in node)
         return [item for item in kept if item is not DROPPED]
     if not isinstance(node, dict):
         return node
@@ -284,9 +284,19 @@ def take_refs(node, refs: list[str], where: str):
         raise DeckError(f"“{where}”: footnotes are not supported; use a detour")
     if kind in ATTRIBUTED:
         held = node["c"][ATTRIBUTED[kind]]
-        refs += [value for key, value in held[2] if key == "ref"]
-        held[2] = [[k, v] for k, v in held[2] if k != "ref"]
-    return {key: take_refs(value, refs, where) for key, value in node.items()}
+        is_bar_head = in_table_head and kind == "Span" and "bars" in held[1]
+        if not is_bar_head:
+            refs += [value for key, value in held[2] if key == "ref"]
+            held[2] = [[k, v] for k, v in held[2] if k != "ref"]
+    if kind == "Table":
+        parts = list(node["c"])
+        out_parts = []
+        for idx, val in enumerate(parts):
+            out_parts.append(take_refs(val, refs, where, in_table_head=(idx == 3)))
+        return {"t": "Table", "c": out_parts}
+    return {
+        key: take_refs(value, refs, where, in_table_head) for key, value in node.items()
+    }
 
 
 def note(blocks: list) -> Note:

@@ -10,9 +10,10 @@ reads aloud and can be searched, which a drawing of a table cannot.
 from __future__ import annotations
 
 import copy
+from html import escape
 import re
 
-from talk_build.chart import ROLES
+from talk_build.chart import ROLES, number as fmt_number
 from talk_build.deck import (
     DeckError,
     attributes,
@@ -79,11 +80,37 @@ def dress_table(table: dict, targets: set[str]) -> None:
     whole = not lit_columns(table, targets)
     pointed = cells_named(table, targets)
     mark_best(table, rows)
+    refs: dict[int, tuple[float, str, str, list]] = {}
     for row in head[1]:
         for _, span in marked(row[1], "col"):
             _, classes, pairs = span["c"][0]
             span["c"][0] = ["", [c for c in classes if c != "col"], pairs]
-        drawn += [column for column, _ in marked(row[1], "bars")]
+        for column, span in marked(row[1], "bars"):
+            drawn.append(column)
+            ident, classes, pairs = span["c"][0]
+            kv = dict(pairs)
+            if "ref" in kv or "reference" in kv:
+                raw_ref = kv.get("ref") if "ref" in kv else kv.get("reference")
+                m = AMOUNT.fullmatch((raw_ref or "").strip())
+                if not m:
+                    raise DeckError(f"ref={raw_ref!r}: give a number, such as ref=50%")
+                val = float(m[2].replace(",", ""))
+                if m[1] or val < 0:
+                    raise DeckError(
+                        f"ref={raw_ref!r}: a bar reference cannot be negative"
+                    )
+                refs[column] = (
+                    val,
+                    m[3] or "",
+                    kv.get("ref-label", ""),
+                    row[1][column],
+                )
+                cleaned = [
+                    [k, v]
+                    for k, v in pairs
+                    if k not in ("ref", "reference", "ref-label")
+                ]
+                span["c"][0] = [ident, classes, cleaned]
     for index, (row, names) in enumerate(zip(rows, owned, strict=True)):
         for at, span in marked(row[1], "row"):
             row[1][at][0][1].append("name")
@@ -104,7 +131,7 @@ def dress_table(table: dict, targets: set[str]) -> None:
             span["c"][0][1].remove("apart")
             row[0][1].append("apart")
     if drawn:
-        draw_bars(table, rows, drawn)
+        draw_bars(table, rows, drawn, refs)
 
 
 def main_words(cell: list) -> str:
@@ -175,7 +202,13 @@ def mark_best(table: dict, rows: list) -> None:
                         won[0][1].append("best")
 
 
-def draw_bars(table: dict, rows: list, columns: list[int]) -> None:
+def draw_bars(
+    table: dict,
+    rows: list,
+    columns: list[int],
+    refs: dict[int, tuple[float, str, str, list]] | None = None,
+) -> None:
+    refs = refs or {}
     found = amounts(rows, columns, ".bars")
     if not found:
         raise DeckError("a .bars column has no numbers")
@@ -184,11 +217,50 @@ def draw_bars(table: dict, rows: list, columns: list[int]) -> None:
             raise DeckError(
                 f"“{plain(cell[4])}”: a bar starts at zero, so it cannot be negative"
             )
+    col_of: dict[int, int] = {}
+    col_unit: dict[int, str] = {}
+    for row in rows:
+        for column in columns:
+            cell = row[1][column]
+            col_of[id(cell)] = column
     most: dict[str, float] = {}
-    for _, value, unit in found:
+    for cell, value, unit in found:
+        col_unit[col_of[id(cell)]] = unit
         most[unit] = max(most.get(unit, 0), value)
+    for column, (ref_val, ref_unit, _, _) in refs.items():
+        unit = col_unit.get(column, ref_unit)
+        if ref_unit and column in col_unit and ref_unit != col_unit[column]:
+            raise DeckError(
+                f"ref={ref_val}{ref_unit}: its unit does not match the column's “{col_unit[column]}”"
+            )
+        most[unit] = max(most.get(unit, 0), ref_val)
     longest = LONGEST.get(len(columns), 5)
     for cell, value, unit in found:
-        long = longest * value / (most[unit] or 1)
-        bar = f'<i class="bar" style="width:{long:.2f}em"></i>'
+        column = col_of[id(cell)]
+        denom = most[unit] or 1
+        long = longest * value / denom
+        if column in refs:
+            ref_pos = longest * refs[column][0] / denom
+            bar = (
+                f'<span class="bar-wrap">'
+                f'<i class="bar" style="width:{long:.2f}em"></i>'
+                f'<i class="bar-ref" style="left:{ref_pos:.2f}em"></i>'
+                f"</span>"
+            )
+        else:
+            bar = f'<i class="bar" style="width:{long:.2f}em"></i>'
         cell[4][-1]["c"].append({"t": "RawInline", "c": ["html", bar]})
+    if refs:
+        for column, (ref_val, ref_unit, ref_label, head_cell) in refs.items():
+            if not head_cell[4]:
+                continue
+            unit = col_unit.get(column, ref_unit)
+            num_val = int(ref_val) if float(ref_val).is_integer() else ref_val
+            num = fmt_number(num_val, unit)
+            caption = escape(f"{ref_label}: {num}" if ref_label else f"ref: {num}")
+            head_cell[4][-1]["c"].append(
+                {
+                    "t": "RawInline",
+                    "c": ["html", f'<span class="sub bar-ref-note">{caption}</span>'],
+                }
+            )

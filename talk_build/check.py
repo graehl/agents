@@ -15,8 +15,9 @@ from talk_build.deck import (
     Figure,
     arrivals,
     attributes,
-    owners,
     cell_at,
+    lighting,
+    owners,
     plain,
     poses,
     walk,
@@ -25,7 +26,7 @@ from talk_build.motion import SCENE, words
 from talk_build.table import dress
 
 LONG_NOTE_WORDS = 45
-MOVING = 2  # pictures that move in one talk; more, and motion stops meaning anything
+MOVING = 6  # generous motion allowance; warn only when motion loses focus
 PICTURES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
@@ -233,6 +234,12 @@ def problems(deck: Deck) -> list[dict]:
                     "split the slide, or write a table with the best value marked"
                 )
                 report("warning", beat, "crowded-chart", message)
+            if figure.chart.collisions:
+                message = (
+                    f"{figure.id}: tight/colliding labels near {', '.join(figure.chart.collisions)}; "
+                    "shorten notes, group rows, or split the slide"
+                )
+                report("warning", beat, "label-collision", message)
             if named:
                 # A row that is named shows its series with it.
                 by_row = not named & figure.chart.series
@@ -252,6 +259,29 @@ def problems(deck: Deck) -> list[dict]:
                     report("warning", beat, "unknown-class", f".{name} has no look")
         if not beat.notes:
             report("error", beat, "no-notes", "nothing is said on this beat")
+        if len(beat.notes) >= 2:
+            focus_targets: set[str] = set()
+            for item in walk(beat.stage_blocks()):
+                if item["t"] in ("Span", "Div"):
+                    ident, classes, _ = attributes(item)
+                    if ident and "focus" in classes:
+                        focus_targets.add(ident)
+            for figure in figures:
+                if figure.chart and figure.id:
+                    for fid in figure.chart.focus:
+                        focus_targets.add(f"{figure.id}.{fid}")
+            if focus_targets:
+                final = lighting(beat)[-1]
+                dimmed = sorted(t for t in focus_targets if final.get(t) == "past")
+                active = any(final.get(t) == "current" for t in focus_targets)
+                if dimmed and not active:
+                    report(
+                        "warning",
+                        beat,
+                        "focus-dimmed",
+                        f"final click dims .focus target(s) {', '.join(dimmed)}; "
+                        "end on the claim or light it in the last note",
+                    )
         for index, note in enumerate(beat.notes, 1):
             if note.words > LONG_NOTE_WORDS:
                 report(

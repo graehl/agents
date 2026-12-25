@@ -1282,7 +1282,8 @@ def test_moves_are_checked(talk):
     assert "unused-state" in codes(still, "warning")
     beat = MOVING.split("---\n\n", 1)[1]
     many = MOVING + "".join(
-        beat.replace("#moves", f"#m{i}").replace("error", f"e{i}") for i in (2, 3)
+        beat.replace("#moves", f"#m{i}").replace("error", f"e{i}")
+        for i in range(2, check.MOVING + 2)
     )
     assert "much-motion" in codes(check.problems(talk(many)), "warning")
 
@@ -1631,3 +1632,254 @@ def test_a_number_hidden_in_a_scene_is_not_seen(talk, tmp_path):
     for number, seen in (("11%", True), ("22%", False), ("33%", False)):
         deck_ = talk(source.replace("It is left.", f"It is {number}."))
         assert seen != ("unseen-number" in codes(check.problems(deck_), "warning"))
+
+
+def test_pareto_chart_frontier_budget_iso_and_states():
+    source = """form: pareto
+title: Quality vs latency
+alt: Pruned wins on the frontier.
+x: {label: "RTF", unit: "×", better: lower, log: true}
+y: {label: "Error", better: lower}
+budget: {id: cap, name: "Cap", x: 0.20}
+iso: [{id: iso1, name: "Iso", slope: -1.0, through: [0.2, 2.5]}]
+rows:
+  - {id: dom, name: "Dominated", role: rival, x: 0.50, y: 3.5}
+  - {id: est, name: "Estimated", role: rival, x: 0.90, y: 3.1, estimated: true}
+  - {id: win, name: "Pruned", role: focus, x: 0.16, y: 2.1}
+states:
+  faster: {win: {x: 0.12, y: 2.15}}
+"""
+    built = chart.draw(source)
+    assert {"dom", "est", "win"} <= built.rows
+    assert {"cap", "iso1", "frontier"} <= built.annotations
+    assert built.focus == frozenset({"win"})
+    assert built.motion is not None and built.motion.states == ("start", "faster")
+    # Frontier point is solid fill:var(--focus); dominated is hollow fill:#fff; estimated has dashed ring
+    assert 'style="fill:var(--focus);stroke:#fff"' in built.svg
+    assert 'stroke-dasharray="6 5"' in built.svg
+    assert "Handset" not in built.svg and "Cap: 0.2×" in built.svg
+
+
+def test_waterfall_chart_deltas_auto_roles_and_states():
+    source = """form: waterfall
+title: Ablation bridge
+better: lower
+alt: Drops from 2.57 to 1.97.
+rows:
+  - {id: start, name: "Stock", value: 2.57, total: true}
+  - {id: good, name: "Filter", delta: -0.50}
+  - {id: bad, name: "Noise", delta: 0.05}
+  - {id: key, name: "Stage C", delta: -0.15, role: focus}
+  - {id: end, name: "Final", total: true, role: focus}
+states:
+  v2: {key: -0.20}
+"""
+    built = chart.draw(source)
+    assert {"start", "good", "bad", "key", "end"} <= built.rows
+    assert built.focus == frozenset({"key", "end"})
+    assert built.motion is not None and built.motion.states == ("start", "v2")
+    assert "var(--good)" in built.svg
+    assert "var(--wrong)" in built.svg
+    assert "var(--focus)" in built.svg
+    assert "−0.50" in built.svg and "+0.05" in built.svg
+
+
+def test_dumbbell_slope_and_stacked_charts():
+    dumb = chart.draw(
+        """form: dumbbell
+better: lower
+alt: Drops from 20 to 12.
+unit: "%"
+series:
+  - {id: a, name: Before, role: rival}
+  - {id: b, name: After, role: focus}
+rows:
+  - {id: r1, name: Task 1, values: {a: [20, 18, 22], b: [12, 11, 13]}}
+"""
+    )
+    assert "−8%" in dumb.svg and "var(--good)" in dumb.svg
+    assert dumb.focus == frozenset({"b"})
+
+    slp = chart.draw(
+        """form: slope
+better: lower
+alt: Crossing.
+unit: "%"
+series:
+  - {id: c, name: Clean}
+  - {id: n, name: Noisy}
+rows:
+  - {id: m1, name: Merged, role: focus, values: {c: 15.5, n: 19.2}}
+  - {id: m2, name: Spec, role: rival, values: {c: 14.7, n: 19.4}}
+"""
+    )
+    assert {"m1", "m2"} <= slp.rows and "Clean" in slp.svg and "Noisy" in slp.svg
+
+    stk = chart.draw(
+        """form: stacked
+mode: diverging
+alt: Win tie loss.
+unit: "%"
+series:
+  - {id: l, name: Loss, role: wrong}
+  - {id: t, name: Tie, role: context}
+  - {id: w, name: Win, role: good}
+rows:
+  - {id: all, name: All, values: {l: 20, t: 15, w: 65}}
+states:
+  better: {all: {l: 15, t: 10, w: 75}}
+"""
+    )
+    assert stk.motion is not None and stk.motion.states == ("start", "better")
+    assert 'data-part="w"' in stk.svg and "75%" in stk.svg
+
+
+def test_grouped_rows_in_dots_and_bars():
+    src = """form: dots
+alt: Grouped.
+unit: "%"
+series:
+  - {id: a, name: A, role: rival}
+  - {id: b, name: B, role: focus}
+rows:
+  - {group: "Model X", name: Task 1, values: {a: 50, b: 80}}
+  - {group: "Model X", name: Task 2, values: {a: 55, b: 85}}
+  - {group: "Model Y", name: Task 1, values: {a: 60, b: 90}}
+"""
+    built = chart.draw(src)
+    assert built.svg.count(">Model X<") == 1
+    assert built.svg.count(">Model Y<") == 1
+
+
+def test_table_bar_reference_line_renders_and_validates(talk):
+    source = """---
+title: T
+---
+
+# Chance baseline {#a}
+
+| Method | [AUROC]{.bars better=higher ref=50% ref-label=chance} |
+|:--|:--|
+| [Weak]{#w .row} | 44% |
+| [Strong]{#s .row .focus} | 82% |
+
+- [Weak is below chance.]{at="w"}
+- [Strong is well above.]{at="s"}
+
+<!-- ref: test -->
+"""
+    d = talk(source)
+    assert check.problems(d) == []
+    html = render.page(d)
+    assert 'class="bar-ref"' in html
+    assert "chance: 50%" in html
+    # Evidence ref= on non-.bars span still works as a provenance locator
+    bad_unit = source.replace("ref=50%", "ref=50ms")
+    assert "bad-table" in codes(check.problems(talk(bad_unit)))
+
+
+def test_check_warns_on_final_click_dimming_focus_and_label_collisions(talk):
+    dimmed = """---
+title: T
+---
+
+# Claim {#a}
+
+| Method | Score |
+|:--|--:|
+| [Ours]{#ours .row .focus} | 90% |
+| [Rival]{#riv .row .rival} | 70% |
+
+- [Ours wins at 90%.]{at="ours"}
+- [Rival trails at 70%.]{at="riv"}
+
+<!-- ref: test -->
+"""
+    assert "focus-dimmed" in codes(check.problems(talk(dimmed)), "warning")
+    ok = dimmed.replace('{at="riv"}', '{at="ours riv"}')
+    assert "focus-dimmed" not in codes(check.problems(talk(ok)), "warning")
+
+    crowded_notes = (
+        "---\ntitle: T\n---\n\n# Dense {#d}\n\n```{#c .chart}\nform: dots\nalt: A.\nunit: '%'\nrows:\n"
+        + "".join(
+            f"  - {{id: r{i}, name: Row {i}, note: 'sub {i}', value: {10 + i}}}\n"
+            for i in range(9)
+        )
+        + '```\n\n- [All rows.]{at="c"}\n\n<!-- ref: test -->\n'
+    )
+    assert "label-collision" in codes(check.problems(talk(crowded_notes)), "warning")
+
+
+def test_tier1_edge_cases_and_regressions(talk):
+    # 1. Missing series key in slope / stacked raises ChartError (not KeyError)
+    with pytest.raises(chart.ChartError, match="requires every series"):
+        chart.draw(
+            "form: slope\nalt: A.\nseries: [{id: a, name: A}, {id: b, name: B}]\n"
+            "rows: [{name: R, values: {a: 1}}]\n"
+        )
+    with pytest.raises(chart.ChartError, match="requires every series"):
+        chart.draw(
+            "form: stacked\nalt: A.\nseries: [{id: a, name: A, role: good}, {id: b, name: B, role: wrong}]\n"
+            "rows: [{name: R, values: {a: 10}}]\n"
+        )
+
+    # 2. Pareto log axis rejects min <= 0 and iso through <= 0
+    with pytest.raises(chart.ChartError, match="above zero"):
+        chart.draw(
+            "form: pareto\nalt: A.\nx: {log: true, min: 0, max: 10}\n"
+            "rows: [{name: A, x: 1, y: 2}]\n"
+        )
+    with pytest.raises(chart.ChartError, match="above zero"):
+        chart.draw(
+            "form: pareto\nalt: A.\nx: {log: true}\niso: [{slope: -1, through: [0, 2]}]\n"
+            "rows: [{name: A, x: 1, y: 2}]\n"
+        )
+
+    # 3. Waterfall states: {value: ...} on a delta: row actually updates the chart
+    wf = chart.draw(
+        "form: waterfall\nalt: A.\nbetter: lower\n"
+        "rows:\n"
+        "  - {id: s, name: Start, value: 10, total: true}\n"
+        "  - {id: d, name: Step, delta: -2}\n"
+        "states:\n"
+        "  alt_val: {d: {value: 5}}\n"
+    )
+    assert wf.motion is not None and wf.motion.changes
+    assert "−5" in wf.svg
+
+    # 4. Diverging stacked zero-axis stays anchored across states
+    stk = chart.draw(
+        "form: stacked\nmode: diverging\nalt: A.\nunit: '%'\n"
+        "series: [{id: l, name: L, role: wrong}, {id: t, name: T, role: context}, {id: w, name: W, role: good}]\n"
+        "rows: [{id: r, name: R, values: {l: 20, t: 10, w: 70}}]\n"
+        "states:\n  flipped: {r: {l: 70, t: 10, w: 20}}\n"
+    )
+    assert stk.motion is not None
+    # The zero-line path is element index 7 (after svg/g/legend); none of its d changes across states
+    zero_changes = [c for c in stk.motion.changes if c[1] == "d" and "V" in str(c[2])]
+    assert not zero_changes
+
+    # 5. draw_together works on identical stacked charts
+    s_src = (
+        "form: stacked\nalt: A.\nunit: '%'\n"
+        "series: [{id: a, name: A, role: good}, {id: b, name: B, role: wrong}]\n"
+        "rows: [{name: R, values: {a: 60, b: 40}}]\n"
+    )
+    assert len(chart.draw_together([s_src, s_src])) == 2
+
+    # 6. Table ref= unit mismatch on unitless column, HTML escaping, and non-table .bars ref stripping
+    unitless_bad = (
+        "---\ntitle: T\n---\n\n# A {#a}\n\n| M | [Score]{.bars ref=50%} |\n|:--|:--|\n"
+        "| [x]{#x .row} | 40 |\n\n- [X.]{at='x'}\n\n<!-- ref: t -->\n"
+    )
+    assert "bad-table" in codes(check.problems(talk(unitless_bad)))
+
+    escaped_lbl = (
+        "---\ntitle: T\n---\n\n# A {#a}\n\n| M | [Score]{.bars ref=50% ref-label='a<b&c'} |\n|:--|:--|\n"
+        "| [x]{#x .row} | 40% |\n\n- [X.]{at='x'}\n\n<!-- ref: t -->\n"
+    )
+    html = render.page(talk(escaped_lbl))
+    assert "a&lt;b&amp;c: 50%" in html
+
+    leak_check = "---\ntitle: T\n---\n\n# A {#a}\n\n[secret]{.bars ref='/private/run.json'}\n\n- N.\n\n<!-- ref: t -->\n"
+    assert "/private/run.json" not in render.page(talk(leak_check))
