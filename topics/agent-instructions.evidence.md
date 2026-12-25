@@ -7654,3 +7654,32 @@ Contributing-model: opus-5.6
 - **Why the global rule missed it** — "Unversioned model names" covers a name
   the user gives, not a model the agent picks itself.
 - **Status** — `assumed`.
+
+
+## 2026-12-25 — greppable `[YA-DONE]` completion blocks alongside `[YA-ASK]`
+
+Contributing-model: 4-neon
+
+- **Trigger (user-directed)** — after a bossed worker finished a task and sat
+  idle 15 minutes inside the 30-minute default boss-news window, the user asked
+  for a short greppable done format in global instructions distinguishing
+  completion of all requested work from completion of one subtask/step, so
+  Yep Anywhere can subscribe to formal completion with near-zero delay without
+  opening bidirectional worker-to-boss chatter.
+- **Change** — added `## Signaling task completion` right below
+  `## Surfacing questions and direction requests` in `AGENTS.global.md`,
+  defining `[YA-DONE scope=all|step]` / `Summary: <one-line outcome>` /
+  `[/YA-DONE]`. Mirrors `[YA-ASK]` syntax so the same standalone-line,
+  fence-ignoring parser pattern applies across harnesses.
+- **Traces** —
+  1. Pure Q&A or discussion turn: omitted per explicit exemption, preventing
+     spurious completion alerts on conversational replies.
+  2. Multi-step work or turn ending after launching a background GPU run:
+     emits `scope=step`, keeping `scope=all` trustworthy for near-0s boss wakes
+     and next-task dispatch.
+  3. Finished assignment with an optional non-blocking follow-up offer:
+     `[YA-DONE scope=all]` may accompany `[YA-ASK mode=async]`; stopping on a
+     blocking question or approval omits `[YA-DONE]` so attention routes to the
+     blocker first.
+- **Status** — `assumed`; cross-harness compliance and YA wake integration to
+  be verified once YA implements `[YA-DONE]` parsing (`~/ya/gaps/sketches/ya-done-formal-completion-wake.md`).

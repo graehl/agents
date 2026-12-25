@@ -140,6 +140,13 @@ Direct register: no performative affect, flattery, or "not X, but Y" reversals. 
 - **Format** (when not using a native tool): `[YA-ASK mode=blocking|async]` / `Q: <concise question>` / `Options: <option 1> | <option 2>` / `[/YA-ASK]`.
 - **Unambiguous tasks:** emit neither a question tool call nor a `[YA-ASK]` block.
 
+## Signaling task completion
+
+When finishing requested work and ending your turn without a blocking question or approval, end with a standalone `[YA-DONE]` block so harnesses and supervising sessions can detect completion without polling:
+- **`scope=all`:** all requested work in the current assignment is finished (no remaining requested parts or pending background work needed to finish it).
+- **`scope=step`:** one concrete requested subtask or milestone is finished, while further requested work or background jobs remain.
+- **Format:** `[YA-DONE scope=all|step]` / `Summary: <one-line outcome>` / `[/YA-DONE]` (omit on pure conversational replies, quick lookups/clarifications, or when stopping on a blocking question/approval; may accompany a non-blocking `[YA-ASK mode=async]` block).
+
 # Tooling conventions
 
 - **Output:** redirect work commands to scratch files (never `/dev/null`; `acli` exempt); bound reads by bytes (`head -c 4000`); `duckdb` for large JSON/JSONL.
