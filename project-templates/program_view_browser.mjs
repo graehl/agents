@@ -225,6 +225,10 @@ try {
 				d.id,
 				d.open,
 			]),
+			folds: [...document.querySelectorAll("details.more")].map((d) => [
+				d.querySelector("summary").textContent,
+				d.open,
+			]),
 		}));
 	const settled = () =>
 		page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
@@ -243,6 +247,33 @@ try {
 	await settled();
 	assert.deepEqual(await view(), left);
 	await box.fill("extra");
+	left = await view();
+	await leaveAndReturn();
+	assert.deepEqual(await view(), left);
+	await box.fill("");
+	// Following an in-page link starts a new history entry; the view goes along.
+	await page.evaluate(() => {
+		location.hash = "#sessions";
+	});
+	await settled();
+	left = await view();
+	assert.deepEqual(left.checked, ["Documents"]);
+	await leaveAndReturn();
+	assert.deepEqual(await view(), left);
+	// Opened folds, and a program closed after expanding everything.
+	await sessionsBox.check();
+	await projectList.getByText("2 more sessions", { exact: true }).click();
+	left = await view();
+	assert.ok(left.folds.some(([, open]) => open));
+	assert.ok(left.folds.some(([, open]) => !open));
+	await leaveAndReturn();
+	assert.deepEqual(await view(), left);
+	await page
+		.getByRole("button", { name: "Expand all items", exact: true })
+		.click();
+	await program.evaluate((d) => {
+		d.open = false;
+	});
 	left = await view();
 	await leaveAndReturn();
 	assert.deepEqual(await view(), left);

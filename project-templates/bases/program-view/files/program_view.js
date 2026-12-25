@@ -368,6 +368,21 @@
       `${order === "newest" ? "Newest first" : "A–Z"} · ${flat ? "flat list" : "nested"} · ${query ? "search results" : expandAll ? "all items expanded" : "older items collapsed"}`;
     scheduleSave();
   }
+  // Names a "N more" or "N older" fold apart from its count, which can change
+  // between builds: the outline or listing, its program, its kind, its label.
+  function foldKey(fold) {
+    const outline = tree.contains(fold);
+    const program = outline
+      ? fold.closest("ul").closest("li")?.querySelector("a").hash
+      : fold.parentElement.closest("details.program")?.id;
+    const kind = fold.closest("details.kind")?.dataset.kind;
+    const label = fold
+      .querySelector("summary")
+      .textContent.replace(/\d+ /, "")
+      .replace(/s$/, "");
+    return [outline ? "outline" : "listing", program, kind, label].join("|");
+  }
+  const folds = () => [...document.querySelectorAll("details.more")];
   // The view is kept in this history entry, so Back and reload return to it.
   let saveTimer;
   function saveView() {
@@ -384,6 +399,9 @@
       openPrograms: programs
         .filter((p) => (beforeSearch ? beforeSearch.get(p.id) : p.node.open))
         .map((p) => p.id),
+      openFolds: folds()
+        .filter((d) => d.open)
+        .map(foldKey),
     };
     history.replaceState({ ...history.state, programView }, "");
   }
@@ -404,6 +422,10 @@
     query = search.value.trim().toLocaleLowerCase();
     renderSessions();
     render();
+    // Rendering opens everything after "Expand all items", and shuts new folds.
+    if (!query) for (const p of programs) p.node.open = open.has(p.id);
+    const openFolds = new Set(view.openFolds);
+    for (const fold of folds()) fold.open = openFolds.has(foldKey(fold));
   }
   function parseCutoff(value) {
     const duration = value.trim().match(/^(\d+(?:\.\d+)?)([hdw]?)$/i);
@@ -583,7 +605,10 @@
       search.focus();
     }
   });
-  window.addEventListener("hashchange", () => reveal(location.hash.slice(1)));
+  window.addEventListener("hashchange", () => {
+    reveal(location.hash.slice(1));
+    scheduleSave(); // following a hash link starts a history entry with no view
+  });
 
   const preview = document.createElement("div");
   preview.className = "content-preview";
@@ -654,7 +679,7 @@
     since.value = cutoffText;
     applyCutoff();
   }
-  host.addEventListener("toggle", scheduleSave, true);
+  document.addEventListener("toggle", scheduleSave, true);
   window.addEventListener("pagehide", () => {
     if (saveTimer) saveView();
   });

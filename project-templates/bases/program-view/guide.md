@@ -86,7 +86,7 @@ plain-text source excerpt when available; `Esc` dismisses it.
 The kind checkboxes come first in the left rail, then search, sorting, nesting,
 the age cutoff and the expand buttons. All of them also change which programs
 the outline below them shows, or how. Back and reload return to the same
-settings, search and open programs; a new visit starts from the defaults.
+settings, search, open programs and open "N more" lists; a new visit starts from the defaults.
 Each program's summary retains
 expand/collapse buttons for its currently displayed branch. An outline link
 opens the program it points to and its ancestors. The
