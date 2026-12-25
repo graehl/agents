@@ -448,15 +448,20 @@ hand-started sessions.
   older server returns 404),
   `sessions [--project <id>|--cwd <path>] [--api-client <name>] [--limit N]`.
 - Lifecycle & turns (prompt from `--prompt <text>` or stdin):
-  - `new --provider <p> [--cwd <path>|--project <id>] [--model <id>]
+  - `new [--provider <p>] [--cwd <path>|--project <id>] [--model <id|short name>]
     [--thinking <lvl>] [--permission-mode <default|acceptEdits|plan|bypassPermissions|auto>]
     [--routing direct] [--api-client <name>]
     [--boot-none|--boot-text <str>|--boot-file <abs-path>]
-    [--idempotency-key <key>] [--detach] [--wait-timeout <s>] [--no-block-exit]`
+    [--idempotency-key <key>] [--detach] [--wait-timeout <s>] [--no-block-exit]`.
+    Without `--provider` the model name picks it (`opus`, `sol`, or a name saved
+    in YA); an older server refuses that.
   - `send <sessionId> [--prompt <text>|--compact [--instructions <text>]]
     [--idempotency-key <key>] [--detach] [--wait-timeout <s>] [--no-block-exit]`
   - `follow <sessionId> [--after <cursor>] [--timeout <s>] [--no-block-exit]`
   - `read <sessionId> [--limit N] [--tail-compactions N]`
+  - `scope <sessionId> [--max-chars N]`: what a session was asked to do (all its
+    user messages, latest compaction summary and reply, transcript path); an
+    older server returns 404
   - `receipt <receiptId> [--follow] [--timeout <s>]`
 - Control: `requests <sessionId>`,
   `respond <sessionId> <requestId> --allow|--deny`, `inputs <sessionId>`,
