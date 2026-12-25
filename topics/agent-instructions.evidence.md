@@ -7704,3 +7704,16 @@ Contributing-model: 4-neon
   a worker session under a boss still emits `[YA-ASK]` / `[YA-DONE]` when no
   native tool fits.
 - **Status** — `assumed`.
+
+
+## 2026-12-25 — restore `[YA-ASK mode=async]` for bosses (retraction of `eea171a3`)
+
+Contributing-model: 4-neon
+
+- **Correction (user-directed)** — user retracted the boss exemption once
+  noticing that Antigravity and Claude lack a native async question tool (only
+  Codex has `request_user_input_async`), so `[YA-ASK mode=async]` is the
+  intended non-blocking question surface for bosses too (and renders in YA's
+  UI once the server restarts onto `468c2b33e`).
+- **Change** — reverted the boss-exemption wording in `AGENTS.global.md` back
+  to the uniform rule from `f7857bfb`.

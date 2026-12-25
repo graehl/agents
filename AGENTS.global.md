@@ -138,14 +138,14 @@ Direct register: no performative affect, flattery, or "not X, but Y" reversals. 
 - **Blocking** (cannot proceed safely without a user decision or confirmation): invoke your harness's blocking question tool (`AskUserQuestion` or `ask_question`) instead of plain prose. If your harness has no blocking question tool (e.g., Codex in standard/bypass mode), stop without sleeping and end with a standalone `[YA-ASK mode=blocking]` block.
 - **Non-blocking / async** (optional follow-ups, offers, or direction requests while continuing safe work): finish safe work without blocking the turn; use `request_user_input_async` where available, else end with a standalone `[YA-ASK mode=async]` block.
 - **Format** (when not using a native tool): `[YA-ASK mode=blocking|async]` / `Q: <concise question>` / `Options: <option 1> | <option 2>` / `[/YA-ASK]`.
-- **Unambiguous tasks & boss sessions:** emit neither a question tool call nor a `[YA-ASK]` block on unambiguous tasks. Project boss sessions are user-facing coordinators and never emit `[YA-ASK]` blocks: use the harness's standard question tool (`AskUserQuestion` / `ask_question`) or plain prose.
+- **Unambiguous tasks:** emit neither a question tool call nor a `[YA-ASK]` block.
 
 ## Signaling task completion
 
-When a worker or task session finishes requested work and ends its turn without a blocking question or approval, end with a standalone `[YA-DONE]` block so harnesses and supervising sessions can detect completion without polling:
+When finishing requested work and ending your turn without a blocking question or approval, end with a standalone `[YA-DONE]` block so harnesses and supervising sessions can detect completion without polling:
 - **`scope=all`:** all requested work in the current assignment is finished (no remaining requested parts or pending background work needed to finish it).
 - **`scope=step`:** one concrete requested subtask or milestone is finished, while further requested work or background jobs remain.
-- **Format:** `[YA-DONE scope=all|step]` / `Summary: <one-line outcome>` / `[/YA-DONE]` (omit in project boss sessions, on pure conversational replies, quick lookups/clarifications, or when stopping on a blocking question/approval; may accompany a non-blocking `[YA-ASK mode=async]` block).
+- **Format:** `[YA-DONE scope=all|step]` / `Summary: <one-line outcome>` / `[/YA-DONE]` (omit on pure conversational replies, quick lookups/clarifications, or when stopping on a blocking question/approval; may accompany a non-blocking `[YA-ASK mode=async]` block).
 
 # Tooling conventions
 
