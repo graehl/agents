@@ -7742,4 +7742,7 @@ Contributing-model: 4-neon
 - **Trace** — Claude or Codex needing an independent reviewer or worker picks
   Codex/Claude via `ya-v0` instead of `agy`; an explicit user request ("have
   neon/agy look at X") still succeeds.
+- **Revisit (user, 2026-12-25)** — revisit around **2027-01-25** (1 month)
+  against public enforcement/ToS evidence; since Section 6 terms are clear,
+  plan to remove this precautionary ban then if no contrary reports appear.
 - **Status** — `assumed`.
