@@ -7612,3 +7612,30 @@ Contributing-model: opus-5.6
   while the review went on; the procedure now says to follow it again.
 - **Status** — the route works end to end; its value is `assumed` beyond this
   case.
+
+## 2026-12-25 — every harness boot carries AGENTS.ya.md; Codex boot unsplit
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — "make all the harness 'know you are to read
+  .ya.md' effective now".
+- **Observed** — of 58 recent Codex sessions whose rollout named this boot, 4
+  had a tool call naming `AGENTS.ya.md`. Its read-when line sat in
+  `AGENTS.boot.codex.part-2.md`, itself a file to be read, and 4 sessions
+  read that. Some of the 58 may not be YA launches, so the rate is
+  approximate. The Antigravity and Copilot boots did not name the supplement.
+- **Correction** — the 2026-11-29 entry split the Codex boot because of a 32 KiB
+  limit. On codex-cli 0.180.0, `codex debug prompt-input` with a 59,414-byte
+  global `AGENTS.md` in a scratch `CODEX_HOME` returned all 600 of its lines.
+  The limit bounds the project chain (2026-08-11 entry), not the global file.
+- **Change** — `PROFILES` appends the supplement whole for Codex, Antigravity
+  and Copilot, as Claude and Grok already had it; Codex left
+  `SEGMENT_MAX_BYTES`. Protected bytes: Codex 31,943 plus an unread 2,889 →
+  36,296; Copilot 32,755 → 34,661; Antigravity part 2 9,408 → 11,314.
+- **Traces** — a session outside YA skips the section by its "Applies only
+  when" line. A Codex session already running that goes to read part 2 finds
+  it gone, but its text is now in the main boot.
+- **Status** — loading is checked: fresh YA sessions of Codex `gpt-6.2-sol` and
+  Antigravity `gemini-4-hydrogen`, told to use no tools, both quoted the
+  supplement's `ya-artifact grant` command. Copilot was checked only by its
+  built file. The effect on behaviour is `assumed`.

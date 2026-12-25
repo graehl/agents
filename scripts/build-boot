@@ -188,18 +188,20 @@ PROFILES: dict[str | None, tuple[Supplement, ...]] = {
     "codex": (
         Supplement("codex", "Harness"),
         Supplement("frontier", "Model", "the recorded model is GPT-5.5 or later"),
-        Supplement("ya", "Launcher", _YA, inline=False),
+        Supplement("ya", "Launcher", _YA),
         Supplement("astra", "Model", _ASTRA),
     ),
     "grok": (Supplement("grok", "Harness"), Supplement("ya", "Launcher", _YA)),
     "copilot": (
         Supplement("copilot", "Harness"),
         Supplement("frontier", "Model"),
+        Supplement("ya", "Launcher", _YA),
         *_MODEL_FAMILIES,
     ),
     "agy": (
         Supplement("agy", "Harness"),
         Supplement("frontier", "Model"),
+        Supplement("ya", "Launcher", _YA),
         Supplement("neon", "Model", _NEON),
     ),
     None: (Supplement("ya", "Launcher", _YA), *_MODEL_FAMILIES),
@@ -217,12 +219,11 @@ def harness_boot_part(harness: str, index: int) -> str:
     return f"AGENTS.boot.{harness}.part-{index}.md"
 
 
-# Short-term per-file byte cap for harnesses with hard rule-file limits
-# (agy caps each rule file at 24,000 bytes; Codex's project_doc_max_bytes
-# defaults to 32 KiB).
+# Per-file byte cap for harnesses with hard rule-file limits: agy caps each
+# rule file at 24,000 bytes. Codex needs none: its project_doc_max_bytes bounds
+# project files, not the global one (`codex debug prompt-input` shows it whole).
 SEGMENT_MAX_BYTES: dict[str, int] = {
     "agy": 24_000,
-    "codex": 32_000,
 }
 AGY_PLUGIN_DIR = "~/.gemini/config/plugins/agents-boot"
 AGY_PLUGIN_MANIFEST = '{"name": "agents-boot"}\n'
@@ -231,19 +232,12 @@ _BOOT_PART_RE = re.compile(
 )
 
 
-def _part_footer(harness: str, continuation_paths: list[Path]) -> str:
-    if harness == "agy":
-        lead = (
-            "\n\n<!-- Boot segmented to stay within agy's 24,000-byte per-file rule cap. -->\n"
-            "**Continuation segments** (auto-loaded via "
-            "`~/.gemini/config/plugins/agents-boot/rules/`; read directly if absent):\n"
-        )
-    else:
-        lead = (
-            "\n\n<!-- Boot segmented to stay within harness file-size limits. -->\n"
-            "**Continuation required:** Read the remaining compiled boot segments "
-            "in full before acting (and after compaction):\n"
-        )
+def _part_footer(continuation_paths: list[Path]) -> str:
+    lead = (
+        "\n\n<!-- Boot segmented to stay within agy's 24,000-byte per-file rule cap. -->\n"
+        "**Continuation segments** (auto-loaded via "
+        "`~/.gemini/config/plugins/agents-boot/rules/`; read directly if absent):\n"
+    )
     return lead + "".join(f"- `{path}`\n" for path in continuation_paths)
 
 
@@ -332,7 +326,7 @@ def segment_boot(
         cont_paths = [
             boot_dir / harness_boot_part(harness, i) for i in range(2, est_parts + 1)
         ]
-        footer = _part_footer(harness, cont_paths)
+        footer = _part_footer(cont_paths)
         header_overhead = len(
             _part_header(harness, est_parts, est_parts).encode("utf-8")
         )
@@ -349,7 +343,7 @@ def segment_boot(
         est_parts = len(chunks)
     total = len(chunks)
     cont_paths = [boot_dir / harness_boot_part(harness, i) for i in range(2, total + 1)]
-    footer = _part_footer(harness, cont_paths)
+    footer = _part_footer(cont_paths)
     outputs: dict[Path, str] = {primary: chunks[0].rstrip("\n") + footer}
     for index, chunk in enumerate(chunks[1:], start=2):
         path = boot_dir / harness_boot_part(harness, index)

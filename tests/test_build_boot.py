@@ -254,6 +254,7 @@ def test_boots_carry_their_profile_supplements_with_conditions() -> None:
             "codex",
             "grok",
             "copilot",
+            "agy",
             "frontier",
             "anthropic",
             "sol",
@@ -286,10 +287,13 @@ def test_boots_carry_their_profile_supplements_with_conditions() -> None:
         codex = (repo / "AGENTS.boot.codex.md").read_text()
         assert "astra body." in codex
         assert "AGENTS.sol.md" not in codex
-        assert "`AGENT_LAUNCHER=yepanywhere` → `~/agents/AGENTS.ya.md`" in codex
-        assert "ya body." not in codex
+        # Codex sessions rarely followed a read-when line for the launcher rules.
+        for harness in ("codex", "grok", "copilot", "agy"):
+            boot = (repo / f"AGENTS.boot.{harness}.md").read_text()
+            assert (
+                "Applies only when `AGENT_LAUNCHER=yepanywhere`.\n\nya body." in boot
+            ), harness
         grok = (repo / "AGENTS.boot.grok.md").read_text()
-        assert "ya body." in grok
         assert "frontier body." not in grok and "AGENTS.opus.md" not in grok
         shared = (repo / "AGENTS.boot.md").read_text()
         assert "anthropic body." in shared and "claude body." not in shared
@@ -497,16 +501,19 @@ def test_segmented_boots_and_agy_plugin_links() -> None:
         (repo / "AGENTS.codex.md").write_text("Codex supplement.\n")
         assert _run(repo, "build").returncode == 0
         assert _run(repo, "build", "--check").returncode == 0
-        for harness, cap in (("agy", 24_000), ("codex", 32_000)):
-            primary = repo / f"AGENTS.boot.{harness}.md"
-            part2 = repo / f"AGENTS.boot.{harness}.part-2.md"
-            assert primary.is_file() and part2.is_file()
-            parts = [primary] + sorted(repo.glob(f"AGENTS.boot.{harness}.part-*.md"))
-            for part in parts:
-                assert len(part.read_bytes()) <= cap, f"{part.name} exceeded {cap}B"
-            assert str(part2) in primary.read_text()
-            combined = "\n".join(p.read_text() for p in parts)
-            assert "end-0." in combined and "end-39." in combined
+        primary = repo / "AGENTS.boot.agy.md"
+        part2 = repo / "AGENTS.boot.agy.part-2.md"
+        assert primary.is_file() and part2.is_file()
+        parts = [primary] + sorted(repo.glob("AGENTS.boot.agy.part-*.md"))
+        for part in parts:
+            assert len(part.read_bytes()) <= 24_000, f"{part.name} exceeded the cap"
+        assert str(part2) in primary.read_text()
+        combined = "\n".join(p.read_text() for p in parts)
+        assert "end-0." in combined and "end-39." in combined
+        # Codex loads its whole global file, so its boot stays in one piece.
+        codex = (repo / "AGENTS.boot.codex.md").read_text()
+        assert len(codex.encode()) > 32_768 and "end-39." in codex
+        assert not (repo / "AGENTS.boot.codex.part-2.md").exists()
         home = root / "home"
         (home / ".gemini/config").mkdir(parents=True)
         agy_link = home / ".gemini/config/AGENTS.md"
@@ -533,7 +540,6 @@ def test_segmented_boots_and_agy_plugin_links() -> None:
         assert _run(repo, "build", "--check").returncode == 3
         assert _run(repo, "build").returncode == 0
         assert not (repo / "AGENTS.boot.agy.part-2.md").exists()
-        assert not (repo / "AGENTS.boot.codex.part-2.md").exists()
         assert _run(repo, "link", "--check", home=home).returncode == 3
         assert _run(repo, "link", home=home).returncode == 0
         assert not rule2.exists() and not rule2.is_symlink()
