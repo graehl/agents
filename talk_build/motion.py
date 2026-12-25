@@ -79,6 +79,12 @@ def changes(svgs: list[str]) -> tuple:
                 raise MotionError(f"{key} must stay the same in every drawing")
             found.append((index, key, given))
         words = tuple(e.text or "" for e in same)
+        if len(set(words)) > 1 and plain_tag(same[0].tag) == "style":
+            # The page keeps a style element to its own picture only as first written.
+            raise MotionError(
+                "its <style> must stay the same in every drawing; "
+                "change attributes of the marks instead"
+            )
         if len(set(words)) > 1:
             found.append((index, None, words))
         after = tuple(e.tail or "" for e in same)
@@ -88,21 +94,37 @@ def changes(svgs: list[str]) -> tuple:
 
 
 UNSEEN = {"style", "defs", "desc", "title", "metadata"}
+HIDDEN = re.compile(
+    r"(?<![\w-])(opacity:\s*0(\.0*)?%?\s*(;|$)|display:\s*none|visibility:\s*hidden)"
+)
 
 
 def words(svg: str, motion: Motion, state: int) -> list[str]:
     """What can be read in a picture in one of its states."""
     drawing = motion.stops[state]
-    said = {(i, key): given[drawing] for i, key, given in motion.changes}
+    changed = {(i, key): given[drawing] for i, key, given in motion.changes}
     root = ET.fromstring(svg)
-    hidden = {
-        inner for e in root.iter() if plain_tag(e.tag) in UNSEEN for inner in e.iter()
-    }
+    order = {element: index for index, element in enumerate(root.iter())}
     out = []
-    for index, element in enumerate(root.iter()):
-        if element not in hidden:
-            out.append(said.get((index, None), element.text or ""))
-        out.append(said.get((index, TAIL), element.tail or ""))
+
+    def now(element: ET.Element, key: str | None, as_drawn: str | None) -> str:
+        return changed.get((order[element], key), as_drawn) or ""
+
+    def visit(element: ET.Element) -> None:
+        look = [
+            f"{key}:{now(element, key, element.get(key))}"
+            for key in ("opacity", "display", "visibility")
+        ]
+        look.append(now(element, "style", element.get("style")))
+        if plain_tag(element.tag) in UNSEEN or any(map(HIDDEN.search, look)):
+            return
+        out.append(now(element, None, element.text))
+        for child in element:
+            visit(child)
+            # These words are in this element, whether or not the child is seen.
+            out.append(now(child, TAIL, child.tail))
+
+    visit(root)
     return out
 
 

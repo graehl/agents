@@ -11,6 +11,9 @@ click in a real browser and reports overflow. `watch` rebuilds
 whenever the source or a figure changes. `build` and `shots` name the
 page in a commentary line, as a link to the file itself.
 
+Every verb runs the talk's scenes (`*.scene.js`) as programs with your own
+permissions, so read those in a talk that is not yours first.
+
 How to write talk.md: topics/paper-talk.md. Spec: topics/helper-scripts.md § talk.
 """
 

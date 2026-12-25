@@ -329,6 +329,26 @@ def spread(wanted: list[float], gap: float, low: float, high: float) -> list[flo
     return placed
 
 
+def endings(spec: dict) -> tuple[list[tuple[str, str]], int]:
+    """The name and number at the end of each line, and how many decimals numbers have."""
+    ends, labeled = [], []
+    for item in spec["series"]:
+        line = {x: spanned(y, item["name"])[0] for x, y in item["points"].items()}
+        ends.append((item["name"], line[max(line)]))
+        labeled += [y for x, y in line.items() if x in item.get("labels", [])]
+    if reference := spec.get("reference"):
+        ends.append((reference["name"], *reals([reference.get("value")], "reference")))
+    places = decimals([value for _, value in ends] + labeled)
+    unit = spec.get("unit", "")
+    return [(name, number(value, unit, places)) for name, value in ends], places
+
+
+def trailing(spec: dict) -> float:
+    """The width of what stands after the lines."""
+    ends, _ = endings(spec)
+    return max(max(width(name, SMALL), width(value, VALUE)) for name, value in ends)
+
+
 def lines(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     """Up to four lines, each named at its right end with its last value."""
     unit, series, axis = spec.get("unit", ""), spec["series"], spec.get("y") or {}
@@ -346,15 +366,8 @@ def lines(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
         bands.append(sorted((x, *three[1:]) for x, three in seen.items()))
     reference = spec.get("reference")
     every = [y for band in bands for _, *ends in band for y in ends]
-    last_ones = [line[-1][1] for line in points]
     every += reals([reference.get("value")], "reference") if reference else []
-    labeled = [
-        y
-        for item, line in zip(series, points, strict=True)
-        for x, y in line
-        if x in item.get("labels", [])
-    ]
-    places = decimals(last_ones + labeled + ([reference["value"]] if reference else []))
+    ends, places = endings(spec)
     low, high = axis.get("min", min(0, *every)), axis.get("max", max(every))
     if low > min(every) or high < max(every) or low >= high:
         raise ChartError(f"y: {low} to {high} does not hold every value")
@@ -362,15 +375,8 @@ def lines(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
     every_x = [x for line in points for x, _ in line]
     left_x, right_x = layout.across or (min(every_x), max(every_x))
 
-    ends = [
-        (item["name"], number(line[-1][1], unit, places))
-        for item, line in zip(series, points, strict=True)
-    ]
-    if reference:
-        ends.append((reference["name"], number(reference["value"], unit, places)))
     left = max(width(number(t, unit), SMALL) for t in marks_y) + 24
-    aside = max(max(width(n, SMALL), width(v, VALUE)) for n, v in ends)
-    aside, wide = max(aside, layout.trail), layout.wide
+    aside, wide = max(trailing(spec), layout.trail), layout.wide
     right, top, bottom = wide - min(aside + 44, wide * 0.42), 24, 600
     height = bottom + (112 if spec.get("x") else 60)
 
@@ -694,7 +700,7 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str]]:
         main = any(item.get("role") == "focus" for item, _ in found)
         strong = [not main or item.get("role") == "focus" for item, _ in found]
         if series and better:
-            strong = winners([{}] * len(found), [v[0] for _, v in found], better)
+            strong = winners([row] * len(found), [v[0] for _, v in found], better)
         # Equal values of equal weight share one label.
         labels = list(dict.fromkeys(zip(words, strong, strict=True)))
         gap = max(width(w, SMALL) for w in words) + 8
@@ -921,7 +927,7 @@ def compose(spec: dict, layout: Layout) -> tuple[str, list[str]]:
         below = title and aside + width(words, SMALL) > layout.wide
         spot = (0, 78) if below else (aside, 36)
         above.append(text(*spot, words, SMALL, tone="muted"))
-    if above:
+    if layout.heading:  # a chart with no title of its own leaves room for the others'
         body = [
             *above,
             f'<g transform="translate(0 {layout.heading})">',
@@ -1026,22 +1032,16 @@ def extent(spec: dict) -> list[float]:
 
 
 def printed(spec: dict) -> list[float]:
-    """The values themselves, without their ranges: what is written beside the marks."""
-    if spec["form"] == "lines":
-        given = [v for s in spec["series"] for v in s["points"].values()]
-        values = [v[0] if isinstance(v, list) and v else v for v in given]
-    else:
-        given = [
-            v
-            for row in spec["rows"]
-            for v in (
-                row["values"].values() if spec.get("series") else [row.get("value")]
-            )
-        ]
-        values = [v[0] if isinstance(v, list) and v else v for v in given]
+    """The values that bars and dots have written beside them, without their ranges."""
+    given = [
+        v
+        for row in spec.get("rows") or []
+        for v in (row["values"].values() if spec.get("series") else [row.get("value")])
+    ]
+    values = [v[0] if isinstance(v, list) and v else v for v in given]
     if spec.get("reference"):
         values.append(spec["reference"].get("value"))
-    return reals(values, "values")
+    return reals(values, "values") if values else []
 
 
 def draw_together(
@@ -1071,14 +1071,7 @@ def draw_together(
         if form == "lines":
             xs = [x for spec in specs for s in spec["series"] for x in s["points"]]
             across = (min(xs), max(xs))
-            last = [
-                *(item for spec in specs for item in spec["series"]),
-                *(spec["reference"] for spec in specs if spec.get("reference")),
-            ]
-            places = decimals(written)
-            values = [number(v, specs[0]["unit"], places) for v in written]
-            trail = max(width(item["name"], SMALL) for item in last)
-            trail = max(trail, *(width(value, VALUE) for value in values))
+            trail = max(map(trailing, specs))
         also = ends
     elif not own_scales:
         raise ChartError(
@@ -1108,9 +1101,7 @@ def draw_together(
             Layout(
                 wide=wide,
                 named=not (once and index),
-                over=form != "lines"
-                and same
-                and any(s.get("reference") for s in specs),
+                over=any(s.get("reference") for s in specs if s["form"] != "lines"),
                 heading=head,
                 also=tuple(also),
                 printed=tuple(written),

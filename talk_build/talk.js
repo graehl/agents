@@ -388,12 +388,13 @@
     $("ui-back").disabled = !h && !at.click;
     $("ui-forward").disabled = !beat?.parent && h === mains - 1 && at.click === beat.notes;
   };
+  let placed = false; // an address or another view leads here, which is no step
   const sync = () => {
     const { h, v, f } = deck.getIndices();
     const now = slides.find((s) => s.h === h && s.v === (v || 0));
     at.beat = now.beat?.id ?? "";
     at.click = now.beat ? (f ?? -1) + 1 : 0;
-    now.slide.show(at.click, shown === now);
+    now.slide.show(at.click, shown === now && !placed);
     shown = now;
     now.slide.fit();
     panel();
@@ -738,8 +739,10 @@
       const { beat, click } = at; // building the player starts it at the opening slide
       if (!deck) await buildSlides();
       deck.layout();
+      placed = true;
       go(beat, click);
       sync();
+      placed = false;
       scrollTo(0, 0);
     } else if (to === "clicks") {
       if (!$("ui-clicks").childElementCount) buildClicks();

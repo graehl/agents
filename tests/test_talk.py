@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -520,6 +521,8 @@ rows:
 <!-- ref: x -->
 """
     label = '<text><tspan id="named">It is</tspan> ${x > 9 ? "late" : "soon"}</text>'
+    # At the end, which is what the page holds, nothing stands after this one.
+    label += '<text><tspan id="bare">bare</tspan>${x > 9 ? "" : " then"}</text>'
     label += '<text id="label" style="opacity:${x > 9 ? 1 : 0}">${x > 9 ? "late" : "soon"}</text>'
     (tmp_path / "one.scene.js").write_text(SCENE.replace("<g id", label + "<g id"))
     cells = CELLS.split("---\n\n", 1)[1].replace("#a}", "#cells}")
@@ -567,11 +570,11 @@ rows:
         assert way[-1] == apart, name
         for one in zip(*way, strict=True):  # each moves, and none jumps halfway
             assert len({tuple(place) for place in one}) > 3, name
-    assert seen["address"] == "10.5%"  # an address is a jump
+    assert seen["address"] == ["10.5%", "10.5%"]  # an address is a jump, however near
     assert seen["labels"] == [
-        ["soon", 0, "It is soon"],
-        ["late", 1, "It is late"],
-        ["soon", 0, "It is soon"],
+        ["soon", 0, "It is soon", "bare then"],
+        ["late", 1, "It is late", "bare"],
+        ["soon", 0, "It is soon", "bare then"],
     ]
     # One cell has its outline, and before that the light of its column; also when read.
     assert seen["cell"] == [["none", "none"], ["solid", "none"], ["none", "blur"]]
@@ -1436,10 +1439,14 @@ def test_a_scene_that_never_ends_is_reported(talk, tmp_path, monkeypatch):
                 tmp_path, SCENE.replace("({ x }) =>", "({ x }) => { for (;;); } //")
             )
         )
-    running = subprocess.run(
-        ["ps", "-ww", "-eo", "args"], capture_output=True, text=True
-    )
-    assert str(tmp_path) not in running.stdout
+    # What was killed may be listed for a moment more.
+    for _ in range(50):
+        ps = ["ps", "-ww", "-eo", "args"]
+        running = subprocess.run(ps, capture_output=True, text=True).stdout
+        if str(tmp_path) not in running:
+            break
+        time.sleep(0.1)
+    assert str(tmp_path) not in running
 
 
 def test_a_scene_follows_the_theme_in_every_state(talk, tmp_path):
@@ -1541,6 +1548,11 @@ def test_merged_cells_are_refused_only_where_they_shift_the_columns(talk):
     assert html.count('data-part="t-e"') == 2
     into = talk(two_heads("M", "|     +", ""))
     assert "bad-table" in codes(check.problems(into))
+    spanning = two_heads("", "+-----+", "M").replace(
+        "Errors         ", "[Errors]{.bars}"
+    )
+    assert "[Errors]{.bars}" in spanning
+    assert "bad-table" in codes(check.problems(talk(spanning)))
 
 
 def test_an_estimate_is_left_out_of_the_best_whatever_it_says(talk):
@@ -1551,3 +1563,71 @@ def test_an_estimate_is_left_out_of_the_best_whatever_it_says(talk):
     for cell in ("~3%", "~3–6%", "~40 h"):
         html = render.page(talk(table.replace("CELL", cell)))
         assert re.findall(r'class="best"[^>]*>([^<]+)<', html) == ["7%"]
+    # A missing measurement beside an estimate leaves nothing to win, which is no error.
+    missing = talk(table.replace("CELL", "~3%").replace("7%", "—"))
+    assert "bad-table" not in codes(check.problems(missing))
+    assert 'class="best"' not in render.page(missing)
+    empty = table.replace("[CELL]{.estimated}", "—").replace("7%", "—")
+    assert "bad-table" in codes(check.problems(talk(empty)))
+
+
+def test_an_estimated_row_of_several_series_has_no_winner():
+    source = (
+        "form: dots\nalt: A.\nbetter: lower\n"
+        "series: [{id: s, name: S, role: focus}, {id: t, name: T}]\n"
+        "rows: [{name: R, values: {s: 10, t: 20}}]\n"
+    )
+    bold = r'font-weight="700"[^>]*>([^<]+)<'
+    assert re.findall(bold, chart.draw(source).svg) == ["10"]
+    guessed = source.replace("{name: R,", "{name: R, estimated: true,")
+    assert re.findall(bold, chart.draw(guessed).svg) == []
+
+
+def row_lines(figure) -> list[float]:
+    """How far down each row's name is in the whole picture."""
+    svg = figure.svg()
+    moved = re.search(r"translate\(0 (\d+)\)", svg)
+    names = re.findall(r'<g class="name[^>]*><text x="0" y="(\d+)"', svg)
+    return sorted(int(y) + int(moved[1] if moved else 0) for y in names)
+
+
+def test_rows_stay_level_beside_a_title_or_a_reference(talk):
+    untitled = talk(side("title: Noisy\n", "")).beats[0].figures()
+    assert row_lines(untitled[0]) == row_lines(untitled[1]) != []
+    # Also where the rows have other names.
+    other = side("name: B,", "name: C,").replace(
+        "alt: A 10, B 20.\n", "alt: A 10, B 20.\nreference: {name: R, value: 15}\n"
+    )
+    first, second = talk(other).beats[0].figures()
+    assert row_lines(first) == row_lines(second) != []
+
+
+def test_only_what_is_written_after_lines_takes_room_beside_them():
+    lines = (
+        "form: lines\nalt: A.\nseries: [{name: A, points: {1: START, 2: 2, 3: 3}}]\n"
+    )
+    plain, long = (lines.replace("START", v) for v in ("1", "1.123456789123"))
+
+    def edge(svg: str) -> float:
+        return max(float(x) for x in re.findall(r"[ML]([\d.]+) ", svg))
+
+    ends = [edge(one.svg) for one in chart.draw_together([plain, long])]
+    assert ends == [edge(chart.draw_together([plain, plain])[0].svg)] * 2
+
+
+def test_a_scene_may_not_change_its_style(talk, tmp_path):
+    style = "<style>p { letter-spacing: ${x}px }</style><circle"
+    with pytest.raises(deck.DeckError, match="style.*must stay the same"):
+        talk(with_scene(tmp_path, SCENE.replace("<circle", style)))
+
+
+def test_a_number_hidden_in_a_scene_is_not_seen(talk, tmp_path):
+    words = (
+        '<text opacity="${x > 5 ? 0 : 1}">11%</text>'
+        '<g style="opacity: ${x > 5 ? 1 : 0}"><text>22%</text></g>'
+        "<defs><text><tspan>x</tspan> 33%</text></defs><circle"
+    )
+    source = with_scene(tmp_path, SCENE.replace("<circle", words))
+    for number, seen in (("11%", True), ("22%", False), ("33%", False)):
+        deck_ = talk(source.replace("It is left.", f"It is {number}."))
+        assert seen != ("unseen-number" in codes(check.problems(deck_), "warning"))

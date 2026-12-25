@@ -116,7 +116,7 @@ def main_words(cell: list) -> str:
 
 
 def amounts(rows: list, columns: list[int], mark: str) -> list[tuple]:
-    """The (cell, value, unit) of every number under these columns, or why they fail."""
+    """The (cell, value, unit) of every number under these columns, or why one fails."""
     found, units = [], {}
     for row in rows:
         for column in columns:
@@ -137,8 +137,6 @@ def amounts(rows: list, columns: list[int], mark: str) -> list[tuple]:
                 )
             value = float(amount[2].replace(",", ""))
             found.append((cell, -value if amount[1] else value, unit))
-    if not found:
-        raise DeckError(f"a {mark} column has no numbers")
     return found
 
 
@@ -169,7 +167,9 @@ def mark_best(table: dict, rows: list) -> None:
                     continue
                 found = amounts(measured, [column], "better=")
                 pick = min if better == "lower" else max
-                best = pick(value for _, value, _ in found)
+                if not found and len(measured) == len(rows):
+                    raise DeckError("a better= column has no numbers")
+                best = pick((value for _, value, _ in found), default=None)
                 for won, value, _ in found:
                     if value == best:
                         won[0][1].append("best")
@@ -177,6 +177,8 @@ def mark_best(table: dict, rows: list) -> None:
 
 def draw_bars(table: dict, rows: list, columns: list[int]) -> None:
     found = amounts(rows, columns, ".bars")
+    if not found:
+        raise DeckError("a .bars column has no numbers")
     for cell, value, _ in found:
         if value < 0:
             raise DeckError(

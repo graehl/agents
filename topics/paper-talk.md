@@ -242,11 +242,15 @@ export const seconds = 1.6; // 0.8 unless said
 export default ({ tilt }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 660">…</svg>`;
 ```
 
+- A scene is a program: every `talk` command runs it, and what it imports, with
+  your own permissions. Read a scene from someone else before you check their talk.
+- It changes marks by their attributes and words. Its `<style>`, if it has one, stays
+  the same in every state.
 - `to="after"` moves every picture on the slide that has a state `after`, which suits
   charts side by side; `to="rate.after"` moves only `rate`.
 - The first state shows until a note moves it. The slide shows the state that the
   notes so far lead to, however it was reached: a step plays the move, a step back
-  plays it backwards, and a jump shows where it ends.
+  plays it backwards, and a jump shows where it ends, as does an address.
 - Reading opens on the last state, and moves to a note's state when the note is
   pointed at or stepped to. Print and pages without scripts keep the last one, so
   that has to be the one worth keeping. A chart marks where each value began; a scene

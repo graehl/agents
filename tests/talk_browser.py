@@ -450,7 +450,8 @@ async def moving(context, address: str, seen: dict) -> None:
       const root = document.querySelector('#ui-slides section.present:not(.stack) .slide').shadowRoot;
       const label = root.querySelector('[id$="label"]');
       return [label.textContent, Math.round(getComputedStyle(label).opacity),
-        root.querySelector('[id$="named"]').parentNode.textContent];
+        root.querySelector('[id$="named"]').parentNode.textContent,
+        root.querySelector('[id$="bare"]').parentNode.textContent];
     }"""
     seen["labels"] = [await page.evaluate(label)]
     for key, word in (("ArrowRight", "late"), ("ArrowLeft", "soon")):
@@ -471,7 +472,12 @@ async def moving(context, address: str, seen: dict) -> None:
     await page.evaluate("talk.go('moves', 0)")
     await page.evaluate("location.hash = '#moves.3'")
     await page.wait_for_function("talk.at.click === 3")
-    seen["address"] = (await page.evaluate(BAR))[1]
+    seen["address"] = [(await page.evaluate(BAR))[1]]
+    await page.evaluate("talk.go('moves', 1)")
+    await page.wait_for_function("talk.at.click === 1")
+    await page.evaluate("location.hash = '#moves.2'")  # the next note, but no step
+    await page.wait_for_function("talk.at.click === 2")
+    seen["address"].append((await page.evaluate(BAR))[1])
     await page.evaluate("talk.go('moves', 3)")
     await page.emulate_media(reduced_motion="reduce")
     await page.keyboard.press("ArrowLeft")
