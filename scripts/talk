@@ -107,12 +107,19 @@ def inputs(talk: deck.Deck, typo: typography.Typography | None = None) -> list[P
         if typo is not None
         else (talk.typography if talk.typography is not None else typography.default())
     )
+    from talk_build import pinned
+
+    pinned_fonts = pinned.data_home() / "talk-build" / "fonts"
     typo_files: list[Path] = []
     if active_typo.source_path and active_typo.source_path.is_file():
         if typography.STYLES_DIR not in active_typo.source_path.parents:
             typo_files.append(active_typo.source_path)
     for f in active_typo.fonts:
-        if f.file.is_file() and typography.FONTS_DIR not in f.file.parents:
+        if (
+            f.file.is_file()
+            and typography.FONTS_DIR not in f.file.parents
+            and pinned_fonts not in f.file.parents
+        ):
             typo_files.append(f.file)
     return [talk.path, *riders, *dict.fromkeys([*figures, *typo_files])]
 

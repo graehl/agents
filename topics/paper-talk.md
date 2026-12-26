@@ -94,8 +94,10 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
 - `style:` (optional; `typography:` is an alias) selects a typography preset from
   `~/agents/talk_build/styles/` (default `folio-lf`: Fraunces display, static
   Libre Franklin body/charts/UI, STIX Two Math, static Source Serif 4 notes,
-  Source Code Pro mono; `inter` restores the stock Inter baseline) or a relative
-  path to a custom JSON/YAML style file. `talk build --style <name-or-path>`
+  Source Code Pro mono; `inter` restores the stock Inter baseline), a path to a
+  custom JSON/YAML style file, or an inline YAML mapping (`fonts:` + `roles:`,
+  where each font entry takes either a local `file:` or a pinned `url:` +
+  `sha256:` cached once and embedded offline). `talk build --style <name-or-path>`
   overrides frontmatter for a single build.
 - Images, charts, tables, cards, formulas and paragraphs are **on stage**. Bullets are
   **spoken**: the audience never sees them, and each one is one click.

@@ -9,11 +9,15 @@ for `display`, `body`, `chart`, `notes`, `ui`, `mono`, and `math`.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import re
+import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from talk_build import pinned
 
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
 STYLES_DIR = Path(__file__).resolve().parent / "styles"
@@ -22,7 +26,18 @@ PRESET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 SANS_ROLES = ("display", "body", "chart", "notes", "ui")
 ROLES = ("display", "body", "chart", "notes", "ui", "mono", "math")
 TOP_KEYS = {"name", "rationale", "fonts", "roles", *ROLES}
-FONT_KEYS = {"family", "file", "style", "weight", "unicode_range", "display"}
+FONT_KEYS = {
+    "family",
+    "file",
+    "url",
+    "sha256",
+    "style",
+    "weight",
+    "unicode_range",
+    "display",
+}
+SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+HTTP_URL = re.compile(r"^https?://", re.IGNORECASE)
 ROLE_KEYS = {
     "family",
     "weight",
@@ -198,6 +213,39 @@ def _resolve_font_file(raw_file: str, base_dir: Path | None) -> Path:
     raise TypographyError(f"fonts.file: local font file not found: {raw_file!r}")
 
 
+def _resolve_pinned_font(raw_url: str, raw_sha256: Any, family: str) -> Path:
+    url = raw_url.strip()
+    if not HTTP_URL.match(url):
+        raise TypographyError(
+            f"fonts ({family}).url: must start with https:// or http://, got {raw_url!r}"
+        )
+    if not isinstance(raw_sha256, str) or not SHA256_RE.fullmatch(raw_sha256.strip()):
+        raise TypographyError(
+            f"fonts ({family}): pinned url requires a 64-character hex sha256"
+        )
+    sha256 = raw_sha256.strip().lower()
+    ext = Path(urllib.parse.urlparse(url).path).suffix.lower()
+    if ext not in FONT_FORMATS:
+        raise TypographyError(
+            f"fonts ({family}).url: unsupported format {ext!r} (use {', '.join(FONT_FORMATS)})"
+        )
+    saved = pinned.data_home() / "talk-build" / "fonts" / f"{sha256}{ext}"
+    if saved.is_file():
+        actual = hashlib.sha256(saved.read_bytes()).hexdigest()
+        if actual == sha256:
+            return saved
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    part = saved.with_name(f".{saved.name}.part")
+    try:
+        data = pinned.download(url, sha256)
+        part.write_bytes(data)
+        part.replace(saved)
+    except pinned.PinnedFileError as error:
+        part.unlink(missing_ok=True)
+        raise TypographyError(f"fonts ({family}): {error}") from error
+    return saved
+
+
 def _parse_font(item: Any, base_dir: Path | None) -> FontFace:
     if not isinstance(item, dict):
         raise TypographyError("fonts: each entry must be a mapping")
@@ -206,16 +254,26 @@ def _parse_font(item: Any, base_dir: Path | None) -> FontFace:
         raise TypographyError(f"fonts: unknown keys {', '.join(sorted(unknown))}")
     family = item.get("family")
     raw_file = item.get("file")
+    raw_url = item.get("url")
     if not isinstance(family, str) or not family.strip():
         raise TypographyError("fonts: each entry needs a non-empty family")
-    if not isinstance(raw_file, str) or not raw_file.strip():
-        raise TypographyError(f"fonts ({family}): missing local file path")
+    has_file = isinstance(raw_file, str) and bool(raw_file.strip())
+    has_url = isinstance(raw_url, str) and bool(raw_url.strip())
+    if has_file and has_url:
+        raise TypographyError(f"fonts ({family}): specify either file or url, not both")
+    if not has_file and not has_url:
+        raise TypographyError(
+            f"fonts ({family}): missing local file path or pinned url"
+        )
     style = str(item.get("style", "normal")).strip()
     if style not in ("normal", "italic", "oblique"):
         raise TypographyError(
             f"fonts ({family}): style {style!r} must be normal, italic, or oblique"
         )
-    resolved_file = _resolve_font_file(raw_file, base_dir)
+    if has_url:
+        resolved_file = _resolve_pinned_font(raw_url, item.get("sha256"), family)
+    else:
+        resolved_file = _resolve_font_file(raw_file, base_dir)
     raw_weight = item.get("weight")
     weight = _check_css_value(
         f"fonts ({family}).weight",

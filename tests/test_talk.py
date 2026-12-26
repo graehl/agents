@@ -3028,3 +3028,94 @@ typography: folio-lf
     rec2 = json.loads((unstyled_out / "talk.receipt.json").read_text())
     assert "Folio + Libre Franklin" in rec2["style"]
     assert [i["path"] for i in rec2["inputs"]] == ["unstyled.md"]
+
+
+def test_inline_style_frontmatter_and_pinned_font_url(tmp_path: Path, monkeypatch):
+    import hashlib
+    from talk_build import pinned, typography
+
+    font_bytes = (
+        REPO / "talk_build/fonts/libre-franklin-static-400-normal.woff2"
+    ).read_bytes()
+    good_sha = hashlib.sha256(font_bytes).hexdigest()
+    bad_sha = "0" * 64
+    calls: list[tuple[str, str]] = []
+
+    def fake_download(url: str, sha256: str) -> bytes:
+        calls.append((url, sha256))
+        if sha256 != good_sha:
+            raise pinned.PinnedFileError(f"mismatch: expected {sha256}")
+        return font_bytes
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(pinned, "download", fake_download)
+
+    # 1. Inline YAML `style:` mapping in talk.md frontmatter with pinned `url:` + `sha256:`
+    url = "https://fonts.example.test/custom-sans-400.woff2"
+    src = tmp_path / "inline.md"
+    src.write_text(
+        f"""---
+title: Inline Style With Pinned Font
+style:
+  name: Pinned Inline
+  fonts:
+    - family: PinnedSans
+      url: {url}
+      sha256: {good_sha}
+      weight: "400"
+  roles:
+    display: {{family: [PinnedSans, sans-serif]}}
+    body: {{family: [PinnedSans, sans-serif]}}
+    chart: {{family: [PinnedSans, sans-serif]}}
+    notes: {{family: [Georgia, serif]}}
+    ui: {{family: [PinnedSans, sans-serif]}}
+---
+
+# Inline style works {{#one}}
+
+::: {{.card #c}}
+Offline embedded font.
+:::
+
+- [Offline embedded font.]{{at="c"}}
+
+<!-- ref: test -->
+"""
+    )
+    talk = deck.load(src)
+    assert talk.typography is not None
+    assert talk.typography.name == "Pinned Inline"
+    assert len(calls) == 1
+    cached = tmp_path / "xdg/talk-build/fonts" / f"{good_sha}.woff2"
+    assert cached.is_file()
+    html = render.page(talk)
+    assert 'font-family:"PinnedSans"' in html
+    assert "data:font/woff2;base64," in html
+    assert url not in html
+    assert 'font-family: "Inter"' not in html
+
+    # Second load reuses cached verified file without calling download again
+    talk2 = deck.load(src)
+    assert talk2.typography is not None
+    assert len(calls) == 1
+
+    # 2. Fail closed when `url:` lacks `sha256:`, has bad sha256, or mixes `file:` + `url:`
+    with pytest.raises(typography.TypographyError, match="64-character hex sha256"):
+        typography.load({"fonts": [{"family": "NoSha", "url": url}]})
+    with pytest.raises(typography.TypographyError, match="mismatch"):
+        typography.load(
+            {"fonts": [{"family": "BadSha", "url": url, "sha256": bad_sha}]}
+        )
+    with pytest.raises(typography.TypographyError, match="not both"):
+        typography.load(
+            {
+                "fonts": [
+                    {
+                        "family": "Both",
+                        "file": "inter-latin-wght-normal.woff2",
+                        "url": url,
+                        "sha256": good_sha,
+                    }
+                ]
+            }
+        )
