@@ -332,6 +332,29 @@ def problems(deck: Deck) -> list[dict]:
             report("warning", beat, "no-ref", "no <!-- ref: ... --> names its evidence")
         for text in tbds(beat):
             report("tbd", beat, "tbd", text)
+        downs = deck.detours(beat)
+        if len(downs) > 2:
+            for d in downs:
+                if not d.label:
+                    report(
+                        "warning",
+                        d,
+                        "missing-detour-label",
+                        f'detour #{d.id} has no label="..." code name ({len(downs)} detours on #{beat.id})',
+                    )
+        seen_labels: dict[str, str] = {}
+        for d in downs:
+            if d.label:
+                key = d.label.lower()
+                if key in seen_labels:
+                    report(
+                        "warning",
+                        d,
+                        "duplicate-detour-label",
+                        f'detour #{d.id} reuses label="{d.label}" already used by #{seen_labels[key]}',
+                    )
+                else:
+                    seen_labels[key] = d.id
     moving = [
         beat
         for beat in deck.beats

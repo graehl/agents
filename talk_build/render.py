@@ -309,8 +309,13 @@ def reading(deck: Deck, html: Html) -> str:
         )
         title = html.title[beat.id]
         if beat.down:
+            summary = (
+                f"<strong>{escape(beat.label)}</strong> — {title}"
+                if beat.label and beat.label != beat.title_text
+                else title
+            )
             out.append(
-                f'<details id="{beat.id}"><summary>{title}</summary>{body}</details>'
+                f'<details id="{beat.id}"><summary>{summary}</summary>{body}</details>'
             )
         else:
             out.append("</section>" if in_section else "")
@@ -321,48 +326,6 @@ def reading(deck: Deck, html: Html) -> str:
         f"<header><h1>{escape(deck.title)}</h1>{subtitle}</header>"
         f"{outline(deck, html)}" + "\n".join(out) + "</section>"
     )
-
-
-CHIP_STOP = frozenset(
-    {
-        "the",
-        "a",
-        "an",
-        "of",
-        "for",
-        "to",
-        "in",
-        "on",
-        "with",
-        "and",
-        "or",
-        "is",
-        "are",
-        "how",
-        "why",
-        "what",
-        "when",
-    }
-)
-
-
-def auto_chip(beat: Beat) -> str:
-    """Short 2-3 word detour/navigation chip: explicit label=, else humanized id or title."""
-    if beat.label:
-        return beat.label
-    title_caps = {w for w in re.findall(r"\b[A-Z0-9]{2,5}\b", beat.title_text)}
-    id_words = [w for w in re.split(r"[-_]+", beat.id) if w]
-    if 1 <= len(id_words) <= 3 and len(beat.id) <= 22:
-        return " ".join(
-            w.upper() if w.upper() in title_caps else (w.capitalize() if i == 0 else w)
-            for i, w in enumerate(id_words)
-        )
-    words = [
-        w
-        for w in re.findall(r"[A-Za-z0-9%+.×-]+", beat.title_text)
-        if w.lower() not in CHIP_STOP
-    ]
-    return " ".join(words[:3]) if words else beat.id
 
 
 def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
@@ -395,7 +358,8 @@ def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
                 "id": beat.id,
                 "title": link_words(html.title[beat.id]),
                 "titleText": beat.title_text,
-                "chip": auto_chip(beat),
+                "label": beat.label,
+                "chip": beat.label or beat.id,
                 "parent": parent.id if parent else None,
                 "downs": [d.id for d in deck.detours(beat)],
                 "notes": len(beat.notes),

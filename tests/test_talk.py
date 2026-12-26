@@ -2432,8 +2432,13 @@ def test_stage4b2_qa_palette_detour_chips_and_presenter_hud(tmp_path):
     md.write_text(src)
     d = deck.load(md)
     assert d.beats[1].label == "Arctic" and d.beats[2].label == "Kalman"
+    # Unlabeled detours on a >2-detour beat emit missing-detour-label warnings and fall back to #id (no title chopping)
+    missing_lbl = [p for p in check.problems(d) if p["code"] == "missing-detour-label"]
+    assert len(missing_lbl) == 4, missing_lbl
     out = tmp_path / "talk.html"
-    out.write_text(render.page(d))
+    built_html = render.page(d)
+    assert "<strong>Arctic</strong> — Detour about Arctic station drift" in built_html
+    out.write_text(built_html)
 
     script = r"""
 import asyncio, json, pathlib, sys
@@ -2467,7 +2472,21 @@ async def main():
             };
         }''')
         assert len(chips["chips"]) == 4 and chips["chips"][0] == "Arctic" and chips["chips"][1] == "Kalman", chips
+        assert chips["chips"][2] == "d-3" and chips["chips"][3] == "d-4", chips
         assert chips["more"] == "+2 more (/)", chips
+
+        # 1b. Hovering a detour chip shows instant styled .tip tooltip with full detour title;
+        # side-by-side notes Details list shows "code — full title"
+        chip_pt = await page.evaluate('''() => {
+            const s = document.querySelector('#ui-slides .slides section.present .slide');
+            const r = s.shadowRoot.querySelector('.detour-chip').getBoundingClientRect();
+            return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+        }''')
+        await page.mouse.move(chip_pt["x"], chip_pt["y"])
+        await page.wait_for_selector(".tip:not([hidden])")
+        assert "Detour about Arctic station drift" in await page.locator(".tip").inner_text()
+        panel_text = await page.locator("#ui-panel-body").inner_text()
+        assert "Lao — Detour about Arctic station drift" in panel_text, panel_text
 
         # 2. Natural-language query via setSearchQuery("what about arctic") hits Arctic detour first
         hits = await page.evaluate("window.talk.setSearchQuery('what about arctic').map(d => d.id)")
@@ -2475,11 +2494,14 @@ async def main():
         hits_csf = await page.evaluate("window.talk.setSearchQuery('kalman').map(d => d.id)")
         assert hits_csf[0] == "d-2", hits_csf
 
-        # 3. Enter jumps to Kalman detour and shows Return pill; Alt+ArrowLeft pops back to #main
+        # 3. Enter jumps to Kalman detour and shows Return pill with full title ("Main spine", not raw "main");
+        # Alt+ArrowLeft pops back to #main
         await page.keyboard.press("Enter")
         await page.wait_for_timeout(120)
         assert await page.evaluate("window.talk.at.beat") == "d-2"
         assert await page.locator("#ui-return").is_visible()
+        assert "Main spine" in await page.locator("#ui-return").inner_text()
+        assert await page.locator(".tip").is_hidden()
         await page.keyboard.press("Alt+ArrowLeft")
         await page.wait_for_timeout(120)
         assert await page.evaluate("window.talk.at.beat") == "main"

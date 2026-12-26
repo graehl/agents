@@ -27,9 +27,15 @@ const watchTips = (doc) => {
     box.style.left = `${Math.max(8, left)}px`;
     box.style.top = `${fits ? below : Math.max(8, at.top - box.offsetHeight - 6)}px`;
   };
+  const watch = (root) => {
+    root.addEventListener("focusin", point);
+    root.addEventListener("focusout", hide);
+  };
   doc.addEventListener("pointermove", point);
   doc.addEventListener("pointerdown", point); // a finger does not move before it taps
+  watch(doc);
   doc.addEventListener("scroll", hide, { capture: true, passive: true });
   doc.addEventListener("keydown", hide);
   doc.documentElement.addEventListener("pointerleave", (event) => event.pointerType === "mouse" && hide());
+  return { hide, watch };
 };

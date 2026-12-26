@@ -8,6 +8,7 @@
   const byId = new Map(beats.map((b) => [b.id, b]));
   const evById = new Map(evidence.map((e) => [e.id, e]));
   let reviewOn = false;
+  let tips = null;
   const SPOT_MODES = ["full", "soft", "off"];
   const SPOT_LABELS = { full: "Spotlight: Full", soft: "Spotlight: 50%", off: "Spotlight: Off" };
   let spotMode = "full";
@@ -56,13 +57,20 @@
     [...list.children].forEach((li, i) => {
       li.className = i + 1 < click ? "said" : i + 1 === click ? "now" : "later";
     });
+  const detailLink = (beat) => {
+    const a = beatLink(beat);
+    if (beat.label && beat.label !== beat.titleText) {
+      a.replaceChildren(make("strong", { textContent: beat.label }), " — ", ...[...a.childNodes]);
+    }
+    return a;
+  };
   const detailList = (beat) =>
     beat.downs.length > 0 &&
     make(
       "div",
       { className: "downs" },
       make("h3", { textContent: "Details" }),
-      make("ul", {}, ...beat.downs.map((d) => make("li", {}, beatLink(byId.get(d))))),
+      make("ul", {}, ...beat.downs.map((d) => make("li", {}, detailLink(byId.get(d))))),
     );
 
   // A target is one element, or every element that says it is part of it.
@@ -291,13 +299,16 @@
     body.append(make("h1", { innerHTML: beat.title }), picture);
     if (beat.downs.length) {
       const MAX_CHIPS = 4;
+      const compact = beat.downs.length > 2;
       const shown = beat.downs.slice(0, MAX_CHIPS).map((d) => {
         const target = byId.get(d);
         const link = beatLink(target);
+        const full = target.titleText || link.textContent;
+        const text = target.label || (compact ? target.id : full);
         link.className = "detour-chip";
-        link.title = target.titleText || link.textContent;
-        link.setAttribute("aria-label", link.title);
-        link.textContent = target.chip || link.textContent;
+        link.dataset.tip = full;
+        link.setAttribute("aria-label", text !== full ? `${text} — ${full}` : full);
+        link.textContent = text;
         return link;
       });
       const extra = beat.downs.length - shown.length;
@@ -306,12 +317,13 @@
           type: "button",
           className: "detour-more",
           textContent: `+${extra} more (/)`,
-          title: "Open Q&A search palette to jump to any detail",
         });
+        more.dataset.tip = "Open Q&A search palette to jump to any detail";
         more.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
           if (document.body.classList.contains("bare")) return;
+          tips?.hide();
           openPalette("");
         });
         shown.push(more);
@@ -319,6 +331,7 @@
       body.append(line("details", "Details: ", shown));
     }
     root.append(body);
+    tips?.watch(root);
     if (review) {
       if (reviewOn && !document.body.classList.contains("bare")) host.classList.add("review-mode");
       wireReview(root, host, beat.id);
@@ -590,6 +603,7 @@
     shown = now;
     now.slide.fit();
     hideEvPop();
+    tips?.hide();
     panel({ fromScroll: scrollDriven });
     speaker?.update();
     updatePresenter?.();
@@ -677,6 +691,7 @@
     document.body.classList.toggle("bare", on);
     if (on) {
       hideEvPop();
+      tips?.hide();
       closePalette();
     }
     applyReviewClasses();
@@ -696,7 +711,7 @@
     if (open) win.focus();
     else if (win)
       speaker = openSpeaker(win, {
-        title, beats, css, at, delivery, leftAt: (id) => above(byId.get(id)).click, slide: (id) => slide(byId.get(id), { review: false }), beatLink, noteList, markNotes,
+        title, beats, css, at, delivery, leftAt: (id) => above(byId.get(id)).click, slide: (id) => slide(byId.get(id), { review: false }), beatLink, detailLink, noteList, markNotes,
         detailList, following, go, press, followLink,
         isBlack: () => deck.isPaused(),
         minutes: () => Number(params.get("minutes")) || minutes,
@@ -1296,7 +1311,7 @@
     }
     const top = jumpStack[jumpStack.length - 1];
     const b = byId.get(top.beat);
-    const lbl = b ? b.chip || b.titleText || b.id : "Opening";
+    const lbl = b ? b.label || b.titleText || b.id : "Opening";
     pill.textContent = `← Back to: ${lbl}`;
     pill.title = "Return to previous slide (Alt+←)";
     pill.hidden = false;
@@ -1362,7 +1377,7 @@
         beatId: b.id,
         title: b.titleText || b.id,
         chip: b.chip || b.id,
-        sub: parent ? `Detail of ${parent.chip || parent.titleText}` : `Main slide · ${b.notes} clicks`,
+        sub: parent ? `Detail of ${parent.label || parent.titleText || parent.id}` : `Main slide · ${b.notes} clicks`,
         f1: normText(`${b.chip || ""} ${b.id}`),
         f2: normText(b.titleText),
         f3: normText(`${parent?.titleText || ""} ${parent?.chip || ""} ${evRefsByBeat.get(b.id) || ""}`),
@@ -1378,7 +1393,7 @@
         beatId: e.beat || "",
         title: head,
         chip: e.status || "ref",
-        sub: `Evidence (${e.status})${b ? ` · ${b.chip || b.titleText}` : ""}`,
+        sub: `Evidence (${e.status})${b ? ` · ${b.label || b.titleText || b.id}` : ""}`,
         f1: normText(`${e.id} ${e.target || ""} ${e.status || ""}`),
         f2: normText(`${head} ${(e.locators ?? []).join(" ")}`),
         f3: normText(`${e.resolvedPath || ""} ${e.run || ""} ${e.commit || ""} ${b?.titleText || ""}`),
@@ -1711,7 +1726,7 @@
     const scriptEl = make("div", { className: "hud-script" });
     hudRows = beats.map((beat) => {
       const sec = make("section", { className: beat.parent ? "down" : "" });
-      const a = beatLink(beat);
+      const a = beat.parent ? detailLink(beat) : beatLink(beat);
       a.addEventListener("click", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -1776,7 +1791,11 @@
     const downs = curBeat?.downs ?? [];
     for (const d of downs) {
       const target = byId.get(d);
-      const b = make("button", { type: "button", textContent: target.chip || target.id, title: target.titleText });
+      const full = target.titleText || target.id;
+      const text = target.label || (downs.length > 2 ? target.id : full);
+      const b = make("button", { type: "button", textContent: text });
+      b.dataset.tip = full;
+      b.setAttribute("aria-label", text !== full ? `${text} — ${full}` : full);
       b.addEventListener("click", () => {
         hudPreview = null;
         pushJump();
@@ -1876,6 +1895,7 @@
     const to = parse(a.getAttribute("href"));
     if (!to.beat) return;
     event.preventDefault();
+    tips?.hide();
     hasNavigated = true;
     pushJump();
     step = "pushState";
@@ -1999,7 +2019,7 @@
     words.removeAttribute("title");
     words.ariaDescription = words.dataset.tip;
   }
-  watchTips(document);
+  tips = watchTips(document);
 
   Object.assign(at, parse(location.hash));
   document.body.classList.toggle("nav-off", params.get("nav") === "off");

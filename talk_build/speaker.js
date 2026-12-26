@@ -146,7 +146,7 @@ const openSpeaker = (win, talk) => {
     const row = doc.createElement("section");
     const label = doc.createElement("small");
     const head = doc.createElement("h2");
-    head.append(talk.beatLink(beat), " ", label);
+    head.append(beat.parent && talk.detailLink ? talk.detailLink(beat) : talk.beatLink(beat), " ", label);
     row.append(head, talk.noteList(beat));
     const details = talk.detailList(beat);
     if (details) row.append(details);
