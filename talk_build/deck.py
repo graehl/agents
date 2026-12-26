@@ -388,6 +388,10 @@ def diff_block(block: dict, where: str) -> diff.DiffBlock | None:
         except diff.DiffError as error:
             raise DeckError(f"“{where}”: diff #{ident}: {error}") from error
     if "magic-move" in classes:
+        if not ident:
+            raise DeckError(
+                f"“{where}”: .magic-move needs an id (e.g. {{#code .magic-move}})"
+            )
         steps: list[tuple[str, str]] = []
         for idx, child in enumerate(block["c"][1]):
             if child["t"] != "CodeBlock":

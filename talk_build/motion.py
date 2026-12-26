@@ -78,18 +78,27 @@ def _child_key(
 
 
 def _set_hidden_opacity(elem: ET.Element, hidden: bool) -> None:
-    """Hide/show an element via opacity on its children when it has an id (so talk.js
-    lighting() on the parent <g id=...> multiplies with 0 and never unhides it)."""
+    """Hide/show an element via opacity on non-id descendants (so talk.js lighting()
+    on any `<g id=...>` multiplies with 0 and never unhides it), normalizing inline
+    `opacity:` in `style` identically in both hidden and visible states."""
     val = "0" if hidden else "1"
-    targets = list(elem) if (elem.get("id") and list(elem)) else [elem]
-    for target in targets:
-        if hidden:
-            target.set("opacity", "0")
-            if style := target.get("style"):
-                cleaned = re.sub(r"\bopacity\s*:[^;]+;?", "", style).strip(" ;")
-                target.set("style", cleaned)
-        elif "opacity" not in target.attrib:
-            target.set("opacity", val)
+
+    def apply(node: ET.Element) -> None:
+        if node.get("id") and list(node):
+            for child in node:
+                apply(child)
+            return
+        node.set(
+            "opacity",
+            val
+            if (hidden or "opacity" not in node.attrib)
+            else node.get("opacity", val),
+        )
+        if style := node.get("style"):
+            cleaned = re.sub(r"\bopacity\s*:[^;]+;?", "", style).strip(" ;")
+            node.set("style", cleaned)
+
+    apply(elem)
 
 
 def _clone_hidden(elem: ET.Element) -> ET.Element:
@@ -100,12 +109,21 @@ def _clone_hidden(elem: ET.Element) -> ET.Element:
 
 def _reconcile_pair(containers: list[ET.Element]) -> None:
     """Align children and attribute keys across matching container elements in-place."""
-    # Harmonize attributes on the container itself
+    # Harmonize attributes on the container itself, copying present values for
+    # non-numeric / structural attrs (marker-end, href, stroke-width) instead of "" or "0".
     all_keys = sorted({k for el in containers for k in el.keys()})
-    for el in containers:
-        for k in all_keys:
+    for k in all_keys:
+        present = next((el.get(k) for el in containers if k in el.attrib), None)
+        for el in containers:
             if k not in el.attrib:
-                el.set(k, ATTR_DEFAULTS.get(k, ""))
+                if k in ("opacity", "fill-opacity", "stroke-opacity"):
+                    el.set(k, "1")
+                elif k in ATTR_DEFAULTS and k != "stroke-width":
+                    el.set(k, ATTR_DEFAULTS[k])
+                elif present is not None:
+                    el.set(k, present)
+                else:
+                    el.set(k, "")
 
     # Build ordered union of child keys across all states
     ordered_keys: list[tuple[str, str | None, str | None, int]] = []
@@ -179,14 +197,18 @@ def staged_windows(
 ) -> tuple[tuple[float, float], ...]:
     """Assign Gemini-style [start, end] sub-intervals when enter/exit or rescale occur.
 
-    Returns () when all changes are plain moves (keeping single-stage default timing).
+    Returns () when all changes are plain moves or when a 3+-state track toggles both
+    in and out (keeping single-stage timing rather than mis-timing intermediate states).
     """
     exits, enters, moves = [], [], []
     for i, (_, key, given) in enumerate(found):
         if key == "opacity" and len(set(given)) > 1:
-            if given[-1] in ("0", "0.0") and given[0] not in ("0", "0.0"):
+            is_zero = [v in ("0", "0.0") for v in given]
+            # Monotone enter (0 -> non-0) vs monotone exit (non-0 -> 0)
+            transitions = [(a, b) for a, b in zip(is_zero, is_zero[1:]) if a != b]
+            if transitions == [(False, True)]:
                 exits.append(i)
-            elif given[0] in ("0", "0.0") or any(v in ("0", "0.0") for v in given):
+            elif transitions == [(True, False)]:
                 enters.append(i)
             else:
                 moves.append(i)
@@ -291,21 +313,24 @@ def plain_tag(tag: str) -> str:
     return tag.rpartition("}")[2]
 
 
-def run(command: list[str]) -> subprocess.CompletedProcess:
+def run(
+    command: list[str], *, cwd: Path | None = None, timeout: int = LONGEST
+) -> subprocess.CompletedProcess:
     """Run a command, and leave none of what it started behind if it takes too long."""
     with subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        cwd=str(cwd) if cwd else None,
         start_new_session=True,  # quarto starts others, which would outlive it
     ) as running:
         try:
-            out, err = running.communicate(timeout=LONGEST)
+            out, err = running.communicate(timeout=timeout)
         except BaseException as error:
             os.killpg(running.pid, signal.SIGKILL)
             if isinstance(error, subprocess.TimeoutExpired):
-                raise MotionError(f"it was not drawn in {LONGEST} seconds") from error
+                raise MotionError(f"it was not drawn in {timeout} seconds") from error
             raise
     return subprocess.CompletedProcess(command, running.returncode, out, err)
 
@@ -336,6 +361,5 @@ def scene(path: Path) -> tuple[str, Motion | None]:
         found,
         False,
         made["seconds"],
-        staged_windows(found),
     )
     return drawn[-1], motion

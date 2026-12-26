@@ -145,7 +145,10 @@
       code.innerHTML = steps[idx];
       current = idx;
       if (!animate) return;
-      const zoom = parseFloat(host?.dataset.scale || "1") || 1;
+      const zoom =
+        code.offsetWidth > 0
+          ? code.getBoundingClientRect().width / code.offsetWidth
+          : parseFloat(host?.dataset.scale || "1") || 1;
       for (const tok of code.querySelectorAll("[data-tok]")) {
         const prev = before.get(tok.dataset.tok);
         if (prev) {
@@ -201,7 +204,16 @@
       // Each series comes from its own mark, and the line between marks from the other line.
       const parts = (row) => {
         const own = [...row.querySelectorAll(":scope > [data-part]")];
-        return new Map(own.length ? own.map((e) => [e.dataset.part + marks(e).some(isText), e]) : [["", row]]);
+        if (!own.length) return new Map([["", row]]);
+        const counts = new Map();
+        return new Map(
+          own.map((e) => {
+            const base = `${e.dataset.part}|${marks(e).some(isText)}`;
+            const n = counts.get(base) ?? 0;
+            counts.set(base, n + 1);
+            return [`${base}|${n}`, e];
+          }),
+        );
       };
       const shape = (e) => e.tagName + (e.getAttribute("d") ?? "").replace(NUMBER, "");
       const middle = (shapes) => {
@@ -659,8 +671,21 @@
       addEventListener("beforeprint", rest);
       return [id, move];
     });
+    const magics = (beat.magic ?? []).map((id) => {
+      const el = $(id);
+      const move = magicMover(el);
+      const last = el?.dataset.mm ? JSON.parse(el.dataset.mm).length - 1 : 0;
+      const rest = () => move(last, false);
+      rest();
+      addEventListener("beforeprint", rest);
+      return [id, move];
+    });
     const point = (note) => {
-      if (note) for (const [id, move] of movers) move(beat.poses[notes.indexOf(note) + 1][id], true);
+      if (note) {
+        const step = beat.poses[notes.indexOf(note) + 1];
+        for (const [id, move] of movers) move(step[id], true);
+        for (const [id, move] of magics) move(step[id], true);
+      }
       const lit = note ? targets(note) : [];
       for (const other of notes) other.classList.toggle("lit", other === note);
       for (const item of all) {

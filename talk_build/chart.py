@@ -1013,9 +1013,29 @@ def pareto(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[
     )
     if isinstance(budgets_raw, dict):
         budgets_raw = [budgets_raw]
+    elif not isinstance(budgets_raw, list):
+        raise ChartError("pareto budget/budgets: must be a mapping or list of mappings")
+    norm_budgets: list[dict] = []
+    for b in budgets_raw:
+        if not isinstance(b, dict):
+            raise ChartError(
+                "pareto budget: each entry must be a mapping with x and/or y"
+            )
+        if "x" not in b and "y" not in b:
+            raise ChartError("pareto budget: give x and/or y")
+        if "x" in b:
+            reals([b["x"]], "budget x")
+        if "y" in b:
+            reals([b["y"]], "budget y")
+        norm_budgets.append(b)
     ref = spec.get("reference")
-    if ref and ("x" in ref or "y" in ref):
-        budgets_raw = [*budgets_raw, ref]
+    if isinstance(ref, dict):
+        if "x" in ref or "y" in ref:
+            norm_budgets.append(ref)
+        elif "value" in ref:
+            reals([ref["value"]], "reference value")
+            norm_budgets.append({**ref, "y": ref["value"]})
+    budgets_raw = norm_budgets
 
     all_x = [*xs, *layout.also_x, *(b["x"] for b in budgets_raw if "x" in b)]
     all_y = [*ys, *layout.also, *(b["y"] for b in budgets_raw if "y" in b)]
@@ -1740,7 +1760,7 @@ def stacked(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list
         norm_rows = []
         for vals in raw_rows:
             total = sum(vals) or 1.0
-            norm_rows.append([100.0 * v / total for v in vals])
+            norm_rows.append([round(100.0 * v / total, 1) for v in vals])
         eff_unit = unit or "%"
     elif mode == "diverging":
         # Normalize to % when unit is % and rows don't sum to 100; otherwise keep raw values
@@ -1748,7 +1768,7 @@ def stacked(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list
         for vals in raw_rows:
             total = sum(vals) or 1.0
             if unit == "%" and abs(total - 100.0) > 1.5:
-                norm_rows.append([100.0 * v / total for v in vals])
+                norm_rows.append([round(100.0 * v / total, 1) for v in vals])
             else:
                 norm_rows.append(vals)
         eff_unit = unit
@@ -2250,17 +2270,23 @@ def finish(spec: dict, layout: Layout) -> Chart:
             spec["form"] == "dumbbell" or spec.get("connect")
         ):
             raw_c = spec.get("connect")
-            c_pair = (
-                (spec["series"][0]["id"], spec["series"][1]["id"])
-                if (spec["form"] == "dumbbell" and raw_c is None) or raw_c is True
-                else (str(raw_c[0]), str(raw_c[1]))
-            )
+            series_list = spec.get("series") or []
+            if (spec["form"] == "dumbbell" and raw_c is None) or raw_c is True:
+                if len(series_list) < 2:
+                    raise ChartError(
+                        f"{spec['form']}: connect needs at least two series"
+                    )
+                c_pair = (series_list[0]["id"], series_list[1]["id"])
+            elif isinstance(raw_c, list) and len(raw_c) == 2:
+                c_pair = (str(raw_c[0]), str(raw_c[1]))
+            else:
+                raise ChartError("connect: use true or [from_id, to_id]")
             places_all = decimals(written) if written else 0
             u = spec.get("unit", "")
             for pose, _ in poses:
                 for row in pose["rows"]:
                     rv = row.get("values") or {}
-                    if c_pair[0] in rv and c_pair[1] in rv:
+                    if isinstance(rv, dict) and c_pair[0] in rv and c_pair[1] in rv:
                         v0 = spanned(rv[c_pair[0]], row["name"])[0]
                         v1 = spanned(rv[c_pair[1]], row["name"])[0]
                         d = v1 - v0
@@ -2471,11 +2497,21 @@ def draw_together(
                     max(ends) if form == "bars" else {"min": low, "max": max(ends)}
                 )
             if form == "lines":
-                xs = [x for spec in specs for s in spec["series"] for x in s["points"]]
+                xs = [
+                    x
+                    for poses in posing
+                    for pose, _ in poses
+                    for s in pose["series"]
+                    for x in reals(s["points"], "points")
+                ]
                 across = (min(xs), max(xs))
-                trail = max(map(trailing, specs))
+                trail = max(trailing(pose) for poses in posing for pose, _ in poses)
         also = ends
     elif not own_scales:
+        if form == "pareto" and len(forms) == 1:
+            raise ChartError(
+                "compare: pareto charts use independent 2D scales; mark the block .own-scales"
+            )
         raise ChartError(
             "compare: these charts differ in form, unit or log; mark the block .own-scales"
         )

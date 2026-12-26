@@ -62,6 +62,11 @@ def visible(beat: Beat, states: list[dict[str, int]] = ()) -> str:
     A photo's text is unknown, so its alt text stands in.
     """
     out = [plain(beat.title), plain(beat.stage_blocks())]
+    for node in walk(beat.stage_blocks()):
+        if node.get("t") == "Span":
+            _, cls, kvs = attributes(node)
+            if "bars" in cls and "ref" in kvs:
+                out.append(kvs["ref"])
     for d in beat.diffs():
         out.append(d.plain_text)
     for figure in beat.figures():
@@ -274,6 +279,20 @@ def problems(deck: Deck) -> list[dict]:
                 if figure.chart and figure.id:
                     for fid in figure.chart.focus:
                         focus_targets.add(f"{figure.id}.{fid}")
+                elif figure.id and figure.drawn and 'class="focus' in figure.drawn:
+                    for p in figure.parts():
+                        if re.search(
+                            rf'id="{re.escape(p)}"[^>]*class="[^"]*\bfocus\b',
+                            figure.drawn,
+                        ):
+                            focus_targets.add(f"{figure.id}.{p}")
+            for d in beat.diffs():
+                if d.id and "focus" in d.html:
+                    for m in re.finditer(
+                        rf'class="[^"]*\bfocus\b[^"]*"[^>]*id="{re.escape(d.id)}--([^"]+)"',
+                        d.html,
+                    ):
+                        focus_targets.add(f"{d.id}.{m.group(1)}")
             if focus_targets:
                 final = lighting(beat)[-1]
                 holders = around(beat)
@@ -281,6 +300,9 @@ def problems(deck: Deck) -> list[dict]:
                 def effective_state(target: str) -> str | None:
                     if target in final:
                         return final[target]
+                    parent = target.partition(".")[0]
+                    if parent != target and parent in final:
+                        return final[parent]
                     for anc in holders.get(target, []):
                         if anc in final:
                             return final[anc]

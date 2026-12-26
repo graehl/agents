@@ -251,9 +251,11 @@ def markdown(deck: Deck, only: str | None = None) -> str:
                 continue
             if isinstance(item, diff.DiffBlock):
                 if item.states:
-                    out += [f"```text\n{item.plain_text.rstrip()}\n```", ""]
+                    body_txt = item.plain_text.rstrip()
+                    fence = "````" if "```" in body_txt else "```"
+                    out += [f"{fence}text\n{body_txt}\n{fence}", ""]
                 else:
-                    out += [escape(item.plain_text), ""]
+                    out += [item.plain_text, ""]
                 continue
             out += [next(made).strip("\n"), ""]
             if said := tips(item):

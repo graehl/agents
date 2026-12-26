@@ -2275,3 +2275,109 @@ asyncio.run(main())
     )
     assert done.returncode == 0, done.stderr[-1500:] + "\n" + done.stdout[-500:]
     assert json.loads(done.stdout)["ok"] is True
+
+
+def test_review_due_blockers_and_edge_cases(talk):
+    from talk_build import chart, diagram, diff, motion
+
+    # Blocker 2: diagram.postprocess preserves <text> containing d2-123 / mk-foo,
+    # catches invalid XML as DiagramError, and shares seen_mk across boards
+    raw_a = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50" class="d2-123">'
+        '<defs><marker id="mk-aaa"><path d="M0 0L4 2"/></marker></defs>'
+        '<g class="shape"><path marker-end="url(#mk-aaa)"/><text>d2-123 mk-aaa</text></g></svg>'
+    )
+    raw_b = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60" class="d2-456">'
+        '<defs><marker id="mk-bbb"><circle r="3"/></marker><marker id="mk-aaa"><path d="M0 0L4 2"/></marker></defs>'
+        '<g class="shape"><path marker-end="url(#mk-bbb)"/><text>d2-456</text></g></svg>'
+    )
+    shared: dict[str, str] = {}
+    out_a, _ = diagram.postprocess(raw_a, seen_mk=shared)
+    out_b, _ = diagram.postprocess(raw_b, seen_mk=shared)
+    assert ">d2-123 mk-aaa<" in out_a
+    assert 'id="mk-arrow-0"' in out_a and 'id="mk-arrow-0"' in out_b
+    assert 'id="mk-arrow-1"' in out_b
+    with pytest.raises(diagram.DiagramError, match="invalid SVG"):
+        diagram.postprocess("<svg><broken")
+    # Numeric step names + comments in extract_steps
+    assert diagram.extract_steps(
+        "steps: {\n  # comment { ignored\n  1: {\n    a -> b\n  }\n}\n"
+    ) == ["1"]
+    # Protocol-relative remote icon rejected
+    with pytest.raises(diagram.DiagramError, match="remote"):
+        diagram.compile_d2("a: { icon: //evil.example/x.png }")
+
+    # Blocker 3: stacked 100% rounds repeating decimals cleanly (no 33.333333333333336%)
+    st = chart.draw(
+        """
+form: stacked
+mode: "100%"
+title: Three equal thirds
+alt: Equal thirds
+series:
+  - {id: a, name: A, role: good}
+  - {id: b, name: B, role: context}
+  - {id: c, name: C, role: wrong}
+rows:
+  - {id: r1, name: Model, values: {a: 1, b: 1, c: 1}}
+"""
+    )
+    assert "33.333333" not in st.svg and "33.3%" in st.svg
+
+    # Blocker 4: invalid connect raises ChartError (not TypeError/IndexError); pareto budget validated
+    with pytest.raises(chart.ChartError, match="connect"):
+        chart.draw(
+            """
+form: dots
+title: Bad connect
+alt: Bad
+connect: [only_one]
+series: [{id: a, name: A}]
+rows: [{id: r1, name: R, values: {a: 1}}]
+states: {s2: {r1: {a: 2}}}
+"""
+        )
+    with pytest.raises(chart.ChartError, match="budget"):
+        chart.draw(
+            """
+form: pareto
+title: Bad budget
+alt: Bad
+budget: "not-a-dict"
+x: {label: X}
+y: {label: Y}
+rows: [{id: r1, name: R, x: 1, y: 2}]
+"""
+        )
+
+    # Blocker 5: motion._reconcile_pair preserves marker-end & 3-state staged_windows
+    s1 = '<svg xmlns="http://www.w3.org/2000/svg"><g id="g1"><path d="M0 0L10 10" marker-end="url(#m1)"/></g></svg>'
+    s2 = '<svg xmlns="http://www.w3.org/2000/svg"><g id="g1"><path d="M0 0L20 10"/></g></svg>'
+    rec = motion.reconcile([s1, s2])
+    assert 'marker-end=""' not in rec[1]
+    # 3-state blink (0 -> 1 -> 0) stays single-stage rather than mis-timed exit/enter
+    assert (
+        motion.staged_windows(
+            ((0, "opacity", ("0", "1", "0")), (1, "x", ("0", "10", "20")))
+        )
+        == ()
+    )
+
+    # Blocker 6: .bars ref= value is visible to unseen_percentages & markdown() unescaped
+    src = (
+        "---\ntitle: Check\n---\n\n# Chance {#chance}\n\n"
+        "| Model | [Acc]{.bars ref=50%} |\n|---|---|\n| [A]{.row #a} | 72% |\n\n"
+        "- [Model A reaches 72%, well above the 50% chance baseline.]{at='a'}\n\n"
+        "<!-- ref: x -->\n"
+    )
+    d = talk(src)
+    assert check.unseen_percentages(d.beats[0]) == []
+
+    # Cheap fix: duplicate diff row ids rejected; .magic-move requires id
+    with pytest.raises(diff.DiffError, match="duplicate"):
+        diff.render_text_diff("d", [("a", "A", "", "x"), ("a", "B", "", "y")])
+    with pytest.raises(deck.DeckError, match="magic-move needs an id"):
+        talk(
+            "---\ntitle: T\n---\n\n# B {#b}\n\n::: {.magic-move}\n```python\nx = 1\n```\n```python\nx = 2\n```\n:::\n\n- hi\n"
+        )

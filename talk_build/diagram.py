@@ -24,6 +24,7 @@ from talk_build.motion import (
     changes,
     plain_tag,
     reconcile,
+    run as run_cmd,
     staged_windows,
 )
 
@@ -33,7 +34,8 @@ SAFE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 EDGE_KEY = re.compile(r"^\((.+?)\s*(?:->|<->|<-|--)\s*(.+?)\)\[(\d+)\]$")
 FONT_FACE = re.compile(r"@font-face\s*\{[^}]*\}", re.DOTALL)
 SHAPE_TAGS = {"rect", "path", "polygon", "ellipse", "circle"}
-REMOTE_ICON = re.compile(r"\bicon\s*:\s*[\"']?https?://", re.IGNORECASE)
+REMOTE_ICON = re.compile(r"\bicon\s*:\s*[\"']?(?:https?:)?//", re.IGNORECASE)
+REMOTE_HREF = re.compile(r"^(?:https?:)?//", re.IGNORECASE)
 
 
 class DiagramError(ValueError):
@@ -70,6 +72,10 @@ def extract_steps(source: str) -> list[str]:
                 continue
             if ch == in_quote:
                 in_quote = None
+        elif ch == "#":
+            nl = source.find("\n", pos)
+            pos = len(source) if nl == -1 else nl + 1
+            continue
         elif ch in ('"', "'"):
             in_quote = ch
         elif ch == "{":
@@ -86,20 +92,30 @@ def extract_steps(source: str) -> list[str]:
     in_quote = None
     for line in body.splitlines():
         stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
         if cur_depth == 0:
-            sm = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*\{", stripped)
+            sm = re.match(r"^([A-Za-z0-9][A-Za-z0-9_-]*)\s*:\s*\{", stripped)
             if sm:
                 steps.append(sm.group(1))
-        for i, ch in enumerate(stripped):
+        i = 0
+        while i < len(stripped):
+            ch = stripped[i]
             if in_quote:
-                if ch == in_quote and (i == 0 or stripped[i - 1] != "\\"):
+                if ch == "\\" and i + 1 < len(stripped):
+                    i += 2
+                    continue
+                if ch == in_quote:
                     in_quote = None
+            elif ch == "#":
+                break
             elif ch in ('"', "'"):
                 in_quote = ch
             elif ch == "{":
                 cur_depth += 1
             elif ch == "}":
                 cur_depth -= 1
+            i += 1
     return steps
 
 
@@ -171,40 +187,89 @@ def _style_role(group_el: ET.Element, role: str) -> None:
             child.set("style", f"{prev};{extra}" if prev else extra)
 
 
-def postprocess(svg: str) -> tuple[str, set[str]]:
+def postprocess(
+    svg: str, seen_mk: dict[str, str] | None = None
+) -> tuple[str, set[str]]:
     """Strip embedded D2 fonts, assign `<g id=...>` targets, and map role classes."""
     svg = re.sub(r"^\s*(<\?xml.*?\?>|<!DOCTYPE.*?>|\s)*", "", svg, flags=re.DOTALL)
-    # Normalize D2's per-board hash prefixes so <style>, <mask>, and <marker> IDs stay
-    # unique within each board and deterministic across steps.
-    svg = re.sub(r"\bd2-\d+\b", "d2-board", svg)
-    seen_mk: dict[str, str] = {}
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError as error:
+        raise DiagramError(f"d2 produced invalid SVG: {error}") from error
+    if seen_mk is None:
+        seen_mk = {}
+
+    # Map each board's mk-* IDs by their normalized <marker> geometry so identical
+    # arrowheads across steps share one mk-arrow-N ID while distinct markers stay distinct.
+    local_mk: dict[str, str] = {}
+    for el in root.iter():
+        if plain_tag(el.tag) == "marker":
+            old_id = el.get("id") or ""
+            if old_id.startswith("mk-"):
+                sig = re.sub(r'\bid="[^"]*"', "", ET.tostring(el, encoding="unicode"))
+                sig = re.sub(r"\bd2-\d+\b", "d2-board", sig)
+                local_mk[old_id] = seen_mk.setdefault(sig, f"mk-arrow-{len(seen_mk)}")
 
     def norm_mk(match: re.Match) -> str:
         tok = match.group(0)
+        if tok in local_mk:
+            return local_mk[tok]
         return seen_mk.setdefault(tok, f"mk-arrow-{len(seen_mk)}")
 
-    svg = re.sub(r"\bmk-[A-Za-z0-9_-]+", norm_mk, svg)
-    root = ET.fromstring(svg)
+    def norm_token(val: str) -> str:
+        val = re.sub(r"\bd2-\d+\b", "d2-board", val)
+        return re.sub(r"\bmk-[A-Za-z0-9_-]+", norm_mk, val)
+
     parts: set[str] = set()
+    used_ids: set[str] = set()
 
     def walk_el(el: ET.Element) -> None:
         el.tag = plain_tag(el.tag)
+        # Normalize D2 board/marker tokens only inside attributes and <style>, never <text> labels
+        for attr, val in list(el.attrib.items()):
+            if attr in (
+                "id",
+                "class",
+                "mask",
+                "marker-start",
+                "marker-mid",
+                "marker-end",
+                "clip-path",
+                "filter",
+                "href",
+            ) or attr.endswith("}href"):
+                el.set(attr, norm_token(val))
+        if el.tag == "image":
+            for attr, val in el.attrib.items():
+                if (attr == "href" or attr.endswith("}href")) and REMOTE_HREF.match(
+                    val.strip()
+                ):
+                    raise DiagramError(
+                        f"d2: compiled SVG references remote image {val!r}; zero-network mode forbids remote images"
+                    )
         if el.tag == "style" and el.text:
-            el.text = FONT_FACE.sub("", el.text)
-            el.text = re.sub(
-                r"font-family\s*:[^;}\n]+", "font-family:var(--sans)", el.text
+            css_text = norm_token(el.text)
+            css_text = FONT_FACE.sub("", css_text)
+            css_text = re.sub(
+                r"font-family\s*:[^;}\n]+", "font-family:var(--sans)", css_text
             )
+            el.text = css_text
         elif el.tag == "g":
             classes = (el.get("class") or "").split()
             role = next((c for c in classes if c in ROLE_CLASSES), None)
-            for tok in classes:
-                if tok in ROLE_CLASSES or tok in ("shape", "connection"):
-                    continue
-                decoded = _decode_d2_token(tok)
-                if decoded and not el.get("id"):
-                    el.set("id", decoded)
-                    parts.add(decoded)
-                    break
+            existing = el.get("id")
+            if existing:
+                used_ids.add(existing)
+            else:
+                for tok in classes:
+                    if tok in ROLE_CLASSES or tok in ("shape", "connection"):
+                        continue
+                    decoded = _decode_d2_token(tok)
+                    if decoded and decoded not in used_ids:
+                        el.set("id", decoded)
+                        used_ids.add(decoded)
+                        parts.add(decoded)
+                        break
             if role:
                 _style_role(el, role)
         elif el.tag == "text":
@@ -219,10 +284,19 @@ def postprocess(svg: str) -> tuple[str, set[str]]:
 
 
 def _harmonize_viewboxes(svgs: list[str]) -> list[str]:
-    """Use one union viewBox across all step SVGs so transitions never jump."""
+    """Use one union viewBox across all step SVGs (outer + nested d2-svg) and merge styles."""
     if len(svgs) <= 1:
         return svgs
     roots = [ET.fromstring(s) for s in svgs]
+
+    def target_svgs(r: ET.Element) -> list[ET.Element]:
+        nested = [
+            e
+            for e in r
+            if plain_tag(e.tag) == "svg" and "d2-svg" in (e.get("class") or "").split()
+        ]
+        return [r, *nested]
+
     boxes: list[tuple[float, float, float, float]] = []
     for r in roots:
         vb = (r.get("viewBox") or "").split()
@@ -235,18 +309,31 @@ def _harmonize_viewboxes(svgs: list[str]) -> list[str]:
     x1 = max(b[0] + b[2] for b in boxes)
     y1 = max(b[1] + b[3] for b in boxes)
     union = f"{x0:g} {y0:g} {x1 - x0:g} {y1 - y0:g}"
-    out = []
-    # Use the last board's <style> across all boards so <style> stays invariant across steps
-    last_styles = [
-        el.text or "" for el in roots[-1].iter() if plain_tag(el.tag) == "style"
-    ]
+
+    # Merge unique style rules across all boards so earlier-step styles are never lost
+    merged_styles: list[str] = []
+    seen_css: set[str] = set()
     for r in roots:
-        r.set("viewBox", union)
-        r.set("width", f"{x1 - x0:g}")
-        r.set("height", f"{y1 - y0:g}")
-        for idx, el in enumerate(e for e in r.iter() if plain_tag(e.tag) == "style"):
-            if idx < len(last_styles):
-                el.text = last_styles[idx]
+        for el in r.iter():
+            if plain_tag(el.tag) == "style" and el.text:
+                chunk = el.text.strip()
+                if chunk and chunk not in seen_css:
+                    seen_css.add(chunk)
+                    merged_styles.append(chunk)
+    combined_css = "\n".join(merged_styles)
+
+    out = []
+    for r in roots:
+        for s_el in target_svgs(r):
+            s_el.set("viewBox", union)
+            if s_el is r:
+                s_el.set("width", f"{x1 - x0:g}")
+                s_el.set("height", f"{y1 - y0:g}")
+        style_els = [e for e in r.iter() if plain_tag(e.tag) == "style"]
+        if style_els and combined_css:
+            style_els[0].text = combined_css
+            for extra in style_els[1:]:
+                extra.text = ""
         out.append(ET.tostring(r, encoding="unicode"))
     return out
 
@@ -274,6 +361,7 @@ def compile_d2(
     targets = [""] + [f"steps.{s}" for s in steps]
     svgs: list[str] = []
     parts: set[str] = set()
+    shared_mk: dict[str, str] = {}
     with tempfile.TemporaryDirectory() as tmp:
         src_path = Path(tmp) / "diagram.d2"
         src_path.write_text(prepared)
@@ -295,21 +383,14 @@ def compile_d2(
                     cmd.append("--sketch")
                 cmd += [str(src_path), str(out_path)]
                 try:
-                    done = subprocess.run(
-                        cmd,
-                        check=False,
-                        capture_output=True,
-                        text=True,
-                        cwd=str(cwd) if cwd else None,
-                        timeout=TIMEOUT,
-                    )
-                except subprocess.TimeoutExpired as error:
+                    done = run_cmd(cmd, cwd=cwd, timeout=TIMEOUT)
+                except MotionError as error:
                     raise DiagramError(f"d2 timed out after {TIMEOUT}s") from error
                 if done.returncode != 0 or not out_path.is_file():
                     err = (done.stderr or done.stdout).strip()[:300]
                     raise DiagramError(f"d2 failed: {err}")
                 raw_svg = out_path.read_text()
-            clean, found_parts = postprocess(raw_svg)
+            clean, found_parts = postprocess(raw_svg, seen_mk=shared_mk)
             svgs.append(clean)
             parts |= found_parts
     svgs = _harmonize_viewboxes(svgs)

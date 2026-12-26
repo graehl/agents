@@ -60,7 +60,6 @@ KEYWORDS = frozenset(
         "function",
         "async",
         "await",
-        "return",
         "fn",
         "pub",
         "struct",
@@ -113,6 +112,9 @@ def diff_pair_html(before: str, after: str) -> tuple[str, str]:
     return "".join(out_a), "".join(out_b)
 
 
+VALID_ROLES = frozenset({"", "focus", "rival", "good", "wrong", "context", "estimated"})
+
+
 def render_text_diff(ident: str, entries: list[tuple[str, str, str, str]]) -> DiffBlock:
     """Build a static annotated diff block from [(row_id, label, role, text), ...].
 
@@ -120,6 +122,14 @@ def render_text_diff(ident: str, entries: list[tuple[str, str, str, str]]) -> Di
     """
     if len(entries) < 2:
         raise DiffError("diff: give at least two labeled lines/paragraphs to compare")
+    seen_ids: set[str] = set()
+    for row_id, _, role, _ in entries:
+        if row_id:
+            if row_id in seen_ids:
+                raise DiffError(f"diff: duplicate row id {row_id!r}")
+            seen_ids.add(row_id)
+        if role and role not in VALID_ROLES:
+            raise DiffError(f"diff: unknown role {role!r}")
     base_id, base_lbl, base_role, base_txt = entries[0]
     # Diff the base against the final entry so deletions highlight on the base too
     base_html, _ = diff_pair_html(base_txt, entries[-1][3])
@@ -130,7 +140,7 @@ def render_text_diff(ident: str, entries: list[tuple[str, str, str, str]]) -> Di
     def make_card(
         row_id: str, label: str, role: str, body_html: str, raw_txt: str
     ) -> None:
-        cls = f"card diff-row {role}".strip()
+        cls = f"card diff-row {escape(role)}".strip()
         id_attr = (
             f' id="{escape(ident)}--{escape(row_id)}"' if (ident and row_id) else ""
         )
@@ -147,7 +157,7 @@ def render_text_diff(ident: str, entries: list[tuple[str, str, str, str]]) -> Di
         eff_role = role or default_role
         if eff_role == "wrong":
             after_html = after_html.replace(
-                'class="diff-ins good"', 'class="diff-del wrong"'
+                'class="diff-ins good"', 'class="diff-ins wrong"'
             )
         make_card(row_id, label, eff_role, after_html, txt)
 
@@ -247,5 +257,7 @@ def render_magic_move(ident: str, steps: list[tuple[str, str]]) -> DiffBlock:
         f'<pre class="mm-pre" style="min-height:{min_h:.1f}em"><code>{steps_html[-1]}</code></pre>'
         f"</div>"
     )
-    plain_text = "\n".join(code for _, code in steps)
+    plain_text = "\n\n".join(
+        f"# --- {name} ---\n{code.rstrip()}" for name, code in steps
+    )
     return DiffBlock(ident, html, plain_text, frozenset(), state_names, steps_html)
