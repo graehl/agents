@@ -155,9 +155,9 @@ span.outline { padding: 0.05em 0.35em; border: 0.08em solid var(--role, var(--in
 /* A formula starts where the text does; browsers center it. */
 .picture math[display="block"] { width: fit-content; margin: 0.4em 0; padding: 0.25em 0; }
 /* Annotated text/transcript diffs and progressive code magic-move blocks. */
-.diff-block { display: flex; flex-direction: column; gap: 0.55em; }
-.diff-row { margin-bottom: 0 !important; }
-.diff-label { display: inline-block; min-width: 7.5em; color: var(--muted); font-size: 0.8em; font-weight: 600; margin-right: 0.4em; }
+.diff-block { display: flex; flex-direction: column; gap: 0.45em; }
+.diff-row { margin-bottom: 0 !important; font-size: 0.86em; text-wrap: balance; }
+.diff-label { display: inline-block; min-width: 6.4em; color: var(--muted); font-size: 0.84em; font-weight: 600; margin-right: 0.35em; }
 .diff-del { text-decoration: line-through; text-decoration-thickness: 0.09em; padding: 0.02em 0.22em; border-radius: 0.2em; background: color-mix(in srgb, var(--wrong) 12%, #fff); }
 .diff-ins { padding: 0.02em 0.22em; border-radius: 0.2em; background: color-mix(in srgb, var(--good) 14%, #fff); }
 .magic-move { margin: 0.2em 0; }
