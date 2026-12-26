@@ -122,13 +122,24 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
   where scanning ahead does no harm, such as a table that viewers know how to read.
 - Alt text states what the picture shows, with its numbers. It is what `talk
   md` prints and what a screen reader says.
-- Math is `\( ... \)` and `\[ ... \]`. The page embeds a math font when there is
-  a formula. Prefer a word subscript to an accent or a prime, which are hard to
-  see from the back of a room: \(v_{\text{typical}}\), not \(\tilde v\). A
-  formula alone is a poor slide; pair it with numbers it produces.
-- A beat lists its detours under its picture (by number when there are more
-  than five, with the titles in the notes panel), and a detour names its beat above
-  its title. Both are links, on the slide and beside the notes.
+- Math is `\( ... \)` and `\[ ... \]`. Equations are encouraged whenever they
+  clarify the mechanism; **define every symbol—including whether it is a scalar,
+  vector, matrix, or set—at least in the speaker notes and preferably directly
+  on the slide**, paired with concrete numbers it produces. The page embeds a
+  math font when there is a formula. Prefer a word subscript to an accent or a
+  prime, which are hard to see from the back of a room: \(v_{\text{typical}}\),
+  not \(\tilde v\).
+- A beat lists its detours under its picture as compact labeled chips (up to
+  four plus a `+N more (/)` overflow button opening the Q&A search palette),
+  and a detour names its beat above its title. Give every detour on a beat with
+  more than two detours an author-chosen short code name via `label="..."`
+  (`## How wind chill scales {#wind-chill .down label="Wind"}`); `talk check`
+  warns on missing (`missing-detour-label`) or duplicate
+  (`duplicate-detour-label`) labels. When `label` is omitted, slides fall back
+  to the full title (1–2 detours) or `#id` (>2 detours) with no heuristic
+  chopping. Hovering or focusing a chip shows an instant styled tooltip with
+  the full title; Reading summaries, `Slides + notes` Details, the speaker
+  window, and the Presenter HUD show `code — full title`.
 - Names use letters, digits, `-` and `_`, in the talk and in SVG part ids:
   write `fig-loss`, not `fig:loss`.
 - An image is a paragraph of its own, in SVG, PNG, JPEG, GIF or WebP. Raw
@@ -198,12 +209,14 @@ Two or three pictures that must be seen at once go in `::: {.compare}`
 
 ### Motion
 
-A picture moves only when a note says so, and only where the move is the point:
-values that fall, rows that change order, a cloud seen from another side. Two in
-one talk are plenty, and `talk check` says when there are more (`much-motion`).
+Use state transitions (`states:`, `from=previous`, `.d2` `steps:`,
+`::: {.magic-move}`) generously wherever a before→after change, ablation climb,
+or mechanism step carries the point. A picture moves only when a note says so;
+`talk check` flags `much-motion` only above 6 moving slides.
 
-A chart of `bars` or `dots` names its later states. Each says what changes from
-the state before it, and `order` moves the rows:
+Charts (`bars`, `dots`, `dumbbell`, `slope`, `stacked`, `pareto`, `waterfall`,
+and `lines` including range bands) name their later states. Each says what
+changes from the state before it, and `order` moves the rows:
 
 ````markdown
 ```{#rate .chart}
@@ -256,31 +269,50 @@ export default ({ tilt }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
   that has to be the one worth keeping. A chart marks where each value began; a scene
   draws such a mark itself. A viewer who asked for reduced motion sees no moves, only
   the states.
-- A scene returns the same elements in the same order for every position. Hide one
-  with `opacity`. Things sorted by distance may trade places if they are of one
-  kind and have no ids. For the same position it must return the same picture.
+- Relaxed `reconcile()` automatically aligns dynamic SVG trees across states by
+  fading entering and exiting elements (with staged `exit → move → enter`
+  timing when moves and fades combine), so scenes and `.d2` `steps:` can add or
+  retire elements cleanly without manual hidden placeholders everywhere. For
+  the same position a scene must return the same picture.
 - The build draws every position, 30 a second, so the page holds no code of the
   scene. A cloud of 300 points over two moves adds about 200 kB.
 
 ### Evidence
 
-`<!-- ref: locator; locator or note -->` uses the syntax of paper sections
-([`claim-provenance`](claim-provenance.md)). Two additions suit talks: a JSON
-pointer after the path (`results.json#/epochs/15/auc`), and a `ref` attribute
-on a span for a single number (`[80%]{ref="results.json#/..."}`). Paths are
-relative to the talk or to the paper's directory. Put the reference on the
-beat that says the number, and note anything a reader would otherwise assume
-wrongly, such as "one seed". The comments stay in the source; no built page
-contains them. Nothing checks that a locator resolves yet.
+`<!-- ref: locator; locator or note -->` (`ref:`, `refs:`, `run:`, `runs:`)
+uses the canonical syntax of [`claim-provenance`](claim-provenance.md), plus
+`# ref: ...` comments inside YAML `.chart` blocks and two talk additions: a
+JSON pointer after the path (`results.json#/epochs/15/auc`) and a `ref`
+attribute on a span (`[80%]{ref="results.json#/..."}`). At build time,
+`talk_build` resolves locators locally using `scripts/claim-refs` rules
+(`.meta.json`, `.meta.md`, `runs/aim/` records, ancestor `evidence/` dirs) into
+canonical provenance levels (`run-record`, `meta-md`, `no-producer`,
+`record-missing`, `unresolved`, `ambiguous`, `no-locator`).
+
+Keep the boundary between detours and riders crisp:
+
+- **Live Q&A depth** (method details, seed spread, failure cases, backup
+  slides) stays a `.down` detour inside `talk.md`.
+- **Audit and reviewer detail cut from the talk** (trimmed columns/ablations,
+  exact commands, commit SHAs, reproduction notes) goes in sibling
+  `talk.repro.md` and `talk.trims.md` riders (auto-discovered beside `talk.md`).
+
+Raw `<!-- ref: ... -->` comments never appear in `<main id="ui-read">`. By
+default, resolved provenance and riders feed the top-bar **Review** mode
+(hover popovers + click-to-Evidence, off by default and suppressed in
+presenting/print) and the **Evidence** view. For externally shared copies where
+embedded provenance must be omitted completely, build with `--public`.
 
 ## The loop
 
 ```bash
-scripts/talk check TALK_DIR    # errors, warnings, open TBDs, speaking time
+scripts/talk check TALK_DIR             # slide/note lints, TBDs, speaking time
+scripts/claim-refs check TALK_DIR       # canonical provenance audit
 scripts/talk md TALK_DIR --beat loss-fades   # one beat, for review in chat
-scripts/talk build TALK_DIR    # _build/talk.html, one file with every view
-scripts/talk shots TALK_DIR    # browser overflow check + per-click QA PNGs
-scripts/talk watch TALK_DIR    # rebuild on every change
+scripts/talk build TALK_DIR             # _build/talk.html, one file with every view
+scripts/talk build --public TALK_DIR    # redact embedded provenance/repro/trims
+scripts/talk shots TALK_DIR             # browser overflow check + per-click QA PNGs
+scripts/talk watch TALK_DIR             # rebuild on every change
 ```
 
 1. Write the beats and notes with `check` until it reports no errors. Read the
@@ -311,11 +343,34 @@ the place, so one link can open any of them:
 | Reading | `talk.html#beat` | readers: each picture beside its notes, detours folded in place; also prints, and works without scripts |
 | Slides + notes | `talk.html?view=slides#beat.3` | readers who want the talk's pace, and rehearsing |
 | Every click | `talk.html?view=clicks` | authors checking what shows at each note |
+| Evidence | `talk.html?view=evidence` | auditing `ref:` citations, provenance levels, `talk.repro.md`, `talk.trims.md`, `TBD`, and `[?]` hypotheses by beat |
+| Presenter | `talk.html?view=presenter` | sandbox-safe in-tab Presenter HUD (`P` key) with 16:9 scaled current/next slides, full detour tray, and script |
 
 Add `&nav=off` to hide the bar and `&notes=off` to hide the notes. In the
 slides, → or Space goes on, ← goes back, ↓ opens a detour, Shift → goes to the
 next slide, `n` toggles the notes. Going on from the last note of a detour
-returns to where the talk was.
+returns to where the talk was. Scrolling the right-side notes column in
+`Slides + notes` advances the active slide/step to the bottommost visible note
+for fast proofreading, while keyboard `→`/`←` and direct note clicks remain
+authoritative.
+
+- **Q&A search palette (`/` or `Cmd/Ctrl+K`, or `Jump (/)`):** searches all
+  slides, detours, notes, tooltips, and canonical provenance entries offline
+  with stopword-stripping weighted ranking (`"what about arctic"` and `"wind"` hit
+  the target detour immediately). `Enter` jumps and pushes `{beat, click, view}`
+  onto a return stack (`Alt+←` or the floating `← Back to: <beat>` pill returns
+  without disturbing pace tracking); `Tab` previews privately in the Presenter
+  HUD without changing the audience screen.
+- **3-mode `Spotlight` (`Full` → `50%` → `Off`, `?spotlight=soft|off`):**
+  affects **only** defocus/blur and read-ahead dimming (`Full`: default blur +
+  dimming; `50%`: blur off, dimming contrast halved so active focus stays clear
+  while skimming ahead; `Off`: blur off and dimming off at full legibility).
+  Step transitions and info-bearing animations always run normally. Suppressed
+  automatically in presenting (`bare`) and print.
+- **Review mode (`Review`, `?review=on`):** off by default and hidden when
+  presenting or printing; hovering backed beats/charts/tables shows resolved
+  `ref:` locators, provenance level, commit/command, and linked `.repro.md` /
+  `.trims.md` detail, and clicking jumps straight to the Evidence view.
 
 In the reading page, → and ← step through the notes and light what each is
 about, as pointing does. They pass over closed details; from inside an open one
@@ -338,9 +393,13 @@ projector; either window moves both. The speaker sees:
   closing the window does not stop the clock; "Restart clock" begins a new run;
 - when behind, which beats to skip, by priority. Shift → passes them.
 
-It needs popups, which a YA artifact refuses, so
-open the file itself or its entry in the project browser. Presenting is still
-a sketch: it has been tested in a browser and never in front of an audience.
+In popup-blocked viewers (such as the YA artifact viewer), **Present** falls
+back automatically to the sandbox-safe in-tab **Presenter** HUD
+(`?view=presenter`, `P` key) with 16:9 scaled current/next previews, full detour
+chip tray, and an `All detours` script toggle (also available in the popup
+speaker window). Any two manually opened tabs of the same `talk.html` sync
+bidirectionally over `BroadcastChannel` (with `localStorage` fallback on
+`file://`).
 
 The slides are played by the reveal.js inside the installed Quarto (MIT).
 

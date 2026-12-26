@@ -10,7 +10,9 @@ inline on-canvas feedback, a 3-key clicker state machine, local streaming ASR
 and room-audio telemetry, and an optional monochrome AR-glasses presenter HUD.
 The authoring format, its tool and the authoring advice have graduated to
 `topics/paper-talk.md` and `topics/slide-visuals.md`; this file keeps what is
-not built.
+not built. For the unbuilt local-ASR voice-query companion sketch (feeding the
+static Q&A search palette over `ws://127.0.0.1`), see
+[`surveys/technical-talks/concepts/presentation-ui-qa-and-voice-aids.md`](../../surveys/technical-talks/concepts/presentation-ui-qa-and-voice-aids.md).
 
 ## Relationship to paper outline vs. written paper
 

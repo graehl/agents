@@ -44,8 +44,9 @@ follow this.
   may share a slide, but never run together: start B's first row with `.apart`
   (thick rule and space), or give B its own table, which gets the same rule.
 - A table suits a slide when each row is a choice the listener might make, up
-  to about five rows, or seven of one line each. With more, split the slide. Highlight whole rows. If only one cell is highlighted,
-  the rest of its row can give the answer away.
+  to about five rows, or seven of one line each. With more, split the slide.
+  Highlight whole rows by default; use `at="row:col"` when one specific cell is
+  the punchline (`#one-cell` in the specimen).
 
 ## Write it before you draw it
 
@@ -67,14 +68,23 @@ source beside its pictures: `talk shots ~/agents/talk_build/specimen`.
 | one to three large numbers | `[18]{.big}` in cards inside `:::: {.columns}` | `#headline-numbers` |
 | steps, or bullets the audience reads | a list inside `::: {#steps}` | `#visible-list` |
 | bars with one measure | `.chart`, `form: bars` | `#bars` |
-| a quantity that changes | `.chart`, `form: lines` | `#lines` |
-| several methods on several tasks; ranges over seeds | `.chart`, `form: dots` | `#dots`, `#ranges` |
+| a quantity that changes | `.chart`, `form: lines` (supports `states:` + range bands) | `#lines`, `#lines-motion` |
+| several methods on several tasks; ranges over seeds | `.chart`, `form: dots` (`group:` avoids repeated prefixes) | `#dots`, `#ranges`, `#grouped-dots` |
+| 2D tradeoff / accuracy vs. latency or RAM with budget cap | `.chart`, `form: pareto` (`log`, `budget`/`budgets`, `iso`, `states`) | `#pareto` |
+| cumulative ablation or step-by-step recipe deltas | `.chart`, `form: waterfall` (`better: lower\|higher`, `states`) | `#waterfall` |
+| paired before→after shift per row with signed deltas | `.chart`, `form: dumbbell` (or `dots` + `connect: true`) | `#dumbbell` |
+| rank crossings between two conditions | `.chart`, `form: slope` (`states`) | `#slope` |
+| composition parts, 100% shares, or win/tie/loss diverging bars | `.chart`, `form: stacked` (`mode: parts \| 100% \| diverging`) | `#stacked` |
+| chance or budget reference line across `.bars` table columns | `[Col]{.bars ref=50% ref-label="chance"}` | `#table-ref` |
 | two or three pictures to compare at once | `::: {.compare}` | `#side-by-side`, `#own-scales` |
 | the best number, an estimate, one cell | `better=`, `.estimated`, `row:column` | `#one-cell` |
 | values that change, rows that trade places | a `.chart` with `states` | `#moving-chart` |
 | steps, each compared with the last | rows with `from=previous` | `#step-by-step`, `#step-table` |
+| routing gate, filter funnel, decision tree, or state machine | ```` ```{#id .d2} ```` (offline D2 with role classes + `steps:`) | `#d2-pipeline` |
+| annotated ASR/MT/LLM text diff (before/baseline/repaired) | `::: {#id .diff}` (build-time token diff) | `#text-diff` |
+| progressive multi-step code or pseudocode reveal | `::: {#id .magic-move}` (build-time FLIP morph) | `#code-morph` |
 | something that turns, spreads or merges | a scene | `#moving-scene` |
-| a mechanism, a flow, a map | an SVG, following [Drawing it](#drawing-it) | |
+| a custom geometric mechanism that none of the above fits | an SVG, following [Drawing it](#drawing-it) | |
 
 `talk check` reports a drawing that should have been written (`drawn-words`).
 If it is wrong about one, mark the image `.by-hand`.
@@ -111,15 +121,17 @@ On a table, from inside a cell:
   The head itself stays readable. In a table with both, a row is its cells
   outside those columns, and its name stays readable too.
 - `[Noisy]{.bars}` in the head draws each number below as a bar from zero. Bars of
-  the same unit share one scale across columns. A cell with no number has none. Give one number per
-  cell and one unit per column; a range goes in a `.sub` line, which has no bar.
-
+  the same unit share one scale across columns. Add `ref=50%` (and optional
+  `ref-label="chance"`) when a chance or budget anchor gives the bars meaning
+  (`#table-ref`). A cell with no number has none. Give one number per cell and
+  one unit per column; a range goes in a `.sub` line, which has no bar.
 - `[Noisy]{better=lower}` in the head puts ↓ beside it and the best number below in
-  bold, ties too. Use it instead of marking the winner by hand. A chart takes
-  `better: lower`.
+  bold, ties too. Use it on every numeric `.bars` column instead of hand-bolding
+  winners. A chart takes `better: lower`.
 - `[Two models]{#two .row .estimated}`, or `[~3.8 GB]{.estimated}` in one cell, draws a
-  dashed edge: a projection, not a measurement. It never wins `better`. A chart's
-  row takes `estimated: true`. Say in words, too, that it is an estimate.
+  dashed edge: a projection, not a measurement. Mark every projected or
+  extrapolated value `.estimated` (`estimated: true` in charts); it never wins
+  `better`. Say in words, too, that it is an estimate.
 - `at="merged:noisy"` in a note outlines one cell. `noisy` needs `.col` in the head.
 - `.col`, `.bars` and `better=` count cells to find their column. Merged cells may
   stand in a head row above theirs, but not in their own row or in the body.
@@ -187,20 +199,75 @@ A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
 
 | Key | Holds |
 |---|---|
-| `form` | `bars`, `lines` or `dots` |
+| `form` | `bars`, `lines`, `dots`, `pareto`, `waterfall`, `dumbbell`, `slope`, or `stacked` |
 | `title` | what is measured, in the speaker's words; the claim is the slide's title |
 | `alt` | what the chart shows, with its numbers |
 | `unit` | `"%"`, `×`, or a word set after each value |
-| `rows` (bars, dots) | `{id, name, note, role, value}`; `note` is a small second line; `estimated: true` draws it dashed |
-| `series` (lines) | `{id, name, role, points: {x: y}, labels: [x]}`; the last value is always shown, and `labels` names others to show |
-| `series` (dots, optional) | `{id, name, role}`; then a row has `values: {series-id: value}` |
+| `rows` | `{id, name, note, role, group, value}` (`x`/`y` for `pareto`; `delta`/`total: true` for `waterfall`; `estimated: true` draws dashed) |
+| `series` (`lines`) | `{id, name, role, points: {x: y}, labels: [x]}`; the last value is always shown, and `labels` names others to show |
+| `series` (`dots`, `dumbbell`, `slope`, `stacked`) | `{id, name, role}`; each row supplies `values: {series-id: value}` |
+| `x`, `y` (`pareto`, `lines`) | axis label or `{label, unit, better, log, min, max}` |
+| `budget` / `budgets`, `iso` (`pareto`) | threshold lines with feasible-region shading and iso-slope reference curves |
+| `mode` (`stacked`) | `parts`, `100%`, or `diverging` (win/tie/loss) |
+| `connect` (`dots`/`dumbbell`) | `true` or `[from_id, to_id]` directional connector with signed delta column |
 | `reference` | `{id, name, value}`: the line that gives the rest meaning |
 | `better` | `lower` or `higher`: said beside the title, and the best measured value is bold |
-| `states` (bars, dots) | what notes can move it to: [Motion](paper-talk.md#motion) |
-| `max` (bars); `scale: {min, max}` (dots); `x`, `y: {min, max}` (lines) | the scale, when the default does not suit |
+| `states` | what notes can move the chart to: [Motion](paper-talk.md#motion) |
+| `max` (`bars`/`stacked`); `scale: {min, max}` (`dots`/`dumbbell`/`slope`) | explicit scale when the default does not suit |
 
-- `bars` compares separate things and always starts at zero. `lines` and `dots`
-  need not, so say so when a gap looks larger than it is.
+- `bars` compares separate things and always starts at zero. Never put small
+  decisive ablation deltas (e.g., `2.001 → 1.988 → 1.978 → 1.968`) into
+  zero-baseline `bars`; use `form: waterfall`, `form: dumbbell`, or
+  `from=previous`. Never pack quantitative budgets or multi-step state machines
+  into bullet-stuffed `.card` walls of text with inline flags/paths; use `.big`
+  KPIs, `form: pareto` with `budget:`, or `.d2` with `steps:`.
+- `talk check` warns on `focus-dimmed` (when a slide's final click dims `.focus`
+  targets—end on the claim or light `.focus` on the last note) and
+  `label-collision` (when row `note:` subtitles or `pareto` labels crowd;
+  promote a second metric crammed into `note:` to `form: pareto` or split).
+- Mark cuttable beats `priority=2` or `priority=3` so
+  `spoken_minutes_after_cuts < spoken_minutes`.
+
+## Offline diagrams, diffs, and code morphs
+
+Use `.d2` **only when a routing gate, filter funnel, decision tree, or state
+machine is the mechanism**—not for generic box-and-arrow method blocks (prefer
+before/after concrete specimens). Compiled offline at build time via local `d2`
+with zero network (`#d2-pipeline` in the specimen):
+
+````markdown
+```{#mtp .d2 alt="Draft head proposes, verifier checks, fallback on low acceptance."}
+direction: right
+draft: "Draft Head" { class: focus }
+verify: "2-Token Verify"
+draft -> verify: "propose"
+steps: { fallback: { guard: "Accept < 25%?" { class: rival }; verify -> guard: "miss" } }
+```
+````
+
+For annotated ASR/MT/LLM text diffs (0 JS in reading/print; `#text-diff`):
+
+````markdown
+::: {#repair .diff}
+- [Reference]{#ref .context} The fifth council met in four years.
+- [Baseline]{#base .wrong} The fifth counsel met in four years.
+- [Repaired]{#fix .good} The fifth council met in four years.
+:::
+````
+
+For progressive code/pseudocode reveals with zero-network FLIP morphing
+(`#code-morph`; requires an `#id`):
+
+````markdown
+::: {#algo .magic-move}
+```python {#start}
+loss = cross_entropy(logits, y)
+```
+```python {#filtered}
+loss = (cross_entropy(logits, y) * keep_mask).mean()
+```
+:::
+````
 - In `dots` and `lines`, `[11.9, 11.3, 12.6]` in place of a value is the value,
   then the lowest and highest seen, also inside a row's `values`. Say in the title what the range is.
 - `log: true` spaces a line chart's x by ratio, for 1, 2, 4, 8 or a sweep from
