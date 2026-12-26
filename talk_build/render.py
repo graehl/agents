@@ -8,6 +8,7 @@ import hashlib
 import json
 import mimetypes
 import re
+import struct
 from html import escape
 from pathlib import Path
 
@@ -92,17 +93,84 @@ def inline_svg(figure: Figure, ident: str) -> str:
         count=1,
         flags=re.S,
     )
-    opening = f'<svg id="{ident}" role="img" aria-label="{escape(figure.alt)}"'
+    dim_attrs = ""
+    tag_match = re.match(r"^<svg\b([^>]*)>", svg, flags=re.S)
+    if tag_match:
+        attrs = tag_match.group(1)
+        has_w = re.search(r"(?<![\w-])width\s*=", attrs)
+        has_h = re.search(r"(?<![\w-])height\s*=", attrs)
+        vb = re.search(r'\bviewBox\s*=\s*["\']\s*([^"\']+)\s*["\']', attrs)
+        if vb and not (has_w and has_h):
+            parts = re.split(r"[\s,]+", vb.group(1).strip())
+            if len(parts) == 4:
+                try:
+                    vw, vh = float(parts[2]), float(parts[3])
+                    if vw > 0 and vh > 0:
+                        if not has_w:
+                            dim_attrs += f' width="{vw:g}"'
+                        if not has_h:
+                            dim_attrs += f' height="{vh:g}"'
+                except ValueError:
+                    pass
+    opening = (
+        f'<svg id="{ident}" role="img" aria-label="{escape(figure.alt)}"{dim_attrs}'
+    )
     return svg.replace("<svg", opening, 1)
+
+
+def _image_dimensions(raw: bytes) -> tuple[int, int] | None:
+    """Read intrinsic (width, height) from PNG, GIF, WebP, or JPEG headers."""
+    if len(raw) >= 24 and raw[:8] == b"\x89PNG\r\n\x1a\n" and raw[12:16] == b"IHDR":
+        return struct.unpack(">II", raw[16:24])
+    if len(raw) >= 10 and raw[:6] in (b"GIF87a", b"GIF89a"):
+        return struct.unpack("<HH", raw[6:10])
+    if len(raw) >= 30 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        chunk = raw[12:16]
+        if chunk == b"VP8X" and len(raw) >= 30:
+            w = 1 + int.from_bytes(raw[24:27], "little")
+            h = 1 + int.from_bytes(raw[27:30], "little")
+            return (w, h)
+        if chunk == b"VP8 " and len(raw) >= 30 and raw[23:26] == b"\x9d\x01\x2a":
+            w, h = struct.unpack("<HH", raw[26:30])
+            return (w & 0x3FFF, h & 0x3FFF)
+        if chunk == b"VP8L" and len(raw) >= 25 and raw[20] == 0x2F:
+            bits = struct.unpack("<I", raw[21:25])[0]
+            return ((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+    if len(raw) >= 4 and raw[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(raw):
+            if raw[i] != 0xFF:
+                break
+            while i < len(raw) and raw[i] == 0xFF:
+                i += 1
+            if i >= len(raw):
+                break
+            marker = raw[i]
+            i += 1
+            if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+                continue
+            if i + 2 > len(raw):
+                break
+            seg_len = struct.unpack(">H", raw[i : i + 2])[0]
+            if seg_len < 2 or i + seg_len > len(raw):
+                break
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3) and seg_len >= 7:
+                h, w = struct.unpack(">HH", raw[i + 3 : i + 7])
+                return (w, h)
+            i += seg_len
+    return None
 
 
 def figure_html(figure: Figure, ident: str) -> str:
     if figure.is_svg():
         return f"<figure>{inline_svg(figure, ident)}</figure>"
     kind = mimetypes.guess_type(figure.src.name)[0] or "application/octet-stream"
-    data = base64.b64encode(figure.src.read_bytes()).decode()
+    raw = figure.src.read_bytes()
+    dims = _image_dimensions(raw)
+    size_attrs = f' width="{dims[0]}" height="{dims[1]}"' if dims else ""
+    data = base64.b64encode(raw).decode()
     return (
-        f'<figure><img id="{ident}" alt="{escape(figure.alt)}" '
+        f'<figure><img id="{ident}" alt="{escape(figure.alt)}"{size_attrs} '
         f'src="data:{kind};base64,{data}"></figure>'
     )
 

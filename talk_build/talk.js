@@ -1837,10 +1837,11 @@
     const activeRow = $("ui-presenter").querySelector(".hud-script section.here");
     const activeNote = activeRow?.querySelector(".now") ?? activeRow;
     activeNote?.scrollIntoView({ block: "nearest" });
+    if (!hudPreview) record();
     updateReturnPill();
   }
 
-  async function show(to) {
+  async function show(to, { restore = false, initial = false } = {}) {
     view = to;
     hideEvPop();
     for (const name of views) {
@@ -1856,27 +1857,35 @@
       go(beat, click);
       sync();
       placed = false;
-      scrollTo(0, 0);
+      if (!restore) scrollTo(0, 0);
     } else if (to === "clicks") {
       if (!$("ui-clicks").childElementCount) buildClicks();
       const row = document.querySelector(
         `#ui-clicks .frame[data-beat="${at.beat}"][data-click="${at.click}"]`,
       );
-      if (at.beat) (at.click ? row : row.parentNode.previousSibling).scrollIntoView();
-      else scrollTo(0, 0);
+      if (!restore) {
+        if (at.beat) (at.click ? row : row.parentNode.previousSibling).scrollIntoView();
+        else if (!initial) scrollTo(0, 0);
+      }
     } else if (to === "evidence") {
       if (!$("ui-evidence").childElementCount) buildEvidence();
-      scrollTo(0, 0);
+      if (!restore && !initial) scrollTo(0, 0);
     } else if (to === "presenter") {
       buildPresenter();
       updatePresenter();
-      scrollTo(0, 0);
-    } else if (at.beat) reveal(at.beat);
-    else scrollTo(0, 0);
-    settledAt = scrollY;
+      if (!restore) scrollTo(0, 0);
+    } else if (to === "read") {
+      settleAll();
+      if (!restore) {
+        if (at.beat) reveal(at.beat);
+        else if (!initial) scrollTo(0, 0);
+      }
+    }
+    settledAt = restore ? -1 : scrollY;
     setParam("view", to === "read" ? null : to);
     if ($("ui-spotlight")) $("ui-spotlight").hidden = to === "evidence" || to === "presenter";
     updateReturnPill();
+    if (!initial) saveState();
   }
 
   for (const button of document.querySelectorAll("#ui-views [data-view]"))
@@ -2043,12 +2052,157 @@
   }
   tips = watchTips(document);
 
-  Object.assign(at, parse(location.hash));
+  // ---- reload-safe state persistence ---------------------------------------
+  const STATE_KEY = `talk-state:${slug}`;
+  const readSaved = () => {
+    try {
+      const raw = sessionStorage.getItem(STATE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+  const readAnchor = () => {
+    if (view !== "read" || window.scrollY <= 0) return null;
+    const nodes = document.querySelectorAll("#ui-read section.talk[id], #ui-read details[id]");
+    let picked = null;
+    for (const el of nodes) {
+      const r = el.getBoundingClientRect();
+      if (r.height <= 0 || r.bottom <= 48) continue;
+      if (r.top <= 64) picked = { id: el.id, top: Math.round(r.top) };
+      else if (!picked) return { id: el.id, top: Math.round(r.top) };
+    }
+    return picked;
+  };
+  let saveTimer = null;
+  const saveState = () => {
+    if (alone) return;
+    try {
+      const open = [...document.querySelectorAll("#ui-read details[open]")]
+        .map((d) => d.id || (d.classList.contains("contents") ? "__contents__" : ""))
+        .filter(Boolean);
+      const state = {
+        view,
+        hash: location.hash,
+        beat: at.beat,
+        click: at.click,
+        open,
+        scrollY: Math.round(window.scrollY),
+        anchor: readAnchor(),
+        panelScroll: Math.round($("ui-panel-body")?.scrollTop ?? 0),
+        review: reviewOn,
+        spotlight: spotMode,
+      };
+      sessionStorage.setItem(STATE_KEY, JSON.stringify(state));
+    } catch {}
+  };
+  const scheduleSave = () => {
+    if (alone) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveState, 150);
+  };
+  addEventListener("scroll", scheduleSave, { passive: true });
+  $("ui-panel-body")?.addEventListener("scroll", scheduleSave, { passive: true });
+  for (const det of document.querySelectorAll("#ui-read details")) {
+    det.addEventListener("toggle", scheduleSave);
+  }
+  addEventListener("pagehide", saveState);
+  addEventListener("beforeunload", saveState);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") saveState();
+  });
+
+  const navType = performance.getEntriesByType?.("navigation")?.[0]?.type ?? "";
+  const isReload = navType === "reload" || navType === "back_forward";
+  const hashTarget = parse(location.hash);
+  const explicitHash = Boolean(location.hash && hashTarget.beat);
+  const explicitView = params.get("view");
+  const hasExplicitView = Boolean(explicitView && views.includes(explicitView));
+  const saved = alone ? null : readSaved();
+  const hashOverridesSaved =
+    explicitHash && (!saved || !isReload || saved.hash !== location.hash);
+  const canRestore = Boolean(saved && !hashOverridesSaved);
+
+  if (canRestore && Array.isArray(saved.open)) {
+    const wantOpen = new Set(saved.open);
+    for (const det of document.querySelectorAll("#ui-read details")) {
+      const key = det.id || (det.classList.contains("contents") ? "__contents__" : "");
+      if (key) det.open = wantOpen.has(key);
+    }
+  }
+
+  Object.assign(at, hashTarget);
+  if (canRestore && !explicitHash && saved.beat && byId.has(saved.beat)) {
+    const maxClick = byId.get(saved.beat).notes;
+    const clampedClick = Math.min(Math.max(0, Number(saved.click) || 0), maxClick);
+    Object.assign(at, { beat: saved.beat, click: clampedClick });
+  }
   document.body.classList.toggle("nav-off", params.get("nav") === "off");
   bare(alone);
   if (params.get("review") === "on") setReview(true);
+  else if (canRestore && typeof saved.review === "boolean") setReview(saved.review);
   if (SPOT_MODES.includes(params.get("spotlight"))) setSpotlight(params.get("spotlight"));
-  const ready = show(views.includes(params.get("view")) ? params.get("view") : "read");
+  else if (canRestore && SPOT_MODES.includes(saved.spotlight)) setSpotlight(saved.spotlight);
+
+  const initialView = hasExplicitView
+    ? explicitView
+    : canRestore && views.includes(saved.view)
+      ? saved.view
+      : "read";
+  const canRestoreScroll = canRestore && initialView === saved.view;
+
+  const applyScrollRestore = () => {
+    if (!canRestoreScroll) return;
+    if (view === "read") {
+      settleAll();
+      let targetY = Number(saved.scrollY) || 0;
+      if (saved.anchor?.id) {
+        const el = $(saved.anchor.id);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          if (r.height > 0) {
+            targetY = Math.max(0, Math.round(r.top + window.scrollY - (Number(saved.anchor.top) || 0)));
+          }
+        }
+      }
+      window.scrollTo(0, targetY);
+    } else if (view === "slides") {
+      const pb = $("ui-panel-body");
+      if (pb && saved.panelScroll > 0) pb.scrollTop = saved.panelScroll;
+    } else if ((view === "clicks" || view === "evidence") && saved.scrollY > 0) {
+      window.scrollTo(0, saved.scrollY);
+    }
+  };
+
+  let restoreCancelled = false;
+  const cancelRestore = () => {
+    restoreCancelled = true;
+    for (const ev of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      removeEventListener(ev, cancelRestore);
+    }
+  };
+  if (canRestoreScroll) {
+    for (const ev of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      addEventListener(ev, cancelRestore, { passive: true, once: true });
+    }
+  }
+
+  const ready = show(initialView, { restore: canRestoreScroll, initial: true }).then(() => {
+    if (!canRestoreScroll || restoreCancelled) return;
+    applyScrollRestore();
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (restoreCancelled) return;
+        requestAnimationFrame(() => {
+          if (restoreCancelled) return;
+          applyScrollRestore();
+          cancelRestore();
+        });
+      });
+    } else {
+      cancelRestore();
+    }
+  });
   window.talk = {
     ready,
     go,

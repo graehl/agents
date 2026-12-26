@@ -97,7 +97,7 @@ class FontFace:
     style: str = "normal"
     weight: str = "100 900"
     unicode_range: str = ""
-    display: str = "swap"
+    display: str = "block"
 
 
 @dataclass(frozen=True)
@@ -285,7 +285,7 @@ def _parse_font(item: Any, base_dir: Path | None) -> FontFace:
         else ""
     )
     display = _check_css_value(
-        f"fonts ({family}).display", str(item.get("display", "swap"))
+        f"fonts ({family}).display", str(item.get("display", "block"))
     )
     return FontFace(
         family=_check_css_value("fonts.family", family).strip("\"'"),

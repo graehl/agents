@@ -3265,3 +3265,240 @@ asyncio.run(main())
     )
     assert done.returncode == 0, done.stderr[-1500:] + "\n" + done.stdout[-500:]
     assert json.loads(done.stdout)["ok"] is True
+
+
+def test_intrinsic_dimensions_on_svg_and_raster_img(tmp_path: Path):
+    import struct
+    import zlib
+
+    # Minimal valid 32x18 PNG
+    def png_chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", 32, 18, 8, 2, 0, 0, 0)
+    raw_png = (
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(b"IHDR", ihdr)
+        + png_chunk(b"IDAT", zlib.compress(b"\x00" * (18 * (1 + 32 * 3))))
+        + png_chunk(b"IEND", b"")
+    )
+    (tmp_path / "shot.png").write_bytes(raw_png)
+    src = tmp_path / "talk.md"
+    src.write_text(
+        """---
+title: Intrinsic Dimensions
+---
+
+# Chart and raster {#one}
+
+``` {.chart #c}
+form: bars
+alt: Two bars
+unit: "%"
+rows:
+  - {id: a, name: A, value: 40, role: context}
+  - {id: b, name: B, value: 80, role: focus}
+```
+
+![A 32 by 18 raster image](shot.png){#pic}
+
+- [Chart.]{at="c"}
+- [Image.]{at="pic"}
+
+<!-- ref: test -->
+"""
+    )
+    html = render.page(deck.load(src))
+    assert re.search(r'<svg id="t-c"[^>]*\bwidth="1700"[^>]*\bheight="\d+"', html)
+    assert re.search(r'<img id="t-pic"[^>]*\bwidth="32" height="18"', html)
+
+
+def test_reload_preserves_view_open_details_and_scroll(tmp_path: Path):
+    src = tmp_path / "talk.md"
+    src.write_text(
+        """---
+title: Reload Stability
+---
+
+# First beat {#first}
+
+``` {.chart #c1}
+form: bars
+alt: First chart
+unit: "%"
+rows:
+  - {id: a, name: Alpha, value: 42, role: context}
+  - {id: b, name: Beta, value: 78, role: focus}
+```
+
+- [First note on first beat.]{at="c1"}
+
+<!-- ref: test -->
+
+## Wide detour {#wide .down label="Wide"}
+
+| Formality pilot | Paired flip | FLORES id=0 MX24 | Informal MX24 | Params | Extra_metric_col |
+|:--|--:|--:|--:|--:|--:|
+| [`style_cond_baseline_unfrozen_ple`]{#r1 .row} | 0.00% | 84.12 | 71.40 | 2,760M | 1.00× |
+| [`style_cond_repaired_draft_head`]{#r2 .row .focus} | +41.80% | 84.05 | 82.91 | 2,762M | 1.12× |
+
+- [First note on wide detour.]{at="r1"}
+- [Second note on wide detour.]{at="r2"}
+
+<!-- ref: test -->
+
+# Second beat {#second}
+
+``` {.chart #c2}
+form: bars
+alt: Second chart
+unit: "%"
+rows:
+  - {id: a, name: Gamma, value: 55, role: rival}
+  - {id: b, name: Delta, value: 91, role: focus}
+```
+
+- [Note on second beat.]{at="c2"}
+
+<!-- ref: test -->
+
+# Third beat {#third}
+
+``` {.chart #c3}
+form: bars
+alt: Third chart
+unit: "%"
+rows:
+  - {id: a, name: Epsilon, value: 33, role: context}
+  - {id: b, name: Zeta, value: 88, role: focus}
+  - {id: c, name: Eta, value: 64, role: rival}
+  - {id: d, name: Theta, value: 71, role: good}
+```
+
+- [Note on third beat.]{at="c3"}
+
+<!-- ref: test -->
+"""
+    )
+    out = tmp_path / "talk.html"
+    out.write_text(render.page(deck.load(src)))
+    script = """
+import asyncio, json, sys
+from pathlib import Path
+from playwright.async_api import async_playwright
+sys.path.insert(0, sys.argv[2])
+from talk_build.shots import installed_browser
+
+async def main():
+    base_url = Path(sys.argv[1]).as_uri()
+    errors = []
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(executable_path=installed_browser())
+        ctx = await browser.new_context(offline=True, viewport={"width": 1280, "height": 720}, reduced_motion="reduce")
+        page = await ctx.new_page()
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+
+        # 1. Reading view: expand wide <details>, scroll past it, reload, verify state + scrollY
+        await page.goto(base_url)
+        await page.evaluate("document.fonts.ready")
+        await page.locator("#wide > summary").click()
+        await page.wait_for_timeout(120)
+        await page.evaluate("document.getElementById('second').scrollIntoView()")
+        await page.wait_for_timeout(250)
+        before_y = await page.evaluate("Math.round(window.scrollY)")
+        assert before_y > 300, before_y
+
+        await page.reload()
+        await page.evaluate("talk.ready")
+        await page.evaluate("document.fonts.ready")
+        await page.wait_for_timeout(150)
+        after = await page.evaluate('''() => ({
+            readHidden: document.getElementById('ui-read').hidden,
+            wideOpen: document.getElementById('wide').open,
+            wideStacked: document.querySelector('#wide .pair').classList.contains('stack'),
+            scrollY: Math.round(window.scrollY),
+            secondTop: Math.round(document.getElementById('second').getBoundingClientRect().top),
+        })''')
+        assert not after["readHidden"], after
+        assert after["wideOpen"], after
+        assert after["wideStacked"], after
+        assert abs(after["scrollY"] - before_y) <= 4, (before_y, after)
+
+        # 2. After Reading reload at #second, switching to Slides goes to #second (not title slide)
+        await page.evaluate('''document.querySelector('#ui-views [data-view="slides"]').click()''')
+        await page.wait_for_timeout(300)
+        switched = await page.evaluate("talk.at.beat")
+        assert switched == "second", (switched, after)
+
+        # 3. Reloading in Slides + notes on beat #second click 1 preserves view + beat + click
+        await page.evaluate("talk.go('second', 1)")
+        await page.wait_for_timeout(200)
+        await page.reload()
+        await page.evaluate("talk.ready")
+        await page.wait_for_timeout(120)
+        slides_after = await page.evaluate('''() => ({
+            slidesHidden: document.getElementById('ui-slides').hidden,
+            beat: talk.at.beat,
+            click: talk.at.click,
+        })''')
+        assert not slides_after["slidesHidden"], slides_after
+        assert slides_after["beat"] == "second", slides_after
+        assert slides_after["click"] == 1, slides_after
+
+        # 4. Deep-linking to ?view=read#second from saved Slides view reveals #second (not scrollY=0)
+        await page.goto(base_url + "?view=read#second")
+        await page.evaluate("talk.ready")
+        await page.wait_for_timeout(120)
+        deep_y = await page.evaluate("Math.round(window.scrollY)")
+        assert deep_y > 200, deep_y
+
+        # 5. Presenter HUD steps update hash and survive reload
+        await page.goto(base_url + "?view=presenter#first")
+        await page.evaluate("talk.ready")
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("ArrowRight")
+        await page.wait_for_timeout(200)
+        pres_before = await page.evaluate("({beat: talk.at.beat, click: talk.at.click})")
+        await page.reload()
+        await page.evaluate("talk.ready")
+        await page.wait_for_timeout(120)
+        pres_after = await page.evaluate("({beat: talk.at.beat, click: talk.at.click})")
+        assert pres_after == pres_before, (pres_before, pres_after)
+
+        # 6. Explicit #third hash navigation overrides saved beat
+        await page.goto(base_url + "?view=read#third")
+        await page.evaluate("talk.ready")
+        await page.wait_for_timeout(120)
+        hash_beat = await page.evaluate("talk.at.beat")
+        assert hash_beat == "third", hash_beat
+
+        await browser.close()
+    assert errors == [], errors
+    print(json.dumps({"ok": True, "before_y": before_y, "after_y": after["scrollY"]}))
+
+asyncio.run(main())
+"""
+    done = subprocess.run(
+        [
+            "uv",
+            "run",
+            "-q",
+            "--with",
+            "playwright",
+            "python",
+            "-c",
+            script,
+            str(out.resolve()),
+            str(REPO),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-1500:] + "\n" + done.stdout[-500:]
+    assert json.loads(done.stdout)["ok"] is True
