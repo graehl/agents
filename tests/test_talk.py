@@ -176,7 +176,10 @@ def test_evidence_never_reaches_a_page(talk):
     talk_ = talk(source)
     assert talk_.beats[0].refs[0] == "secret-path/title.csv"
     assert "secret-path.json#/x" in talk_.beats[1].refs
-    assert "secret-path" not in render.page(talk_)
+    html = render.page(talk_)
+    read_part = re.search(r'<main id="ui-read">.*?</main>', html, re.S)[0]
+    assert "secret-path" not in read_part
+    assert "secret-path" not in render.page(talk_, include_evidence=False)
 
 
 def test_figure_styles_and_ids_stay_inside_their_figure(talk, tmp_path):
@@ -274,7 +277,9 @@ def test_evidence_paths_are_stripped_from_every_kind_of_markup(talk):
     )
     assert set(talk_.beats[0].refs) >= {"p0.json", "p1.json", "p2.json"}
     built = render.page(talk_)
-    assert not re.search(r"p\d\.json", built)
+    read_part = re.search(r'<main id="ui-read">.*?</main>', built, re.S)[0]
+    assert not re.search(r"p\d\.json", read_part)
+    assert not re.search(r"p\d\.json", render.page(talk_, include_evidence=False))
 
 
 @pytest.mark.parametrize("code", ["`a TBD[1]`", "``TBD[1]``", "```\nx = TBD[1]\n```"])
@@ -873,7 +878,10 @@ def test_a_drawing_does_not_carry_its_tools_notes(talk, tmp_path):
     talk_ = talk()
     hidden = "<!-- /secret/run --><metadata>/secret/run</metadata>"
     (tmp_path / "curve.svg").write_text(SVG.replace("<g", hidden + "<g", 1))
-    assert "/secret" not in render.page(talk_)
+    built = render.page(talk_)
+    read_part = re.search(r'<main id="ui-read">.*?</main>', built, re.S)[0]
+    assert "/secret" not in read_part
+    assert "/secret" not in render.page(talk_, include_evidence=False)
 
 
 @pytest.mark.parametrize(
@@ -1884,7 +1892,14 @@ def test_tier1_edge_cases_and_regressions(talk):
     assert "a&lt;b&amp;c: 50%" in html
 
     leak_check = "---\ntitle: T\n---\n\n# A {#a}\n\n[secret]{.bars ref='/private/run.json'}\n\n- N.\n\n<!-- ref: t -->\n"
-    assert "/private/run.json" not in render.page(talk(leak_check))
+    leak_html = render.page(talk(leak_check))
+    assert (
+        "/private/run.json"
+        not in re.search(r'<main id="ui-read">.*?</main>', leak_html, re.S)[0]
+    )
+    assert "/private/run.json" not in render.page(
+        talk(leak_check), include_evidence=False
+    )
 
     # 7. Diverging stacked draw_together shares bounds so equal values have equal widths
     d1 = (
@@ -2076,7 +2091,7 @@ def test_tier2_review_regressions(talk, tmp_path):
         diagram.compile_d2("a: { icon: https://example.com/icon.svg }")
 
     # 4. D2 marker normalization preserves distinct markers without duplicate IDs
-    svg_mk = '<svg xmlns="http://www.w3.org/2000/svg"><defs><marker id="mk-111"/><marker id="mk-222"/></defs><path marker-end="url(#mk-111)"/><path marker-end="url(#mk-222)"/></svg>'
+    svg_mk = '<svg xmlns="http://www.w3.org/2000/svg"><defs><marker id="mk-111"><path d="M0 0L4 2"/></marker><marker id="mk-222"><circle r="2"/></marker></defs><path marker-end="url(#mk-111)"/><path marker-end="url(#mk-222)"/></svg>'
     clean_mk, _ = diagram.postprocess(svg_mk)
     assert 'id="mk-arrow-0"' in clean_mk and 'id="mk-arrow-1"' in clean_mk
 
@@ -2383,3 +2398,122 @@ rows: [{id: r1, name: R, x: 1, y: 2}]
         talk(
             "---\ntitle: T\n---\n\n# B {#b}\n\n::: {.magic-move}\n```python\nx = 1\n```\n```python\nx = 2\n```\n:::\n\n- hi\n"
         )
+
+
+@pytest.mark.skipif(not BROWSERS, reason="chromium not installed")
+def test_stage4b2_qa_palette_detour_chips_and_presenter_hud(tmp_path):
+    # Test explicit label=, auto_chip, >4 detour overflow (+N more (/)),
+    # natural-search Q&A palette (setSearchQuery), jumpStack + Alt+<-, and Presenter HUD
+    detours = "\n".join(
+        f"## Detour about {name} {{#d-{i} .down"
+        + (f' label="{lbl}"' if lbl else "")
+        + "}\n\n"
+        f"[Point {i}]{{#p-{i}}}\n\n- [Explains {name}.]{{at='p-{i}'}}\n\n<!-- ref: x -->\n"
+        for i, (name, lbl) in enumerate(
+            [
+                ("Arctic station drift", "Arctic"),
+                ("Kalman gain details", "Kalman"),
+                ("seed variance", ""),
+                ("learning rate schedule", ""),
+                ("memory footprint", ""),
+                ("tokenization quirks", ""),
+            ],
+            1,
+        )
+    )
+    src = (
+        "---\ntitle: QA Demo\n---\n\n"
+        "# Main spine {#main}\n\n"
+        "[Result 95%]{#res .focus}\n\n"
+        "- [Headline result is 95%.]{at='res'}\n\n"
+        "<!-- ref: x -->\n\n" + detours
+    )
+    md = tmp_path / "talk.md"
+    md.write_text(src)
+    d = deck.load(md)
+    assert d.beats[1].label == "Arctic" and d.beats[2].label == "Kalman"
+    out = tmp_path / "talk.html"
+    out.write_text(render.page(d))
+
+    script = r"""
+import asyncio, json, pathlib, sys
+sys.path.insert(0, sys.argv[2])
+from playwright.async_api import async_playwright
+from talk_build import shots
+
+html_path = pathlib.Path(sys.argv[1])
+browser_bin = shots.installed_browser()
+assert browser_bin is not None
+
+async def main():
+    requests, errors = [], []
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(executable_path=browser_bin)
+        page = await browser.new_page(viewport={"width": 1200, "height": 700})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("request", lambda r: requests.append(r.url) if not r.url.startswith("file:") else None)
+        await page.goto(html_path.resolve().as_uri())
+        await page.evaluate("window.talk.ready")
+
+        # 1. Slides view on #main shows 4 labeled chips + "+2 more (/)" (never opaque "1 · 2 · 3")
+        await page.evaluate("window.talk.show('slides')")
+        await page.evaluate("window.talk.go('main', 1)")
+        await page.wait_for_timeout(120)
+        chips = await page.evaluate('''() => {
+            const s = document.querySelector('#ui-slides .slides section.present .slide');
+            return {
+                chips: [...s.shadowRoot.querySelectorAll('.detour-chip')].map(e => e.textContent),
+                more: s.shadowRoot.querySelector('.detour-more')?.textContent || null,
+            };
+        }''')
+        assert len(chips["chips"]) == 4 and chips["chips"][0] == "Arctic" and chips["chips"][1] == "Kalman", chips
+        assert chips["more"] == "+2 more (/)", chips
+
+        # 2. Natural-language query via setSearchQuery("what about arctic") hits Arctic detour first
+        hits = await page.evaluate("window.talk.setSearchQuery('what about arctic').map(d => d.id)")
+        assert hits[0] == "d-1", hits
+        hits_csf = await page.evaluate("window.talk.setSearchQuery('kalman').map(d => d.id)")
+        assert hits_csf[0] == "d-2", hits_csf
+
+        # 3. Enter jumps to Kalman detour and shows Return pill; Alt+ArrowLeft pops back to #main
+        await page.keyboard.press("Enter")
+        await page.wait_for_timeout(120)
+        assert await page.evaluate("window.talk.at.beat") == "d-2"
+        assert await page.locator("#ui-return").is_visible()
+        await page.keyboard.press("Alt+ArrowLeft")
+        await page.wait_for_timeout(120)
+        assert await page.evaluate("window.talk.at.beat") == "main"
+
+        # 4. Pressing P opens in-tab Presenter HUD with scaled stage + All detours toggle
+        await page.keyboard.press("p")
+        await page.wait_for_selector("#ui-presenter:not([hidden])")
+        assert await page.locator("#ui-presenter .hud-chips button").count() == 6
+        await page.locator("#ui-presenter .hud-right-bar button", has_text="All detours").click()
+        visible_rows = await page.locator("#ui-presenter .hud-script section:not([hidden])").count()
+        assert visible_rows == 7, visible_rows
+
+        await browser.close()
+    assert errors == [], errors
+    assert requests == [], requests
+    print(json.dumps({"ok": True}))
+
+asyncio.run(main())
+"""
+    done = subprocess.run(
+        [
+            "uv",
+            "run",
+            "-q",
+            "--with",
+            "playwright",
+            "python",
+            "-c",
+            script,
+            str(out.resolve()),
+            str(REPO),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-1500:] + "\n" + done.stdout[-500:]
+    assert json.loads(done.stdout)["ok"] is True

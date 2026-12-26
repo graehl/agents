@@ -123,6 +123,25 @@ const openSpeaker = (win, talk) => {
   // ---- the script ---------------------------------------------------------
 
   const script = $("script");
+  let showAllDetours = false;
+  const bar = doc.createElement("div");
+  bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.75rem;padding-bottom:0.5rem;border-bottom:1px solid var(--rule);";
+  const allBtn = doc.createElement("button");
+  allBtn.type = "button";
+  allBtn.textContent = "All detours";
+  allBtn.setAttribute("aria-pressed", "false");
+  allBtn.style.cssText = "padding:0.25rem 0.6rem;border:1px solid var(--rule);border-radius:6px;background:#fff;cursor:pointer;font:inherit;";
+  allBtn.addEventListener("click", () => {
+    showAllDetours = !showAllDetours;
+    allBtn.setAttribute("aria-pressed", String(showAllDetours));
+    allBtn.style.background = showAllDetours ? "#e6ebf7" : "#fff";
+    allBtn.style.borderColor = showAllDetours ? "var(--focus)" : "var(--rule)";
+    allBtn.style.color = showAllDetours ? "var(--focus)" : "inherit";
+    allBtn.blur();
+    showScript();
+  });
+  bar.append(allBtn);
+  script.append(bar);
   const rows = talk.beats.map((beat) => {
     const row = doc.createElement("section");
     const label = doc.createElement("small");
@@ -138,9 +157,9 @@ const openSpeaker = (win, talk) => {
   const showScript = () => {
     for (const { beat, row, details } of rows) {
       const here = beat.id === talk.at.beat;
-      row.hidden = !beat.priority && !here;
+      row.hidden = !beat.priority && !here && !showAllDetours;
       row.classList.toggle("here", here);
-      if (details) details.hidden = !here;
+      if (details) details.hidden = !here && !showAllDetours;
       talk.markNotes(row.querySelector(".notes"), here ? talk.at.click : passed(beat));
     }
     // Hold the page still while the place moves down it, and turn it before the place

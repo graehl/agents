@@ -201,14 +201,24 @@ def postprocess(
 
     # Map each board's mk-* IDs by their normalized <marker> geometry so identical
     # arrowheads across steps share one mk-arrow-N ID while distinct markers stay distinct.
+    # Deduplicate identical markers inside one board so no duplicate id= exists.
     local_mk: dict[str, str] = {}
-    for el in root.iter():
-        if plain_tag(el.tag) == "marker":
-            old_id = el.get("id") or ""
-            if old_id.startswith("mk-"):
-                sig = re.sub(r'\bid="[^"]*"', "", ET.tostring(el, encoding="unicode"))
-                sig = re.sub(r"\bd2-\d+\b", "d2-board", sig)
-                local_mk[old_id] = seen_mk.setdefault(sig, f"mk-arrow-{len(seen_mk)}")
+    emitted_mk: set[str] = set()
+    for parent in root.iter():
+        for child in list(parent):
+            if plain_tag(child.tag) == "marker":
+                old_id = child.get("id") or ""
+                if old_id.startswith("mk-"):
+                    sig = re.sub(
+                        r'\bid="[^"]*"', "", ET.tostring(child, encoding="unicode")
+                    )
+                    sig = re.sub(r"\bd2-\d+\b", "d2-board", sig)
+                    new_id = seen_mk.setdefault(sig, f"mk-arrow-{len(seen_mk)}")
+                    local_mk[old_id] = new_id
+                    if new_id in emitted_mk:
+                        parent.remove(child)
+                    else:
+                        emitted_mk.add(new_id)
 
     def norm_mk(match: re.Match) -> str:
         tok = match.group(0)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
 import json
 import mimetypes
 import re
@@ -322,6 +323,48 @@ def reading(deck: Deck, html: Html) -> str:
     )
 
 
+CHIP_STOP = frozenset(
+    {
+        "the",
+        "a",
+        "an",
+        "of",
+        "for",
+        "to",
+        "in",
+        "on",
+        "with",
+        "and",
+        "or",
+        "is",
+        "are",
+        "how",
+        "why",
+        "what",
+        "when",
+    }
+)
+
+
+def auto_chip(beat: Beat) -> str:
+    """Short 2-3 word detour/navigation chip: explicit label=, else humanized id or title."""
+    if beat.label:
+        return beat.label
+    title_caps = {w for w in re.findall(r"\b[A-Z0-9]{2,5}\b", beat.title_text)}
+    id_words = [w for w in re.split(r"[-_]+", beat.id) if w]
+    if 1 <= len(id_words) <= 3 and len(beat.id) <= 22:
+        return " ".join(
+            w.upper() if w.upper() in title_caps else (w.capitalize() if i == 0 else w)
+            for i, w in enumerate(id_words)
+        )
+    words = [
+        w
+        for w in re.findall(r"[A-Za-z0-9%+.×-]+", beat.title_text)
+        if w.lower() not in CHIP_STOP
+    ]
+    return " ".join(words[:3]) if words else beat.id
+
+
 def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
     """What talk.js needs beyond the reading page: the order, lighting and look of slides."""
     beats = []
@@ -340,10 +383,19 @@ def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
             for n in beat.notes
             if plain(n.blocks).lstrip().startswith(("[?]", "[hyp]"))
         ]
+        notes_text = " ".join(plain(n.blocks).strip() for n in beat.notes)
+        alt_text = " ".join(f.alt for f in beat.figures() if f.alt)
+        tips_text = " ".join(
+            f"{plain(s['c'][1])} {attributes(s)[2]['tip']}"
+            for s in walk([beat.stage_blocks(), [n.blocks for n in beat.notes]])
+            if s["t"] == "Span" and "tip" in attributes(s)[2]
+        )
         beats.append(
             {
                 "id": beat.id,
                 "title": link_words(html.title[beat.id]),
+                "titleText": beat.title_text,
+                "chip": auto_chip(beat),
                 "parent": parent.id if parent else None,
                 "downs": [d.id for d in deck.detours(beat)],
                 "notes": len(beat.notes),
@@ -352,6 +404,9 @@ def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
                 "states": states,
                 "tbds": beat_tbds,
                 "hyps": beat_hyps,
+                "notesText": notes_text,
+                "altText": alt_text,
+                "tipsText": tips_text,
             }
         )
         if coming := arrivals(beat):
@@ -382,6 +437,7 @@ def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
     data = {
         "title": deck.title,
         "subtitle": deck.subtitle,
+        "slug": hashlib.sha1(str(deck.path.resolve()).encode()).hexdigest()[:10],
         "minutes": deck.target_minutes(),
         "beats": beats,
         "evidence": ev_items,
@@ -398,6 +454,8 @@ CHROME = """
 <button type="button" data-view="slides">Slides + notes</button>
 <button type="button" data-view="clicks">Every click</button>
 <button type="button" data-view="evidence" title="Provenance, runs, caveats and open items by beat">Evidence</button>
+<button type="button" data-view="presenter" title="In-tab Presenter HUD (P); works even when popups are blocked">Presenter</button>
+<button type="button" id="ui-jump" title="Search slides, detours, and evidence (/ or Ctrl+K)">Jump (/)</button>
 <button type="button" id="ui-review" aria-pressed="false" title="Show provenance popovers on hover and click to jump to Evidence">Review</button>
 <button type="button" id="ui-present" title="Slides here, your notes and the pace in a second window (S in the slides)">Present</button>
 <button type="button" class="dismiss" aria-label="Hide this bar" title="Hide this bar">×</button>
@@ -413,7 +471,19 @@ PLAYER = """
 </div></div>
 <div id="ui-clicks" hidden></div>
 <div id="ui-evidence" hidden></div>
+<div id="ui-presenter" hidden></div>
 <div id="ui-ev-pop" class="ev-pop" role="tooltip" hidden></div>
+<div id="ui-palette" class="palette-backdrop" hidden>
+  <div class="palette" role="dialog" aria-modal="true" aria-label="Jump to slide, detour, or evidence">
+    <div class="palette-head">
+      <input type="search" id="ui-palette-input" placeholder="Search slides, detours, notes, or refs… (e.g. lao, csf)" autocomplete="off">
+      <button type="button" id="ui-palette-close" aria-label="Close">Esc</button>
+    </div>
+    <ul id="ui-palette-list" role="listbox"></ul>
+    <div class="palette-foot"><span>↑↓ select</span><span>Enter jump</span><span>Tab preview</span><span>Alt+← return</span></div>
+  </div>
+</div>
+<button type="button" id="ui-return" class="return-pill" hidden></button>
 <button type="button" id="ui-exit" hidden>Exit audience screen (Esc)</button>
 <div id="ui-hint" role="status" hidden></div>
 """

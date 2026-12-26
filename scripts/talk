@@ -145,7 +145,7 @@ def identity(path: Path, base: Path, data: bytes | None = None) -> dict:
     }
 
 
-def build(talk: deck.Deck) -> dict:
+def build(talk: deck.Deck, *, include_evidence: bool = True) -> dict:
     """Write the page, complete before it replaces the old one."""
     found = check.problems(talk)
     if errors(found):
@@ -156,7 +156,7 @@ def build(talk: deck.Deck) -> dict:
     out = out_dir(talk)
     page, page_new = out / "talk.html", out / ".talk.html"
     try:
-        page_new.write_text(render.page(talk))
+        page_new.write_text(render.page(talk, include_evidence=include_evidence))
         page_new.replace(page)
     except deck.DeckError as error:
         die(f"{talk.path}: {error}", ExitCode.DATA)
@@ -190,7 +190,7 @@ def announce(args, page: Path) -> None:
 
 
 def verb_build(args) -> int:
-    result = build(load(args))
+    result = build(load(args), include_evidence=not getattr(args, "public", False))
     announce(args, Path(result["page"]))
     text = f"page: {result['page']}\n{lines(result['problems'])}"
     emit(result, resolve_format(args), text=text.rstrip())
@@ -284,6 +284,12 @@ def build_parser():
         p.add_argument("source", type=Path, help="talk.md, or the directory holding it")
         if name == "md":
             p.add_argument("--beat", help="only the beat with this id")
+        if name == "build":
+            p.add_argument(
+                "--public",
+                action="store_true",
+                help="Omit embedded provenance/repro/trims evidence for external sharing.",
+            )
         add_standard_args(p)
         p.set_defaults(func=func)
     return parser

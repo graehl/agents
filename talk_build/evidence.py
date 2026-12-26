@@ -151,14 +151,22 @@ def _ancestors_to_root(directory: Path, root: Path) -> list[Path]:
 
 
 def _matches_under(bases: list[Path], bare: str) -> list[Path]:
-    matches: dict[Path, None] = {}
+    """Match a relative path or glob in priority order; stop at the first level that hits."""
+    if Path(bare).is_absolute():
+        p = Path(bare)
+        if GLOB_CHARS.search(bare):
+            parent = p.parent
+            return sorted(parent.glob(p.name)) if parent.is_dir() else []
+        return [p.resolve()] if p.exists() else []
     for base in bases:
         if GLOB_CHARS.search(bare):
-            if base.is_dir() and any(base.glob(bare)):
-                matches[base / bare] = None
+            if base.is_dir():
+                hits = sorted(h.resolve() for h in base.glob(bare))
+                if hits:
+                    return hits
         elif (base / bare).exists():
-            matches[(base / bare).resolve()] = None
-    return list(matches)
+            return [(base / bare).resolve()]
+    return []
 
 
 def _find_run_record(read_roots: list[Path], ref: str) -> Path | None:
@@ -178,26 +186,39 @@ def _read_run_meta(record_path: Path) -> tuple[str, str]:
         data = json.loads(record_path.read_text(encoding="utf-8"))
     except Exception:
         return "", ""
+    if not isinstance(data, dict):
+        return "", ""
+    params = data.get("params") if isinstance(data.get("params"), dict) else {}
+    machine = params.get("machine") if isinstance(params.get("machine"), dict) else {}
+    p_cmd = params.get("command") if isinstance(params.get("command"), dict) else {}
+    git = data.get("git") if isinstance(data.get("git"), dict) else {}
     commit = str(
         data.get("commit")
         or data.get("git_commit")
-        or (data.get("git") or {}).get("commit", "")
+        or git.get("commit", "")
+        or machine.get("git_commit", "")
         or ""
     ).strip()
-    cmd = data.get("command") or data.get("cmd") or ""
+    cmd = data.get("command") or data.get("cmd") or p_cmd.get("argv") or ""
     if isinstance(cmd, list):
         cmd = " ".join(str(x) for x in cmd)
     return commit[:12], str(cmd).strip()[:160]
 
 
 def _read_sidecar(path: Path) -> tuple[str, str, str]:
-    """Return (run_ref, commit, command) from `<file>.meta.json` when present."""
-    sidecar = path.with_name(path.name + ".meta.json")
-    if not sidecar.is_file():
+    """Return (run_ref, commit, command) from `<file>.meta.json` (or inside a dir) when present."""
+    candidates = [path.with_name(path.name + ".meta.json")]
+    if path.is_dir():
+        candidates.insert(0, path / ".meta.json")
+        candidates.append(path / "meta.json")
+    sidecar = next((c for c in candidates if c.is_file()), None)
+    if sidecar is None:
         return "", "", ""
     try:
         data = json.loads(sidecar.read_text(encoding="utf-8"))
     except Exception:
+        return "", "", ""
+    if not isinstance(data, dict):
         return "", "", ""
     run = ""
     experiment = data.get("experiment")
@@ -213,6 +234,15 @@ def _read_sidecar(path: Path) -> tuple[str, str, str]:
     if isinstance(cmd, list):
         cmd = " ".join(str(x) for x in cmd)
     return run, commit, str(cmd).strip()[:160]
+
+
+def _has_meta_md(target: Path) -> bool:
+    cands = [target.with_name(target.name + ".meta.md")]
+    if target.suffix:
+        cands.append(target.with_suffix(".meta.md"))
+    if target.is_dir():
+        cands.append(target / ".meta.md")
+    return any(c.is_file() for c in cands)
 
 
 def _resolve_locator(
@@ -232,20 +262,18 @@ def _resolve_locator(
             return "run-record", rel, bare, commit, cmd, rec.parent
         return "record-missing", "", bare, "", "", sibling_dir
 
-    # Path resolution: sibling dir -> citing_dir..root (plus each level's evidence/)
+    # Path resolution: nearest sibling match wins, then citing_dir..root (plus evidence/).
     bases: list[Path] = []
     if sibling_dir is not None:
         bases.extend(_ancestors_to_root(sibling_dir, root))
     for anc in _ancestors_to_root(citing_dir, root):
         bases.append(anc)
         bases.append(anc / "evidence")
-    # Deduplicate bases preserving order
     ordered_bases = list(dict.fromkeys(bases))
     found = _matches_under(ordered_bases, bare)
     if not found:
         return "unresolved", "", "", "", "", sibling_dir
-    if len(found) > 1:
-        # Prefer exact match in citing_dir or first candidate
+    if len(found) > 1 and not GLOB_CHARS.search(bare):
         first = found[0]
         return "ambiguous", _rel(first, root), "", "", "", first.parent
 
@@ -265,7 +293,7 @@ def _resolve_locator(
                 target.parent,
             )
         return "record-missing", rel, run, commit, cmd, target.parent
-    if target.with_name(target.name + ".meta.md").is_file():
+    if _has_meta_md(target):
         return "meta-md", rel, "", commit, cmd, target.parent
     return "no-producer", rel, "", commit, cmd, target.parent
 
@@ -311,7 +339,11 @@ def parse_citation_body(body: str) -> tuple[list[str], str]:
 
 
 def _parse_rider_sections(
-    path: Path, kind: str, beat_ids: set[str], title_to_id: dict[str, str]
+    path: Path,
+    kind: str,
+    beat_ids: set[str],
+    title_to_id: dict[str, str],
+    read_roots: list[Path],
 ) -> list[Entry]:
     """Parse canonical sibling `<stem>.repro.md` or `<stem>.trims.md` into Entries."""
     if not path.is_file():
@@ -321,6 +353,7 @@ def _parse_rider_sections(
     cur_beat = ""
     cur_heading = ""
     cur_lines: list[str] = []
+    in_fence = False
 
     def flush() -> None:
         body = "\n".join(cur_lines).strip()
@@ -329,8 +362,15 @@ def _parse_rider_sections(
         sections.append((cur_beat, cur_heading, [body]))
 
     for line in text.splitlines():
+        if re.match(r"^\s*(?:```|~~~)", line):
+            in_fence = not in_fence
+            cur_lines.append(line)
+            continue
+        if in_fence:
+            cur_lines.append(line)
+            continue
         m = HEADING_RE.match(line)
-        if m and len(m.group(1)) >= 2:
+        if m and len(m.group(1)) == 2:
             flush()
             raw_h = m.group(2).strip()
             hm = HEADING_ID_RE.search(raw_h)
@@ -338,7 +378,6 @@ def _parse_rider_sections(
             if hm and hm.group(1) in beat_ids:
                 bid = hm.group(1)
             else:
-                # Also allow `## #beat-id ...` or matching beat title
                 m_hash = re.match(r"^#([A-Za-z][A-Za-z0-9_-]*)\b", raw_h)
                 if m_hash and m_hash.group(1) in beat_ids:
                     bid = m_hash.group(1)
@@ -349,7 +388,6 @@ def _parse_rider_sections(
             cur_heading = HEADING_ID_RE.sub("", raw_h).strip()
             cur_lines = []
         elif m and len(m.group(1)) == 1 and not sections and not cur_lines:
-            # Skip document H1 title banner
             continue
         else:
             cur_lines.append(line)
@@ -363,6 +401,10 @@ def _parse_rider_sections(
         )
         cm = COMMIT_RE.search(body)
         commit = cm.group(1) if cm else ""
+        status = kind
+        if kind == "repro" and runs:
+            missing = [r for r in runs if _find_run_record(read_roots, r) is None]
+            status = "record-missing" if missing else "run-record"
         eid = f"{kind}-{bid or 'deck'}-{idx}"
         out.append(
             Entry(
@@ -370,7 +412,7 @@ def _parse_rider_sections(
                 beat=bid,
                 target="",
                 kind=kind,
-                status=kind,
+                status=status,
                 locators=runs,
                 resolved_path=path.name,
                 run=runs[0] if runs else "",
@@ -390,11 +432,8 @@ def collect(talk_path: Path, beats: list) -> tuple[Entry, ...]:
     read_roots = _aim_roots(root)
     entries: list[Entry] = []
 
-    rank = {lvl: i for i, lvl in enumerate(PROVENANCE_LEVELS)}
-
     for beat in beats:
         raw_refs: list[tuple[str, str]] = [(r, "") for r in beat.refs]
-        # Also harvest `# ref: ...` comments inside YAML chart source blocks
         for fig in beat.figures():
             if fig.chart and getattr(fig, "source", ""):
                 for m in YAML_REF_LINE.finditer(fig.source):
@@ -402,11 +441,10 @@ def collect(talk_path: Path, beats: list) -> tuple[Entry, ...]:
 
         for idx, (ref_body, explicit_target) in enumerate(raw_refs, 1):
             locators, note = parse_citation_body(ref_body)
-            eid = f"ref-{beat.id}-{idx}"
             if not locators:
                 entries.append(
                     Entry(
-                        id=eid,
+                        id=f"ref-{beat.id}-{idx}",
                         beat=beat.id,
                         target=explicit_target,
                         kind="citation",
@@ -417,48 +455,42 @@ def collect(talk_path: Path, beats: list) -> tuple[Entry, ...]:
                 )
                 continue
             sibling_dir: Path | None = None
-            best_status = "unresolved"
-            best_path = ""
-            best_run = ""
-            best_commit = ""
-            best_cmd = ""
-            for loc in locators:
+            for l_idx, loc in enumerate(locators, 1):
                 status, rel, run, commit, cmd, sibling_dir = _resolve_locator(
                     loc, citing_dir, root, read_roots, sibling_dir
                 )
-                if rank.get(status, 99) < rank.get(best_status, 99):
-                    best_status = status
-                if rel and not best_path:
-                    best_path = rel
-                if run and not best_run:
-                    best_run = run
-                if commit and not best_commit:
-                    best_commit = commit
-                if cmd and not best_cmd:
-                    best_cmd = cmd
-            entries.append(
-                Entry(
-                    id=eid,
-                    beat=beat.id,
-                    target=explicit_target,
-                    kind="citation",
-                    status=best_status,
-                    locators=tuple(locators),
-                    resolved_path=best_path,
-                    run=best_run,
-                    commit=best_commit,
-                    command=best_cmd,
-                    note=note,
-                    raw=ref_body.strip(),
+                eid = (
+                    f"ref-{beat.id}-{idx}"
+                    if len(locators) == 1
+                    else f"ref-{beat.id}-{idx}-{l_idx}"
                 )
-            )
+                entries.append(
+                    Entry(
+                        id=eid,
+                        beat=beat.id,
+                        target=explicit_target,
+                        kind="citation",
+                        status=status,
+                        locators=(loc,),
+                        resolved_path=rel,
+                        run=run,
+                        commit=commit,
+                        command=cmd,
+                        note=note if l_idx == 1 else "",
+                        raw=ref_body.strip(),
+                    )
+                )
 
     beat_ids = {b.id for b in beats}
     title_to_id = {b.title_text.strip().lower(): b.id for b in beats}
     entries.extend(
-        _parse_rider_sections(repro_path(talk_path), "repro", beat_ids, title_to_id)
+        _parse_rider_sections(
+            repro_path(talk_path), "repro", beat_ids, title_to_id, read_roots
+        )
     )
     entries.extend(
-        _parse_rider_sections(trims_path(talk_path), "trim", beat_ids, title_to_id)
+        _parse_rider_sections(
+            trims_path(talk_path), "trim", beat_ids, title_to_id, read_roots
+        )
     )
     return tuple(entries)

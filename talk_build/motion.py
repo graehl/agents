@@ -314,9 +314,10 @@ def plain_tag(tag: str) -> str:
 
 
 def run(
-    command: list[str], *, cwd: Path | None = None, timeout: int = LONGEST
+    command: list[str], *, cwd: Path | None = None, timeout: int | None = None
 ) -> subprocess.CompletedProcess:
     """Run a command, and leave none of what it started behind if it takes too long."""
+    limit = LONGEST if timeout is None else timeout
     with subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
@@ -326,11 +327,11 @@ def run(
         start_new_session=True,  # quarto starts others, which would outlive it
     ) as running:
         try:
-            out, err = running.communicate(timeout=timeout)
+            out, err = running.communicate(timeout=limit)
         except BaseException as error:
             os.killpg(running.pid, signal.SIGKILL)
             if isinstance(error, subprocess.TimeoutExpired):
-                raise MotionError(f"it was not drawn in {timeout} seconds") from error
+                raise MotionError(f"it was not drawn in {limit} seconds") from error
             raise
     return subprocess.CompletedProcess(command, running.returncode, out, err)
 

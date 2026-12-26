@@ -21,7 +21,7 @@ READER = (
     "markdown+tex_math_single_backslash-implicit_figures-smart"
     "-markdown_in_html_blocks-tex_math_dollars"
 )
-REF = re.compile(r"<!--\s*(?:refs?|runs?):\s*(.*?)\s*-->", re.S)
+REF = re.compile(r"<!--\s*(?:refs?|runs?)\s*:\s*(.*?)\s*-->", re.S)
 SPOKEN_WORDS_PER_MINUTE = 140
 SPEAKING_SHARE = 0.7  # of a slot; the rest is pauses and looking at the picture
 AHEAD = {"blur", "dim"}  # how what is still to be said looks, where the author says
@@ -103,6 +103,7 @@ class Beat:
     title_text: str
     down: bool
     priority: int | None = 1  # None for a detail that is outside the planned talk
+    label: str = ""  # optional short chip label for detour navigation
     stage: list = field(default_factory=list)  # Figure, Compare or a Pandoc block
     notes: list[Note] = field(default_factory=list)
     refs: list[str] = field(default_factory=list)
@@ -535,11 +536,15 @@ def load(path: Path) -> Deck:
                 )
             if down and not beats:
                 raise DeckError(f"“{title}”: a detour needs a main beat before it")
-            given = dict(pairs).get("priority")
+            kv = dict(pairs)
+            given = kv.get("priority")
             if given is not None and given not in PRIORITIES:
                 raise DeckError(f"“{title}”: priority={given} is not 1, 2 or 3")
             priority = PRIORITIES[given] if given else None if down else 1
-            beats.append(Beat(ident, inlines, title, down, priority, refs=refs))
+            label = (kv.get("label") or "").strip()
+            beats.append(
+                Beat(ident, inlines, title, down, priority, label=label, refs=refs)
+            )
             beats[-1].ahead = said_of(block, "ahead", title)
             beats[-1].comes_from = said_of(block, "from", title)
             continue
