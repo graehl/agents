@@ -27,6 +27,7 @@ A human or boss brief can request check-ins in plain text using either:
 ```text
 [YA-CHECKIN urgency=info|alert ttl=2h]
 Summary: <one-line current status, e.g. "Step 18.1k/60k on 2×Blackwell Spot (0.43 s/step, ETA ~5h); dev-12k saved">
+Ref: <optional path to live handoff/checkpoint .md, e.g. research/mt/handoffs/madlad-talk-and-runs-triage.md>
 Next: <optional next expected event or check-in trigger, e.g. "Step 24k decode ~00:15 UTC">
 [/YA-CHECKIN]
 ```
@@ -37,6 +38,7 @@ Fields:
   - `alert`: unexpected stall, Spot preemption, ETA slip, OOM/retry, or anomalous metric (eligible for prompt boss wake, similar to an unanswered ask).
 - **`ttl` (optional, default `2h`):** explicit freshness window (e.g., `30m`, `2h`, `6h`) telling YA how long this check-in stays relevant to display in tooltips/hover cards before aging out as stale.
 - **`Summary:` (required, 1 line, ≤ ~140 chars):** concise, standalone status readable out of context in a boss digest or sidebar hover tooltip.
+- **`Ref:` (encouraged when maintaining a living doc, optional):** project-relative or absolute path to the session's handoff/checkpoint `.md` (encouraging workers to update a compact durable handoff/checkpoint file and point the check-in at it rather than dumping long state into chat).
 - **`Next:` (optional, 1 line):** next milestone, ETA, or trigger.
 
 ### 3. Semantics vs. `[YA-DONE]` and `[YA-ASK]`
