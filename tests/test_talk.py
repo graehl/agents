@@ -1694,6 +1694,31 @@ states:
     assert "−0.50" in built.svg and "+0.05" in built.svg
 
 
+def test_waterfall_branch_from_earlier_row():
+    source = """form: waterfall
+title: Branched ablation bridge
+better: lower
+alt: Failed side-step branches from hygiene and repaired step returns to hygiene.
+rows:
+  - {id: base, name: "Base", value: 2.00, total: true}
+  - {id: hyg, name: "Hygiene", delta: -0.02}
+  - {id: fail, name: "+HPLT raw", delta: 0.01}
+  - {id: fix, name: "+HPLT dir-gated", from: hyg, delta: -0.03}
+  - {id: end, name: "Final", total: true}
+"""
+    built = chart.draw(source)
+    assert "−0.03" in built.svg and "+0.01" in built.svg and "1.95" in built.svg
+    with pytest.raises(chart.ChartError, match="earlier row id"):
+        chart.draw(
+            """form: waterfall
+alt: Bad ref.
+rows:
+  - {id: a, name: "A", value: 1.0, total: true}
+  - {id: b, name: "B", from: missing, delta: -0.1}
+"""
+        )
+
+
 def test_dumbbell_slope_and_stacked_charts():
     dumb = chart.draw(
         """form: dumbbell

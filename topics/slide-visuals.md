@@ -203,7 +203,7 @@ A `.chart` block ([`paper-talk`](paper-talk.md#charts)) is YAML:
 | `title` | what is measured, in the speaker's words; the claim is the slide's title |
 | `alt` | what the chart shows, with its numbers |
 | `unit` | `"%"`, `×`, or a word set after each value |
-| `rows` | `{id, name, note, role, group, value}` (`x`/`y` for `pareto`; `delta`/`total: true` for `waterfall`; `estimated: true` draws dashed) |
+| `rows` | `{id, name, note, role, group, value}` (`x`/`y` for `pareto`; `delta`/`total: true`/`from: <id>` for `waterfall` where `from:` branches a step from an earlier row instead of the preceding dead-end bar; `estimated: true` draws dashed) |
 | `series` (`lines`) | `{id, name, role, points: {x: y}, labels: [x]}`; the last value is always shown, and `labels` names others to show |
 | `series` (`dots`, `dumbbell`, `slope`, `stacked`) | `{id, name, role}`; each row supplies `values: {series-id: value}` |
 | `x`, `y` (`pareto`, `lines`) | axis label or `{label, unit, better, log, min, max}` |

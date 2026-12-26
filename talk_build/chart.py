@@ -41,7 +41,7 @@ for _form, _keys in KEYS.items():
         _keys |= {"reference"}
 
 ITEM_KEYS = {"id", "name", "role", "note", "value", "values", "points", "labels"}
-ITEM_KEYS |= {"estimated", "x", "y", "delta", "total", "group"}
+ITEM_KEYS |= {"estimated", "x", "y", "delta", "total", "group", "from"}
 
 # Words on a white edge, where a line may pass behind them.
 HALO = (
@@ -1490,32 +1490,57 @@ def pareto(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[
     return out, math.ceil(height), [], collisions
 
 
-def _waterfall_levels(rows: list[dict]) -> list[tuple[float, float, float, bool]]:
-    """Compute (prior, accu, delta, is_total) for every row of a waterfall bridge."""
-    levels: list[tuple[float, float, float, bool]] = []
+def _waterfall_levels_with_parents(
+    rows: list[dict],
+) -> list[tuple[float, float, float, bool, int | None]]:
+    """Compute (prior, accu, delta, is_total, parent_idx) for every waterfall row."""
+    levels: list[tuple[float, float, float, bool, int | None]] = []
+    idx_by_id: dict[str, int] = {}
     running = 0.0
     for i, row in enumerate(rows):
         has_val = row.get("value") is not None
         has_delta = row.get("delta") is not None
         is_total = bool(row.get("total")) or (i == 0 and has_val and not has_delta)
+        from_id = row.get("from")
+        if from_id is not None:
+            ref = str(from_id)
+            if ref not in idx_by_id:
+                raise ChartError(
+                    f"{row['name']}: from: {ref!r} must name an earlier row id"
+                )
+            parent_idx: int | None = idx_by_id[ref]
+            base = levels[parent_idx][1]
+        else:
+            parent_idx = i - 1 if i > 0 else None
+            base = running
         if is_total:
-            accu = float(reals([row["value"]], row["name"])[0]) if has_val else running
-            levels.append((0.0, accu, accu, True))
+            accu = float(reals([row["value"]], row["name"])[0]) if has_val else base
+            levels.append((0.0, accu, accu, True, parent_idx))
             running = accu
         elif has_delta:
             delta = float(reals([row["delta"]], row["name"])[0])
-            prior = running
-            accu = running + delta
-            levels.append((prior, accu, delta, False))
+            prior = base
+            accu = prior + delta
+            levels.append((prior, accu, delta, False, parent_idx))
             running = accu
         elif has_val:
             accu = float(reals([row["value"]], row["name"])[0])
-            prior = running
-            levels.append((prior, accu, accu - prior, False))
+            prior = base
+            levels.append((prior, accu, accu - prior, False, parent_idx))
             running = accu
         else:
             raise ChartError(f"{row['name']}: give value: or delta: (or total: true)")
+        if row.get("id"):
+            idx_by_id[str(row["id"])] = i
     return levels
+
+
+def _waterfall_levels(rows: list[dict]) -> list[tuple[float, float, float, bool]]:
+    """Compute (prior, accu, delta, is_total) for every row of a waterfall bridge."""
+    return [
+        (prior, accu, delta, is_tot)
+        for prior, accu, delta, is_tot, _ in _waterfall_levels_with_parents(rows)
+    ]
 
 
 def _wrap_two(words: str, max_w: float, size: float) -> tuple[str, str]:
@@ -1541,7 +1566,8 @@ def waterfall(
     unit, rows, wide = spec.get("unit", ""), spec["rows"], layout.wide
     better = spec.get("better")
     axis = spec.get("y") or {}
-    levels = _waterfall_levels(rows)
+    levels_p = _waterfall_levels_with_parents(rows)
+    levels = [(p, a, d, t) for p, a, d, t, _ in levels_p]
     reference = spec.get("reference")
     extra = reals([reference.get("value")], "reference") if reference else []
     vals = [
@@ -1602,8 +1628,8 @@ def waterfall(
         width(r["name"], SMALL) > col_w - 14 and " " in r["name"] for r in rows
     )
     has_note = any(r.get("note") for r in rows)
-    for i, (row, (prior, accu, delta, is_tot)) in enumerate(
-        zip(rows, levels, strict=True)
+    for i, (row, (prior, accu, delta, is_tot, parent_idx)) in enumerate(
+        zip(rows, levels_p, strict=True)
     ):
         cx = left + col_w * (i + 0.5)
         x0 = cx - bar_w / 2
@@ -1633,17 +1659,18 @@ def waterfall(
         bar_dash = "10 7" if est else "none"
         bar_sw = "4" if est else "0"
 
-        # Dashed connector to next bar
-        if i < len(rows) - 1:
-            next_x0 = left + col_w * (i + 1.5) - bar_w / 2
+        # Dashed connector from this bar's parent end level to this bar's left edge
+        if parent_idx is not None:
+            px_right = left + col_w * (parent_idx + 0.5) + bar_w / 2
+            y_conn = py(levels[parent_idx][1])
             conn = (
-                f'<path d="M{x0 + bar_w:.1f} {y_end:.1f}H{next_x0:.1f}" '
+                f'<path d="M{px_right:.1f} {y_conn:.1f}H{x0:.1f}" '
                 'stroke-width="2.5" stroke-dasharray="6 5" opacity="1" '
                 'style="fill:none;stroke:var(--muted)"/>'
             )
         else:
             conn = (
-                f'<path d="M{x0 + bar_w:.1f} {y_end:.1f}H{x0 + bar_w:.1f}" '
+                f'<path d="M{x0:.1f} {y_end:.1f}H{x0:.1f}" '
                 'stroke-width="2.5" stroke-dasharray="6 5" opacity="0" '
                 'style="fill:none;stroke:var(--muted)"/>'
             )
@@ -2031,6 +2058,8 @@ def read(source: str) -> dict:
             )
         for key in {"id", "note", "group"} & set(item):
             item[key] = "" if item[key] is None else str(item[key])
+        if item.get("from") is not None and (form != "waterfall" or item not in items):
+            raise ChartError(f"{item['name']}: from: is only supported on waterfall rows")
         if item.get("estimated") and (
             form in ("lines", "slope", "stacked") or item not in items
         ):
