@@ -3138,3 +3138,105 @@ rows:
     assert "↑</text>" not in higher
     assert ">← Score</text>" in lower
     assert "↓</text>" not in lower
+
+
+def test_reading_view_wide_table_in_details_stacks_without_overlap(tmp_path: Path):
+    src = tmp_path / "talk.md"
+    src.write_text(
+        """---
+title: Wide Table in Details
+---
+
+# Main beat {#main}
+
+::: {.card #c}
+Summary card.
+:::
+
+- [Summary card.]{at="c"}
+
+<!-- ref: test -->
+
+## Wide detour {#wide .down label="Wide"}
+
+| Formality pilot | Paired flip | FLORES id=0 MX24 | Informal MX24 | Params | Extra_metric_col |
+|:--|--:|--:|--:|--:|--:|
+| [`style_cond_baseline_unfrozen_ple`]{#r1 .row} | 0.00% | 84.12 | 71.40 | 2,760M | 1.00× |
+| [`style_cond_repaired_draft_head`]{#r2 .row .focus} | +41.80% | 84.05 | 82.91 | 2,762M | 1.12× |
+
+- [First note on the wide table.]{at="r1"}
+- [Second note that must never be overlapped.]{at="r2"}
+
+<!-- ref: test -->
+"""
+    )
+    out = tmp_path / "talk.html"
+    out.write_text(render.page(deck.load(src)))
+    script = """
+import asyncio, json, sys
+from pathlib import Path
+from playwright.async_api import async_playwright
+sys.path.insert(0, sys.argv[2])
+from talk_build.shots import installed_browser
+
+async def main():
+    url = Path(sys.argv[1]).as_uri() + "?view=read"
+    errors = []
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(executable_path=installed_browser())
+        ctx = await browser.new_context(offline=True, viewport={"width": 1390, "height": 900}, reduced_motion="reduce")
+        page = await ctx.new_page()
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        await page.goto(url)
+        await page.evaluate("document.fonts.ready")
+        await page.locator("#wide > summary").click()
+        await page.wait_for_timeout(150)
+        info = await page.evaluate('''() => {
+            const pair = document.querySelector('#wide .pair');
+            const pic = pair.querySelector('.picture');
+            const tbl = pic.querySelector('table');
+            const notes = pair.querySelector('.notes');
+            const pr = pic.getBoundingClientRect();
+            const tr = tbl.getBoundingClientRect();
+            const nr = notes.getBoundingClientRect();
+            return {
+                stacked: pair.classList.contains('stack'),
+                overflowX: getComputedStyle(pic).overflowX,
+                notesBelowPic: nr.top >= pr.bottom - 1,
+                tblWithinPic: tr.right <= pr.right + 1,
+            };
+        }''')
+        assert info["stacked"], info
+        assert info["overflowX"] == "auto", info
+        assert info["notesBelowPic"], info
+        assert info["tblWithinPic"], info
+        # Closing and reopening still settles cleanly with zero ResizeObserver errors
+        await page.locator("#wide > summary").click()
+        await page.locator("#wide > summary").click()
+        await page.wait_for_timeout(150)
+        assert await page.evaluate("document.querySelector('#wide .pair').classList.contains('stack')")
+        await browser.close()
+    assert errors == [], errors
+    print(json.dumps({"ok": True}))
+
+asyncio.run(main())
+"""
+    done = subprocess.run(
+        [
+            "uv",
+            "run",
+            "-q",
+            "--with",
+            "playwright",
+            "python",
+            "-c",
+            script,
+            str(out.resolve()),
+            str(REPO),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-1500:] + "\n" + done.stdout[-500:]
+    assert json.loads(done.stdout)["ok"] is True

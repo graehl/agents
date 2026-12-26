@@ -778,17 +778,39 @@
   // A picture keeps the width it needs: words that would run under the notes, or
   // a drawing too small to read, put the notes below it instead of beside it.
   const READABLE = 560; // px; a chart's smallest words are then about 10 px
-  const settle = (pair) => {
+  const lastWidth = new WeakMap();
+  const settle = (pair, { force = false } = {}) => {
     const picture = pair.querySelector(".picture");
-    if (!picture || !pair.clientWidth) return; // in a closed detail
+    const w = pair.clientWidth;
+    if (!picture || !w) {
+      lastWidth.delete(pair);
+      return; // in a closed detail or hidden view
+    }
+    if (!force && lastWidth.get(pair) === w) return;
+    lastWidth.set(pair, w);
     pair.classList.remove("stack");
     const drawn = picture.querySelector("svg, img");
-    const cramped = picture.scrollWidth > picture.clientWidth + 1 || (drawn && picture.clientWidth < READABLE);
+    const cramped =
+      picture.scrollWidth > picture.clientWidth + 1 ||
+      (drawn && picture.clientWidth < READABLE);
     pair.classList.toggle("stack", Boolean(cramped));
   };
   const pairs = [...document.querySelectorAll("#ui-read .pair")];
-  const fit = new ResizeObserver((entries) => entries.forEach((entry) => settle(entry.target)));
-  for (const pair of pairs) fit.observe(pair);
+  const settleAll = () => pairs.forEach((p) => settle(p, { force: true }));
+  const fit = new ResizeObserver((entries) => {
+    for (const entry of entries) settle(entry.target);
+  });
+  for (const pair of pairs) {
+    fit.observe(pair);
+    const detail = pair.closest("details");
+    if (detail) {
+      detail.addEventListener("toggle", () => {
+        if (detail.open) requestAnimationFrame(() => settle(pair, { force: true }));
+        else lastWidth.delete(pair);
+      });
+    }
+  }
+  document.fonts?.ready?.then(() => requestAnimationFrame(settleAll));
 
   // Point at (or tap, or step to) a note to dim everything it is not about.
   let pinned = null; // {note, clear, tapped}: a tapped note stays lit; a stepped one until the mouse points

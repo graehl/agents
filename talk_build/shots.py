@@ -51,7 +51,7 @@ CRAMPED = """() => {
     const out = [];
     for (const picture of document.querySelectorAll('#ui-read .pair > .picture')) {
       const by = picture.scrollWidth - picture.clientWidth;
-      if (by > 1 && getComputedStyle(picture).overflowX === 'visible')
+      if (by > 1 && (getComputedStyle(picture).overflowX === 'visible' || !picture.closest('.pair').classList.contains('stack')))
         out.push({beat: picture.closest('[id]').id, text: picture.textContent.trim().slice(0, 60), by});
     }
     const page = document.documentElement.scrollWidth - innerWidth;
