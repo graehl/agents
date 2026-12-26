@@ -21,3 +21,6 @@
 | **Token-centric dataflow** | Mechanistic ML visual idiom (e.g., `cho2024-transformer-explainer`) that tracks concrete input tokens as continuous visual ribbons/heatmaps through operations rather than static box-and-arrow block diagrams. |
 | **Viscosity** | Cognitive-dimensions metric for how much code must be rewritten to switch between related visual encodings (e.g., static small multiples vs. click-highlighted vs. animated; `zong2022-animated-vegalite`). |
 | **Zero-network runtime** | Hard deployment constraint for talks: the built HTML deck must render, animate, and present completely offline (no CDN fonts, JS, tiles, or remote APIs). |
+| **Q&A Jump Palette** | Zero-dependency client-side command palette (`/` or `Cmd/Ctrl+K`) in `talk.html` that fuzzy-ranks beats, detours, notes, tooltips, and evidence refs in ≤2 keystrokes without exposing search UI on the audience projector. |
+| **Labeled detour chip** | Compact semantic pill (`label="Lao"`, `label="CSF"`) replacing opaque numeric detour links (`Details: 1 · 2 · … · 11`) on beats with >5 detours. |
+| **Local-ASR companion bridge** | Optional localhost-only (`ws://127.0.0.1:<port>`) streaming ASR daemon (e.g., Sherpa-ONNX Zipformer with deck hotwords) that feeds live Q&A transcripts into the Speaker HUD's ranker as 1-click suggestions without ever hijacking the projector. |
