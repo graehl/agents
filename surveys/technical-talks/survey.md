@@ -289,11 +289,11 @@ All 4 primary academic anchors were fetched cleanly via `arxiv-html` (99.7–100
 - **Do not** adopt Mermaid (inferior routing and aesthetics compared to D2) or migrate away from `talk.md` to Slidev/Typst (would sacrifice our single-file HTML reading+slides+presenter parity, `talk check`, and `talk shots` QA loop).
 - **Do not** rely on Reveal.js `data-auto-animate` across duplicated slides as a substitute for in-slide `states:` (breaks one-beat-many-clicks authoring and reading-view collapse).
 
-### Stage 4A addendum: Live Q&A navigation, Presenter HUD, & offline voice aids
-See [concepts/presentation-ui-qa-and-voice-aids.md](concepts/presentation-ui-qa-and-voice-aids.md) for the grounded Stage 4A survey and prioritized Stage 4B handoff spec for `talk_build/`:
-- **P0:** Replace opaque `Details: 1 · 2 · … · 11` (`talk_build/talk.js:264-274`) with compact labeled detour chips + `+N more (/)` overflow pill; add a ~150-LOC zero-dependency `/` / `Cmd+K` **Q&A Jump Palette** searching beats, detours, notes, tooltips, and evidence in ≤2 keystrokes; add a return-to-main-spine jump stack (`Alt+←`).
-- **P1:** Sandbox-safe in-tab **Presenter HUD** (`?view=presenter` / `P`) + `BroadcastChannel` two-tab sync (bypassing `window.open` popup blocks in YA/iframe viewers).
-- **P2:** Optional localhost-only (`ws://127.0.0.1:18765`) **Sherpa-ONNX streaming ASR companion bridge** with deck hotword boosting that surfaces Top-3 Q&A jump suggestions on the Speaker HUD without ever hijacking the projector (Web Speech API explicitly ruled out as cloud-dependent).
+### Stage 4A addendum: Natural Q&A search UI, Presenter HUD, & offline voice-query sketch
+See [concepts/presentation-ui-qa-and-voice-aids.md](concepts/presentation-ui-qa-and-voice-aids.md) for the grounded Stage 4A survey, Stage 4B-2 concrete implementation targets, and future-phase local-ASR voice-query sketch (explicitly **excluding** heuristic speech-to-talk-position alignment or auto-advance):
+- **Stage 4B-2 target (P0):** Replace opaque `Details: 1 · 2 · … · 11` (`talk_build/talk.js:264-274`) with compact labeled detour chips + `+N more (/)` overflow pill; add a ~150-LOC zero-dependency `/` / `Cmd+K` **natural-search Q&A Jump Palette** searching beats, detours, notes, tooltips, and evidence entries; add a return-to-main-spine jump stack (`Alt+←`).
+- **Stage 4B-2 target (P1):** Sandbox-safe in-tab **Presenter HUD** (`?view=presenter` / `P`) + `BroadcastChannel` two-tab sync (bypassing `window.open` popup blocks in YA/iframe viewers).
+- **Future-phase sketch (not Stage 4B-2):** Optional localhost-only (`ws://127.0.0.1:18765`) **local-ASR voice-query companion** (comparing Sherpa-ONNX Zipformer INT8, Parakeet TDT 0.6B INT8, Moonshine ONNX, and `whisper.cpp` laptop CPU/RAM/latency budgets, plus push-to-talk / room-PA echo / privacy guardrails) feeding spoken queries into the same search box without ever hijacking the projector.
 
 ---
 
