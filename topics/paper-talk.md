@@ -123,12 +123,16 @@ TBD[Repeat over 10 seeds. The claim fails if loss stays high in most.]{#seeds}
 - Alt text states what the picture shows, with its numbers. It is what `talk
   md` prints and what a screen reader says.
 - Math is `\( ... \)` and `\[ ... \]`. Equations are encouraged whenever they
-  clarify the mechanism; **define every symbol—including whether it is a scalar,
-  vector, matrix, or set—at least in the speaker notes and preferably directly
-  on the slide**, paired with concrete numbers it produces. The page embeds a
-  math font when there is a formula. Prefer a word subscript to an accent or a
-  prime, which are hard to see from the back of a room: \(v_{\text{typical}}\),
-  not \(\tilde v\).
+  clarify the mechanism, paired with concrete numbers they produce. Universal
+  field notation (expectations, integrals, gradients, means, norms) needs no
+  definition unless an unconventional shorthand is used; because audience
+  familiarity is uneven, define **problem-specific symbols**—including whether
+  they are scalars, vectors, matrices, or sets—a little more explicitly than in
+  a dense paper (at least in the speaker notes, and preferably directly on the
+  slide). Prefer bolding vectors when not already written in indexed component
+  form. Standard accents, hats, and subscripts are fine; keep notation legible
+  from the back of a room and gloss it where helpful. The page embeds a math
+  font when there is a formula.
 - A beat lists its detours under its picture as compact labeled chips (up to
   four plus a `+N more (/)` overflow button opening the Q&A search palette),
   and a detour names its beat above its title. Give every detour on a beat with
