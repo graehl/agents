@@ -8,6 +8,8 @@
   const byId = new Map(beats.map((b) => [b.id, b]));
   const evById = new Map(evidence.map((e) => [e.id, e]));
   let reviewOn = false;
+  let skimOn = false;
+  const skimActive = () => skimOn && !document.body.classList.contains("bare");
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const alone = params.has("bare"); // the slide and nothing else, for pictures of it
@@ -100,8 +102,9 @@
       if (!play || calm.matches || document.hidden) return finish();
       const from = position;
       const began = performance.now();
+      const dur = seconds * 1000 * (skimActive() ? 0.2 : 1);
       const tick = (now) => {
-        const part = Math.min(1, Math.max(0, now - began) / (seconds * 1000));
+        const part = dur <= 0 ? 1 : Math.min(1, Math.max(0, now - began) / dur);
         if (part === 1) return finish();
         show(from + (goal - from) * (part * part * (3 - 2 * part)));
         running = requestAnimationFrame(tick);
@@ -169,13 +172,13 @@
           if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
             tok.animate(
               [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-              { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+              { duration: skimActive() ? 120 : 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
             );
           }
         } else {
           tok.animate([{ opacity: 0 }, { opacity: 1 }], {
-            duration: 420,
-            delay: 110,
+            duration: skimActive() ? 90 : 420,
+            delay: skimActive() ? 0 : 110,
             fill: "backwards",
           });
         }
@@ -278,7 +281,7 @@
       const opening = make("div", { className: "opening" }, make("h1", { textContent: title }));
       if (subtitle) opening.append(make("p", { textContent: subtitle }));
       root.append(opening);
-      return { host, show() {}, fit() {} };
+      return { host, show() {}, relight() {}, fit() {} };
     }
     const picture = $(beat.id).querySelector(".picture").cloneNode(true);
     for (const e of picture.querySelectorAll(".dim, .marked")) e.classList.remove("dim", "marked");
@@ -317,6 +320,7 @@
     root.append(body);
     if (review) {
       if (reviewOn && !document.body.classList.contains("bare")) host.classList.add("review-mode");
+      if (skimActive()) host.classList.add("skim-mode");
       wireReview(root, host, beat.id);
     }
     const arrivals = new Map(
@@ -330,14 +334,31 @@
       magicMover(root.getElementById(id), host),
     ]);
     let fitted = false;
+    const lightOf = (state) => {
+      if (!skimActive() || !review) return light[state];
+      if (state === "future") return { filter: "blur(2px)", opacity: "0.62" };
+      if (state === "past" || state === "dim") return { filter: "none", opacity: "0.84" };
+      return light[state];
+    };
+    const relight = (noTransition = false) => {
+      if (last === undefined || !beat.states[last]) return;
+      for (const [target, state] of Object.entries(beat.states[last])) {
+        for (const part of parts(root, target)) {
+          Object.assign(part.style, lightOf(state), noTransition ? { transition: "none" } : { transition: "" });
+          part.classList.toggle("marked", state === "marked");
+        }
+      }
+    };
+    host._relight = relight;
     return {
       host,
+      relight,
       show(click, moving = false) {
         const play = moving && Math.abs(click - last) <= 1; // only a step moves things, not a jump
         for (const [target, state] of Object.entries(beat.states[click])) {
           const look = () => {
             for (const part of parts(root, target)) {
-              Object.assign(part.style, light[state], { transition: "" });
+              Object.assign(part.style, lightOf(state), { transition: "" });
               part.classList.toggle("marked", state === "marked");
             }
           };
@@ -466,26 +487,96 @@
     if (last) go(last.beat?.id ?? "", last.beat?.notes ?? 0);
   };
 
-  const panel = () => {
+  let panelScrollLock = 0;
+  let panelScrollRaf = 0;
+  let panelScrollTail = 0;
+  let panelHeight = 0;
+  const panel = ({ fromScroll = false } = {}) => {
     const { beat, h } = here();
     const body = $("ui-panel-body");
-    body.replaceChildren(make("h2", { innerHTML: beat ? beat.title : "" }));
-    if (!beat) body.firstChild.textContent = title;
-    else {
-      if (beat.parent)
-        body.prepend(line("detour", "Detail of: ", [beatLink(byId.get(beat.parent))]));
-      const notes = noteList(beat);
-      markNotes(notes, at.click);
-      body.append(notes);
-      const details = detailList(beat);
-      if (details) body.append(details);
-      notes.querySelector(".now")?.scrollIntoView({ block: "nearest" });
+    const beatKey = beat?.id ?? "";
+    const sameBeat = body.dataset.beat === beatKey && body.querySelector(".notes");
+    if (sameBeat && beat) {
+      markNotes(body.querySelector(".notes"), at.click);
+      if (!fromScroll) {
+        panelScrollLock = performance.now() + 260;
+        body.querySelector(".notes .now")?.scrollIntoView({ block: "nearest" });
+      }
+    } else {
+      body.dataset.beat = beatKey;
+      panelScrollLock = performance.now() + 260;
+      body.scrollTop = 0;
+      body.replaceChildren(make("h2", { innerHTML: beat ? beat.title : "" }));
+      if (!beat) body.firstChild.textContent = title;
+      else {
+        if (beat.parent)
+          body.prepend(line("detour", "Detail of: ", [beatLink(byId.get(beat.parent))]));
+        const notes = noteList(beat);
+        markNotes(notes, at.click);
+        body.append(notes);
+        const details = detailList(beat);
+        if (details) body.append(details);
+        notes.querySelector(".now")?.scrollIntoView({ block: "nearest" });
+      }
     }
+    panelHeight = body.clientHeight;
     const mains = slides.filter((s) => !s.v).length;
     $("ui-step").textContent = beat?.parent ? "detail" : `${h + 1} / ${mains}`;
     $("ui-back").disabled = !h && !at.click;
     $("ui-forward").disabled = !beat?.parent && h === mains - 1 && at.click === beat.notes;
   };
+  let scrollDriven = false;
+  const syncPanelScroll = () => {
+    if (view !== "slides" || document.body.classList.contains("bare")) return;
+    const body = $("ui-panel-body");
+    if (body.clientHeight !== panelHeight) {
+      panelHeight = body.clientHeight;
+      return;
+    }
+    if (body.scrollHeight <= body.clientHeight + 4) return;
+    const items = [...body.querySelectorAll(".notes > li")];
+    if (!items.length || !at.beat) return;
+    const box = body.getBoundingClientRect();
+    let targetIdx = -1;
+    for (let i = 0; i < items.length; i++) {
+      const r = items[i].getBoundingClientRect();
+      if (r.top < box.bottom - 4 && r.bottom > box.top + 4) {
+        if (r.bottom <= box.bottom + 8 || targetIdx === -1) targetIdx = i;
+      }
+    }
+    if (targetIdx < 0) return;
+    const nextClick = targetIdx + 1;
+    if (nextClick !== at.click) {
+      scrollDriven = true;
+      go(at.beat, nextClick);
+      scrollDriven = false;
+    }
+  };
+  new ResizeObserver(() => {
+    panelHeight = $("ui-panel-body").clientHeight;
+    panelScrollLock = performance.now() + 260;
+  }).observe($("ui-panel-body"));
+  $("ui-panel-body").addEventListener(
+    "scroll",
+    () => {
+      if (view !== "slides" || document.body.classList.contains("bare")) return;
+      if (performance.now() < panelScrollLock) return;
+      cancelAnimationFrame(panelScrollRaf);
+      panelScrollRaf = requestAnimationFrame(syncPanelScroll);
+      clearTimeout(panelScrollTail);
+      panelScrollTail = setTimeout(syncPanelScroll, 140);
+    },
+    { passive: true },
+  );
+  $("ui-panel-body").addEventListener(
+    "scrollend",
+    () => {
+      if (view !== "slides" || document.body.classList.contains("bare")) return;
+      if (performance.now() < panelScrollLock) return;
+      syncPanelScroll();
+    },
+    { passive: true },
+  );
   let placed = false; // an address or another view leads here, which is no step
   const sync = () => {
     const { h, v, f } = deck.getIndices();
@@ -496,7 +587,7 @@
     shown = now;
     now.slide.fit();
     hideEvPop();
-    panel();
+    panel({ fromScroll: scrollDriven });
     speaker?.update();
     updatePresenter?.();
     broadcastState();
@@ -947,14 +1038,30 @@
   }
 
   const applyReviewClasses = () => {
-    const active = reviewOn && !document.body.classList.contains("bare");
+    const isBare = document.body.classList.contains("bare");
+    const active = reviewOn && !isBare;
+    const skim = skimActive();
     document.body.classList.toggle("review-mode", active);
+    document.body.classList.toggle("skim-mode", skim);
     if (slides) {
-      for (const s of slides) s.slide.host.classList.toggle("review-mode", active);
+      for (const s of slides) {
+        s.slide.host.classList.toggle("review-mode", active);
+        s.slide.host.classList.toggle("skim-mode", skim);
+        s.slide.relight(isBare);
+      }
     }
     for (const host of document.querySelectorAll("#ui-clicks .slide")) {
       host.classList.toggle("review-mode", active);
+      host.classList.toggle("skim-mode", skim);
+      host._relight?.(isBare);
     }
+  };
+
+  const setSkim = (on) => {
+    skimOn = Boolean(on);
+    $("ui-skim")?.setAttribute("aria-pressed", String(skimOn));
+    applyReviewClasses();
+    setParam("skim", skimOn ? "on" : null);
   };
 
   const setReview = (on) => {
@@ -1721,6 +1828,7 @@
     else scrollTo(0, 0);
     settledAt = scrollY;
     setParam("view", to === "read" ? null : to);
+    if ($("ui-skim")) $("ui-skim").hidden = to === "evidence" || to === "presenter";
     updateReturnPill();
   }
 
@@ -1737,6 +1845,7 @@
   };
   document.querySelector("#ui-views .dismiss").addEventListener("click", () => nav(false));
   $("ui-views-show").addEventListener("click", () => nav(true));
+  $("ui-skim")?.addEventListener("click", () => setSkim(!skimOn));
   $("ui-review")?.addEventListener("click", () => setReview(!reviewOn));
   $("ui-present").addEventListener("click", () => {
     if (view !== "slides") Object.assign(at, scrolledTo());
@@ -1888,6 +1997,7 @@
   document.body.classList.toggle("nav-off", params.get("nav") === "off");
   bare(alone);
   if (params.get("review") === "on") setReview(true);
+  if (params.get("skim") === "on") setSkim(true);
   const ready = show(views.includes(params.get("view")) ? params.get("view") : "read");
   window.talk = {
     ready,
@@ -1895,6 +2005,7 @@
     at,
     show,
     setReview,
+    setSkim,
     openPalette,
     closePalette,
     setSearchQuery,

@@ -12,7 +12,7 @@ a { color: var(--focus); }
   #ui-views .title { flex: 1 0 100%; margin-right: 0; }
   #ui-views button { padding: 0.25rem 0.45rem; font-size: 0.8rem; }
 }
-#ui-views button, #ui-views-show, .player button, #ui-exit { padding: 0.3rem 0.65rem; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; white-space: nowrap; cursor: pointer; }
+#ui-views button, #ui-views-show, .player button, #ui-exit { padding: 0.3rem 0.5rem; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; white-space: nowrap; cursor: pointer; }
 #ui-views button:hover, .player button:hover:enabled { background: #eef1f5; color: var(--ink); }
 #ui-views [aria-pressed="true"] { background: #e6ebf7; color: var(--focus); font-weight: 600; }
 #ui-views-show { position: fixed; top: 0.4rem; right: 0.6rem; z-index: 40; opacity: 0.45; background: #fff; }
@@ -88,6 +88,10 @@ section.talk > h2 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 1.25; }
 .notes li.lit { background: #eff2fa; }
 .notes li:focus { outline: none; } /* .lit shows it */
 .dim { opacity: 0.5; }
+@media screen {
+  .skim-mode .dim { opacity: 0.82; }
+  .skim-mode .player .notes li:is(.said, .later) { color: color-mix(in srgb, var(--ink) 62%, #fff); }
+}
 /* Words with a tooltip. The audience is shown neither the mark nor the box. */
 .bare { --tip-line: transparent; }
 .bare > .tip { display: none; }
