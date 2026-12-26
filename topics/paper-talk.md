@@ -41,7 +41,8 @@ visuals, and `paper-writing` once the story holds up.
    word one slide with a worked example; the formula can stay in the detour.
 6. **Put the strongest rival on the main path.** If a simpler method wins
    somewhere, say where. An audience forgives a bounded claim, and will find
-   the boundary anyway.
+   the boundary anyway. On new objectives, always report the untouched
+   baseline score—even when it obviously fails—to expose metric blindness.
 7. **Leave missing evidence visible** as `TBD[...]`, phrased as the test and
    what result would sink the claim. Do not write around it.
 
@@ -425,7 +426,18 @@ The slides are played by the reveal.js inside the installed Quarto (MIT).
 - Say no number the slide does not show. `check` warns about percentages; look
   for the rest yourself. If a result is worth saying, give it a row or a mark.
 - Write for the ear: "loss gets it right 92% of the time" rather than "an
-  AUROC of 0.92". Name the metric in a detour.
+  AUROC of 0.92". Name the metric in a detour. Build speaker notes in short
+  spoken-register SVO sentences made for live paraphrase, not nested clauses.
+- **Cold-reader literal-naming pass:** strip internal codenames (`add8`, `W1`,
+  `v2`, `si+sq`), gloss external datasets once, name mechanisms literally (do
+  not call an additive bias a "gate" or wrong-direction filtering "ungated"),
+  and reserve `anchor`/`core` for subset comparisons.
+- **Precision, byte units, and pilot scope:** match numeric precision to
+  uncertainty (drop trailing digits beyond uncertainty or beside `CI incl. 0`;
+  `talk check` warns on `inconsistent-decimals` within table columns), pick one
+  byte-unit convention deck-wide (if using informal binary `GB` on slides,
+  state it once on Slide 1; `talk check` warns on `mixed-byte-units`), and
+  never split unsaturated intermediate pilots into separate claims.
 - **Plain direct speech — no wordplay or `"Do X, and [Y]"` clichés (2026-12-24):**
   Listeners get one pass in real time and cannot rewind to catch clever
   wordplay or unglossed foreign-language references (e.g., calling an

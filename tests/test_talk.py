@@ -3504,6 +3504,110 @@ asyncio.run(main())
     assert json.loads(done.stdout)["ok"] is True
 
 
+def test_check_mixed_byte_units_lint(tmp_path: Path):
+    # Mixing GB and GiB (even without spaces) warns
+    bad = tmp_path / "bad.md"
+    bad.write_text(
+        """---
+title: Mixed Bytes
+---
+
+# Memory footprint {#mem}
+
+::: {.card #c}
+Model fits in 3.0GB RAM and 2.8GiB VRAM.
+:::
+
+- [Fits in 3.0GB RAM and 2.8GiB VRAM.]{at="c"}
+
+<!-- ref: test -->
+"""
+    )
+    codes = [p["code"] for p in check.problems(deck.load(bad))]
+    assert "mixed-byte-units" in codes
+
+    # Single explicit parenthetical convention glossing binary GB does NOT warn
+    glossed = tmp_path / "glossed.md"
+    glossed.write_text(
+        """---
+title: Glossed Bytes
+---
+
+# Memory footprint {#mem}
+
+::: {.card #c}
+Model fits in 3.0 GB (binary GiB, 1024^3 bytes) RAM and 2.8 GB VRAM.
+:::
+
+- [Fits in 3.0 GB RAM and 2.8 GB VRAM.]{at="c"}
+
+<!-- ref: test -->
+"""
+    )
+    codes_glossed = [p["code"] for p in check.problems(deck.load(glossed))]
+    assert "mixed-byte-units" not in codes_glossed
+
+
+def test_check_bare_sub_count_lint(tmp_path: Path):
+    src = tmp_path / "bare.md"
+    src.write_text(
+        """---
+title: Bare Sub Count
+---
+
+# Counts in sub-captions {#counts}
+
+| Run | Score |
+|:--|--:|
+| [Pilot A]{#a .row} [1.5k]{.sub} | 80.1 |
+| [Pilot B]{#b .row} [5k–20k pairs, $1.5k, US$ 2k, 1.5k-step warmup, N = 1.5k, `ckpt-20k`]{.sub} | 82.4 |
+| [Pilot C]{#c .row} [1.5k steps]{.sub} | 83.0 |
+
+- [Pilot A]{at="a"}
+- [Pilot B]{at="b"}
+- [Pilot C]{at="c"}
+
+<!-- ref: test -->
+"""
+    )
+    hits = [p for p in check.problems(deck.load(src)) if p["code"] == "bare-sub-count"]
+    assert len(hits) == 1
+    assert "'1.5k'" in hits[0]["message"]
+
+
+def test_check_inconsistent_table_decimals_lint(tmp_path: Path):
+    src = tmp_path / "dec.md"
+    src.write_text(
+        """---
+title: Table Decimals
+---
+
+# Precision check {#prec}
+
+| Model | MX24 | WER | Notes |
+|:--|--:|--:|--:|
+| [Base]{#a .row} | 1.9938 | 16.4% | — |
+| [Small]{#b .row} | 2.08 (p = 0.37) | 6.82% | 100 |
+| [Other regime]{#c .row .apart} | 14.2 | 12.0% | 1.5e-4 |
+| [Other regime 2]{#d .row} | 15.8 | 13.5% | 2.0e-4 |
+
+- [Base]{at="a"}
+- [Small]{at="b"}
+- [Regime 2]{at="c d"}
+
+<!-- ref: test -->
+"""
+    )
+    hits = [
+        p
+        for p in check.problems(deck.load(src))
+        if p["code"] == "inconsistent-decimals"
+    ]
+    assert len(hits) == 1
+    assert "MX24" in hits[0]["message"]
+    assert "2.08" in hits[0]["message"] and "1.9938" in hits[0]["message"]
+
+
 def test_worse_role_face_and_bar_column_default(talk):
     source = """---
 title: T

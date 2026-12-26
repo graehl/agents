@@ -118,6 +118,31 @@ Contributing-model: opus-5.6
   searched for text contrast of at least 4.5 and passes the `dataviz` all-pairs
   checks except a warning between green and brick (color-blind distance 6.3), so
   those two always need words as well.
+
+## 2026-12-26 — MADLAD-400 talk review lessons & low-false-positive `talk check` lints
+
+Contributing-model: 4-neon
+
+- **Source:** Live authoring/review iteration on
+  `~/draft/research/mt/papers/madlad-400-generalist-mt/talk/talk.md` (distilled
+  in `gaps/sketches/talk-authoring-and-tooling-lessons-2026-12.md`) and
+  5-deck smoke check across `talk_build/specimen/talk.md` and the 4 `~/draft`
+  talks.
+- **Why promoted:** Recurring cold-reader failures—bare `1.5k` sub-captions,
+  internal codenames (`add8`, `W1`, `si+sq`), figurative mechanism names
+  ("gate" for an additive bias), missing untouched-baseline scores hiding
+  metric blindness, mixed `GB`/`GiB`, and mismatched table column decimals—all
+  surfaced repeatedly during live review and generalize across talks (and, for
+  the non-slide subset, into `topics/technical-writing.md`, keeping standard
+  SI/IEC byte units in papers).
+- **Tooling lints added (`talk_build/check.py`):** `mixed-byte-units`,
+  `bare-sub-count`, and `inconsistent-decimals` (segmenting tables by `.apart`
+  and ignoring non-numeric cells, integers, scientific notation, and
+  parentheticals). Smoke-tested on 5 decks: 0 warnings on `specimen`, `madlad`,
+  and `hybrid-transcript-repair`; caught real bare `1k` counts and mixed
+  column decimals in `multilingual-asr-consolidation` and `loo-unlearn-filter`.
+  Orphan-wrap checking was intentionally skipped to avoid noisy layout false
+  positives.
 - **Checked:** 74 and 95 slide images of the two talks without an error, a
   network request or overflowing text; Inter's extra width made two
   hand-placed labels collide until hand-drawn text was set tighter.

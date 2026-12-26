@@ -203,9 +203,13 @@ computer-science readers.
   not already hold; a definition for a peer is filler.
 - Replace internal run ids, checkpoint nicknames, stage labels, and
   process vocabulary with literal reader-facing names
-  ([`writing` § Structure](writing.md#structure)). Retain an internal handle
-  only as a provenance link; another program's internal file is not
-  evidence an outside reader can use.
+  ([`writing` § Structure](writing.md#structure)); name mechanisms literally
+  (do not call an additive bias a "gate" or wrong-direction filtering
+  "ungated"). Retain an internal handle only as a provenance link; another
+  program's internal file is not evidence an outside reader can use.
+- Match reported precision to uncertainty and keep decimal counts consistent
+  for the same quantity within a numeric table column; use standard SI `GB` or
+  IEC `GiB` byte units consistently (never redefine `GB` = `GiB` in papers).
 - Separate measured observations, interpretations, deployment assumptions,
   normative choices, pending work, and downstream consequences. Do not rely on
   prose cadence to imply that one establishes another. This is a truth
@@ -217,9 +221,11 @@ computer-science readers.
 
 Every claim-bearing table or figure identifies its population and comparison,
 metric direction, split and N when applicable, principal baseline, and cost
-boundary. For results cited from a source that did not report split, N, or
-cost, say so once in the document's scope statement, not under each
-display. Define nonstandard columns and conditions adjacent to the display.
+boundary. On new objectives, report the untouched baseline score even when it
+obviously fails, so metric blindness stays visible. For results cited from a
+source that did not report split, N, or cost, say so once in the document's
+scope statement, not under each display. Define nonstandard columns and
+conditions adjacent to the display.
 State the intended takeaway once, in the caption or in the prose beside the
 display, rather than asking a reader to infer it from bold cells; the other
 refers to the display instead of restating it.

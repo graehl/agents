@@ -1,6 +1,6 @@
 # Sketch: Talk & Paper Authoring + `talk_build` Lessons (2026-12)
 
-- **Status:** sketch (candidate promotions into `topics/paper-talk.md`, `topics/slide-visuals.md`, `topics/technical-writing.md`, and `talk_build/check.py`)
+- **Status:** promoted (2026-12-26) — approved subset promoted into `topics/slide-visuals.md`, `topics/paper-talk.md`, `topics/technical-writing.md`, `topics/paper-talk.evidence.md`, and `talk_build/check.py` (`mixed-byte-units`, `bare-sub-count`, `inconsistent-decimals`; orphan-wrap check intentionally skipped)
 - **Date:** 2026-12-26
 - **Contributing-model:** 4-neon
 - **Source:** Live authoring/review iteration on the MADLAD-400 generalist MT talk (`research/mt/papers/madlad-400-generalist-mt/talk/talk.md`)

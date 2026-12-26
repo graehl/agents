@@ -16,15 +16,17 @@ from talk_build.deck import (
     around,
     arrivals,
     attributes,
+    body_rows,
     cell_at,
     lighting,
+    marked,
     owners,
     plain,
     poses,
     walk,
 )
 from talk_build.motion import SCENE, words
-from talk_build.table import dress
+from talk_build.table import dress, main_words
 
 LONG_NOTE_WORDS = 45
 MOVING = 10  # generous motion allowance; warn only when motion loses focus
@@ -85,6 +87,134 @@ def visible(beat: Beat, states: list[dict[str, int]] = ()) -> str:
         else:
             out.append(figure.alt)
     return " ".join(out)
+
+
+BYTE_GLOSS = re.compile(
+    r"\b(?:GB|MB)\s*\((?:binary|1024\^?[23]|=\s*GiB|=\s*MiB|GiB|MiB)[^)]*\)|"
+    r"\b(?:GB|MB)\s*=\s*(?:GiB|MiB)\b",
+    re.IGNORECASE,
+)
+BYTE_UNIT = re.compile(r"(?<![A-Za-z])(GB|GiB|MB|MiB)\b")
+BARE_KM = re.compile(r"(?<![$€£\w.])(\d+(?:\.\d+)?[kM])(?![A-Za-z0-9_])")
+PRIMARY_DECIMAL = re.compile(
+    r"^[~≈±≤≥+−-]?\s*\d[\d,]*\.(\d+)\s*(%|×|ms|s|GB|GiB|MB|MiB|KB|B|M|k|pts?|pp)?$"
+)
+
+
+def _sig_figs(num_text: str) -> int:
+    digits = re.sub(r"[^0-9]", "", num_text).lstrip("0")
+    return len(digits) or 1
+
+
+def _sub_text_without_code(inlines: list) -> str:
+    parts: list[str] = []
+    for item in walk(inlines):
+        t = item.get("t")
+        if t == "Str":
+            parts.append(item["c"])
+        elif t in ("Space", "SoftBreak", "LineBreak"):
+            parts.append(" ")
+    return "".join(parts)
+
+
+def bare_sub_counts(beat: Beat) -> list[str]:
+    """Return bare k/M tokens inside `.sub` spans that lack a following unit/noun."""
+    found: list[str] = []
+    for node in walk(beat.stage_blocks()):
+        if node.get("t") != "Span" or "sub" not in attributes(node)[1]:
+            continue
+        text = _sub_text_without_code(node["c"][1])
+        for m in BARE_KM.finditer(text):
+            before = text[: m.start()]
+            after = text[m.end() :]
+            # Skip currency ("US$ 1.5k", "€ 5k") or unit-before-count ("steps: 1.5k", "N = 1.5k")
+            if re.search(r"(?:[$€£]|:\s*|N\s*=\s*)\s*$", before):
+                continue
+            # Skip non-final bound of a range/list ("5k–20k pairs", "1.5k, 3k and 6k steps", "1.5k → 3k steps")
+            if re.match(r"\s*(?:[-–—/→,]|and\b)\s*\d+(?:\.\d+)?[kM]\b", after):
+                continue
+            # Allow hyphenated noun ("1.5k-step warmup"), multiplier ("2k× fewer"), or following unit word
+            rest = after.lstrip("+×")
+            if re.match(r"(?:-[A-Za-z]|\s+[A-Za-zµ%])", rest):
+                continue
+            found.append(m.group(1))
+    return found
+
+
+def inconsistent_table_decimals(table: dict) -> list[tuple[str, list[str]]]:
+    """Return (col_name, examples) for table columns mixing decimal counts in one regime."""
+    head_rows = table["c"][3][1]
+    headers: list[str] = []
+    if head_rows:
+        headers = [
+            main_words(cell) or f"col {i + 1}"
+            for i, cell in enumerate(head_rows[-1][1])
+        ]
+    rows = body_rows(table)
+    # Skip tables with merged body cells (colspan/rowspan > 1) where column indices shift
+    if any(cell[2] != 1 or cell[3] != 1 for row in rows for cell in row[1]):
+        return []
+    # Split by `.apart` so mid-table regime switches are checked independently.
+    segments: list[list] = []
+    for row in rows:
+        is_apart = any(True for _ in marked(row[1], "apart"))
+        if not segments or is_apart:
+            segments.append([])
+        segments[-1].append(row)
+
+    issues: list[tuple[str, list[str]]] = []
+    seen_cols: set[tuple[int, str]] = set()
+    for seg in segments:
+        by_col_unit: dict[tuple[int, str], list[tuple[int, int, str]]] = {}
+        for row in seg:
+            for col_i, cell in enumerate(row[1]):
+                txt = main_words(cell)
+                # Strip trailing parentheticals (e.g. "(p = 0.37)", "(CI incl. 0)")
+                txt = re.sub(r"\s*\([^)]*\)\s*$", "", txt).strip()
+                m = PRIMARY_DECIMAL.match(txt)
+                if not m:
+                    continue
+                unit = m.group(2) or ""
+                by_col_unit.setdefault((col_i, unit), []).append(
+                    (len(m.group(1)), _sig_figs(txt), txt)
+                )
+        for (col_i, unit), items in by_col_unit.items():
+            counts = {c for c, _, _ in items}
+            sfigs = {sf for _, sf, _ in items}
+            # Allow matching significant figures (e.g. 16.4% beside 6.82% = 3 sig figs)
+            if (
+                len(items) >= 2
+                and len(counts) > 1
+                and len(sfigs) > 1
+                and (col_i, unit) not in seen_cols
+            ):
+                seen_cols.add((col_i, unit))
+                col_name = (
+                    headers[col_i] if col_i < len(headers) else f"col {col_i + 1}"
+                )
+                ex_by_c: dict[int, str] = {}
+                for c, _, raw in items:
+                    ex_by_c.setdefault(c, raw)
+                issues.append((col_name, [ex_by_c[c] for c in sorted(ex_by_c)]))
+    return issues
+
+
+def mixed_byte_units(deck: Deck) -> list[tuple[Beat, str, str]]:
+    """Return (beat, si_unit, iec_unit) when a deck mixes GB+GiB or MB+MiB."""
+    seen: dict[str, Beat] = {}
+    for beat in deck.beats:
+        chunks = [
+            visible(beat),
+            *(plain(n.blocks) for n in beat.notes),
+        ]
+        cleaned = BYTE_GLOSS.sub("", " ".join(chunks))
+        for unit in BYTE_UNIT.findall(cleaned):
+            seen.setdefault(unit, beat)
+    found: list[tuple[Beat, str, str]] = []
+    for si, iec in (("GB", "GiB"), ("MB", "MiB")):
+        if si in seen and iec in seen:
+            found.append((seen[iec], si, iec))
+    return found
 
 
 def unseen_percentages(beat: Beat) -> list[tuple[int, str]]:
@@ -328,6 +458,23 @@ def problems(deck: Deck) -> list[dict]:
         for index, number in unseen_percentages(beat):
             message = f"note {index} says {number}%, which is not on the slide"
             report("warning", beat, "unseen-number", message)
+        for tok in bare_sub_counts(beat):
+            report(
+                "warning",
+                beat,
+                "bare-sub-count",
+                f".sub span has bare count {tok!r} without a following unit/noun "
+                f"(e.g. '{tok} steps' or '{tok} pairs')",
+            )
+        for tbl in tables:
+            for col_name, examples in inconsistent_table_decimals(tbl):
+                report(
+                    "warning",
+                    beat,
+                    "inconsistent-decimals",
+                    f"table column {col_name!r} mixes decimal precision "
+                    f"({', '.join(examples)}); align decimals to the last informative digit",
+                )
         if not beat.refs:
             report("warning", beat, "no-ref", "no <!-- ref: ... --> names its evidence")
         for text in tbds(beat):
@@ -355,6 +502,14 @@ def problems(deck: Deck) -> list[dict]:
                     )
                 else:
                     seen_labels[key] = d.id
+    for beat, si, iec in mixed_byte_units(deck):
+        report(
+            "warning",
+            beat,
+            "mixed-byte-units",
+            f"deck mixes {si} and {iec}; pick one byte-unit convention deck-wide "
+            "(or define a binary convention once in a parenthetical)",
+        )
     moving = [
         beat
         for beat in deck.beats

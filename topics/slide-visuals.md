@@ -47,6 +47,19 @@ follow this.
   to about five rows, or seven of one line each. With more, split the slide.
   Highlight whole rows by default; use `at="row:col"` when one specific cell is
   the punchline (`#one-cell` in the specimen).
+- **Self-contained quantities and parallel row metadata:** never leave bare
+  `k`/`M` magnitudes in `.sub` (`1.5k steps`, not `1.5k`; `talk check` warns on
+  `bare-sub-count`). Anchor raw compression or architectural cuts against the
+  untouched base once in the header, keep comparable rows' `.sub` metadata
+  parallel, and leave dominated rows sparse.
+- **Mid-table regime switches:** when `.apart` switches measurement regimes
+  (e.g., training-data QE audit vs. reference-scored eval), tag the second
+  regime explicitly in the cells rather than relying on the column header.
+- **Compressed waterfall tails and unfamiliar mechanisms:** when a large
+  initial waterfall drop compresses later branches, pair it with a 1-line
+  callout or a zoomed 2-panel `.compare`. For unfamiliar structural mechanisms
+  (attention masks, per-layer width profiles), prefer a compact schematic
+  (example matrix or sparkline) over opaque labels (`enc-heavy`).
 
 ## Write it before you draw it
 
