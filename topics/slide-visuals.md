@@ -65,7 +65,7 @@ source beside its pictures: `talk shots ~/agents/talk_build/specimen`.
 | a grid of numbers with a bar under each | a table with `.bars` on the column heads | `#bars-in-a-table`, `#bars-by-row` |
 | two bar panels, such as clean and noisy | the same: one `.bars` column for each panel | `#bars-by-row` |
 | boxes of text, quoted examples, before and after | `::: {.card .good}` blocks | `#before-and-after` |
-| one to three large numbers | `[18]{.big}` in cards inside `:::: {.columns}` | `#headline-numbers` |
+| one to three large numbers | `[18]{.big}` (or `[≤ 0.20× [RTF]{.unit}]{.big}` for a no-wrap scaled unit) in cards inside `:::: {.columns}` | `#headline-numbers` |
 | steps, or bullets the audience reads | a list inside `::: {#steps}` | `#visible-list` |
 | bars with one measure | `.chart`, `form: bars` | `#bars` |
 | a quantity that changes | `.chart`, `form: lines` (supports `states:` + range bands) | `#lines`, `#lines-motion` |
