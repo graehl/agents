@@ -34,17 +34,23 @@ a { color: var(--focus); }
 .ev-jumps button { padding: 0.2rem 0.55rem; border: 1px solid var(--rule); border-radius: 5px; background: #fff; color: var(--focus); font: 0.82rem var(--sans); cursor: pointer; }
 .ev-jumps button:hover { background: #e6ebf7; }
 .ev-card { padding: 0.85rem 1rem; margin: 0 0 0.75rem; border: 1px solid var(--rule); border-left: 4px solid var(--context); border-radius: 6px; background: #fff; transition: box-shadow 0.25s, background 0.25s; }
-.ev-card.ev-verified { border-left-color: var(--good); }
-.ev-card.ev-caveat { border-left-color: var(--rival); }
+.ev-card.ev-run-record { border-left-color: var(--good); }
+.ev-card.ev-meta-md, .ev-card.ev-no-producer, .ev-card.ev-record-missing { border-left-color: var(--rival); }
+.ev-card.ev-unresolved, .ev-card.ev-ambiguous { border-left-color: var(--wrong); }
+.ev-card.ev-no-locator { border-left-color: var(--context); }
+.ev-card.ev-repro { border-left-color: var(--focus); }
+.ev-card.ev-trim { border-left-color: var(--muted); background: #fafbfc; }
 .ev-card.ev-tbd { border-left-color: var(--todo); background: var(--todo-fill); }
 .ev-card.ev-hypothesis { border-left-color: var(--focus); }
 .ev-card.ev-flash { box-shadow: 0 0 0 3px var(--focus); background: #eff2fa; }
 .ev-card-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; margin-bottom: 0.4rem; }
 .ev-pill { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; background: #eef1f5; color: var(--muted); }
-.ev-verified .ev-pill { background: color-mix(in srgb, var(--good) 14%, #fff); color: var(--good); }
-.ev-caveat .ev-pill { background: color-mix(in srgb, var(--rival) 14%, #fff); color: var(--rival); }
+.ev-run-record .ev-pill { background: color-mix(in srgb, var(--good) 14%, #fff); color: var(--good); }
+.ev-meta-md .ev-pill, .ev-no-producer .ev-pill, .ev-record-missing .ev-pill { background: color-mix(in srgb, var(--rival) 14%, #fff); color: var(--rival); }
+.ev-unresolved .ev-pill, .ev-ambiguous .ev-pill { background: color-mix(in srgb, var(--wrong) 14%, #fff); color: var(--wrong); }
+.ev-repro .ev-pill, .ev-hypothesis .ev-pill { background: color-mix(in srgb, var(--focus) 14%, #fff); color: var(--focus); }
+.ev-trim .ev-pill { background: #eef1f5; color: var(--ink); }
 .ev-tbd .ev-pill { background: color-mix(in srgb, var(--todo) 18%, #fff); color: var(--todo); }
-.ev-hypothesis .ev-pill { background: color-mix(in srgb, var(--focus) 14%, #fff); color: var(--focus); }
 .ev-target { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 0.8rem; color: var(--muted); }
 .ev-claim { font-weight: 600; color: var(--ink); }
 .ev-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.2rem 0.85rem; margin: 0.35rem 0 0; font-size: 0.88rem; }

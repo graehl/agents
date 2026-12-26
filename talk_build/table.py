@@ -115,11 +115,8 @@ def dress_table(table: dict, targets: set[str]) -> None:
         for at, span in marked(row[1], "row"):
             row[1][at][0][1].append("name")
             ident, classes, pairs = span["c"][0]
-            kv = dict(pairs)
-            row_attrs = [["ev", kv["ev"]]] if "ev" in kv else []
-            kept_pairs = [[k, v] for k, v in pairs if k != "ev"]
-            span["c"][0] = ["", [c for c in classes if c == "apart"], kept_pairs]
-            row[0] = ["", [c for c in classes if c in {*ROLES, "estimated"}], row_attrs]
+            span["c"][0] = ["", [c for c in classes if c == "apart"], pairs]
+            row[0] = ["", [c for c in classes if c in {*ROLES, "estimated"}], []]
             if whole:
                 row[0][0] = ident
         for column, (cell, own) in enumerate(zip(row[1], names, strict=True)):

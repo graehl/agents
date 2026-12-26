@@ -322,7 +322,7 @@ def reading(deck: Deck, html: Html) -> str:
     )
 
 
-def slide_data(deck: Deck, html: Html) -> str:
+def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
     """What talk.js needs beyond the reading page: the order, lighting and look of slides."""
     beats = []
     for beat in deck.beats:
@@ -371,10 +371,14 @@ def slide_data(deck: Deck, html: Html) -> str:
             if magic:
                 beats[-1]["magic"] = magic
     css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
-    ev_items = [
-        entry.data() | {"domTarget": dom_id(entry.target or entry.id)}
-        for entry in deck.evidence
-    ]
+    ev_items = (
+        [
+            entry.data() | {"domTarget": dom_id(entry.target) if entry.target else ""}
+            for entry in deck.evidence
+        ]
+        if include_evidence
+        else []
+    )
     data = {
         "title": deck.title,
         "subtitle": deck.subtitle,
@@ -415,7 +419,7 @@ PLAYER = """
 """
 
 
-def page(deck: Deck, html: Html | None = None) -> str:
+def page(deck: Deck, html: Html | None = None, *, include_evidence: bool = True) -> str:
     """The whole talk in one file. Without scripts it is still the reading page."""
     html = html or Html(deck)
     body = reading(deck, html)
@@ -437,7 +441,7 @@ def page(deck: Deck, html: Html | None = None) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(deck.title)}</title><style>{styles}</style></head><body>"
         f'{CHROME.format(title=escape(deck.title))}<main id="ui-read">{body}</main>{PLAYER}'
-        f'<script type="application/json" id="talk-data">{slide_data(deck, html)}</script>'
+        f'<script type="application/json" id="talk-data">{slide_data(deck, html, include_evidence=include_evidence)}</script>'
         f"{reveal.script()}{scripts}"
         "</body></html>\n"
     )

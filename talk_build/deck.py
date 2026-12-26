@@ -59,6 +59,7 @@ class Figure:
     label: str = ""  # the line above it among pictures to compare
     drawn: str = ""  # a scene in its last state
     motion: Motion | None = None
+    source: str = ""  # raw YAML/D2 source for `# ref:` harvesting
 
     def is_svg(self) -> bool:
         return bool(self.chart or self.drawn) or self.src.suffix.lower() == ".svg"
@@ -420,8 +421,15 @@ def charts(
         said = ", ".join(f"#{name}" for name in names)
         raise DeckError(f"“{where}”: chart {said}: {error}") from error
     return [
-        Figure(name, base / f"chart #{name}", made.alt, made, motion=made.motion)
-        for name, made in zip(names, drawn, strict=True)
+        Figure(
+            name,
+            base / f"chart #{name}",
+            made.alt,
+            made,
+            motion=made.motion,
+            source=src_text,
+        )
+        for name, made, src_text in zip(names, drawn, sources, strict=True)
     ]
 
 
@@ -579,7 +587,7 @@ def load(path: Path) -> Deck:
     if minutes is not None and not 0 < minutes < float("inf"):
         raise DeckError(f"minutes: {meta['minutes']!r} is not a length of time")
     try:
-        ev_entries = evidence.load(path)
+        ev_entries = evidence.collect(path, beats)
     except evidence.EvidenceError as error:
         raise DeckError(str(error)) from error
     return Deck(

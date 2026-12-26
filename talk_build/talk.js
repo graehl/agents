@@ -289,7 +289,7 @@
     root.append(body);
     if (review) {
       if (reviewOn && !document.body.classList.contains("bare")) host.classList.add("review-mode");
-      wireReview(root, host);
+      wireReview(root, host, beat.id);
     }
     const arrivals = new Map(
       Object.entries(beat.arrivals ?? {}).map(([to, from]) => [to, arrival(root.getElementById(to), root.getElementById(from))]),
@@ -822,30 +822,30 @@
     const pop = $("ui-ev-pop");
     if (!pop || !entry) return;
     const rows = [];
-    if (entry.runs?.length)
-      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Runs: " }), entry.runs.join(", ")));
+    if (entry.locators?.length)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Ref: " }), entry.locators.join("; ")));
+    if (entry.resolvedPath)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Resolved: " }), entry.resolvedPath));
+    if (entry.run)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Run: " }), entry.run));
     if (entry.commit)
       rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Commit: " }), entry.commit));
-    if (entry.metric)
-      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Metric: " }), entry.metric));
-    if (entry.split)
-      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Split: " }), entry.split));
-    if (entry.caveat)
-      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Caveat: " }), entry.caveat));
+    if (entry.command)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Command: " }), entry.command));
     if (entry.detail)
-      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Detail: " }), entry.detail));
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: entry.kind === "trim" ? "Trimmed: " : "Repro: " }), entry.detail.slice(0, 220)));
     const head = make(
       "div",
-      { className: `ev-pop-head ev-${entry.status || "verified"}` },
-      make("span", { className: "ev-pill", textContent: entry.status || "verified" }),
-      make("span", { className: "ev-target", textContent: `#${entry.id}` }),
+      { className: `ev-pop-head ev-${entry.status || "no-locator"}` },
+      make("span", { className: "ev-pill", textContent: entry.status || "no-locator" }),
+      make("span", { className: "ev-target", textContent: entry.target ? `#${entry.target}` : `#${entry.beat || entry.id}` }),
     );
     const hintText = extraCount > 0
       ? `Click to open in Evidence view (+${extraCount} more linked)`
       : "Click to open in Evidence view";
     pop.replaceChildren(
       head,
-      entry.claim ? make("div", { className: "ev-pop-claim", textContent: entry.claim }) : "",
+      entry.note ? make("div", { className: "ev-pop-claim", textContent: entry.note }) : "",
       ...rows,
       make("div", { className: "ev-pop-hint", textContent: hintText }),
     );
@@ -856,7 +856,7 @@
     pop.style.top = `${Math.max(8, y)}px`;
   };
 
-  function wireReview(root, leaveHost = root) {
+  function wireReview(root, leaveHost = root, slideBeatId = "") {
     if (!evidence.length) return;
     const addBacked = (el, id, first) => {
       const cur = (el.dataset.evBacked || "").split(" ").filter(Boolean);
@@ -866,14 +866,20 @@
       el.dataset.evBacked = cur.join(" ");
     };
     for (const entry of evidence) {
-      for (const el of root.querySelectorAll(`[data-ev='${CSS.escape(entry.id)}']`)) {
-        addBacked(el, entry.id, true);
-      }
+      if (slideBeatId && entry.beat && entry.beat !== slideBeatId) continue;
+      let matched = false;
       if (entry.domTarget) {
         const sels = `[id='${CSS.escape(entry.domTarget)}'], [data-part~='${CSS.escape(entry.domTarget)}']`;
         for (const el of root.querySelectorAll(sels)) {
-          addBacked(el, entry.id, false);
+          addBacked(el, entry.id, true);
+          matched = true;
         }
+      }
+      if (!matched && entry.beat) {
+        const pic = slideBeatId
+          ? root.querySelector(".picture")
+          : root.querySelector(`[id='${CSS.escape(entry.beat)}'] .picture`);
+        if (pic) addBacked(pic, entry.id, false);
       }
     }
     root.addEventListener("pointermove", (event) => {
@@ -928,6 +934,7 @@
   window.addEventListener("scroll", hideEvPop, { passive: true });
   document.addEventListener("keydown", hideEvPop);
 
+  const NEEDS_REPRO = new Set(["record-missing", "meta-md", "no-producer", "unresolved", "ambiguous"]);
   let evFilter = "all";
   let evQuery = "";
   const applyEvFilter = () => {
@@ -936,7 +943,10 @@
     for (const group of document.querySelectorAll("#ui-evidence .ev-group")) {
       let visible = 0;
       for (const card of group.querySelectorAll(".ev-card")) {
-        const okStatus = evFilter === "all" || card.dataset.status === evFilter;
+        const st = card.dataset.status;
+        const okStatus =
+          evFilter === "all" ||
+          (evFilter === "needs-repro" ? NEEDS_REPRO.has(st) : st === evFilter);
         const okText = !q || card.textContent.toLowerCase().includes(q);
         card.hidden = !(okStatus && okText);
         if (!card.hidden) visible++;
@@ -949,39 +959,39 @@
   };
 
   const makeEvCard = (item) => {
-    const st = item.status || "verified";
+    const st = item.status || "no-locator";
     const card = make("article", { className: `ev-card ev-${st}` });
     if (item.id) card.id = `ev-card-${item.id}`;
     card.dataset.status = st;
+    const headline =
+      item.note ||
+      item.claim ||
+      (item.locators?.length ? item.locators.join("; ") : item.raw || "(no locator)");
     const top = make(
       "div",
       { className: "ev-card-top" },
       make("span", { className: "ev-pill", textContent: st === "hypothesis" ? "[?] hypothesis" : st }),
-      item.id ? make("span", { className: "ev-target", textContent: `#${item.id}` }) : "",
-      make("span", { className: "ev-claim", textContent: item.claim || "(no claim text)" }),
+      item.target ? make("span", { className: "ev-target", textContent: `#${item.target}` }) : "",
+      make("span", { className: "ev-claim", textContent: headline }),
     );
     const meta = make("dl", { className: "ev-meta" });
     const addMeta = (label, node) => {
       if (!node) return;
       meta.append(make("dt", { textContent: label }), make("dd", {}, node));
     };
-    if (item.runs?.length) {
+    if (item.locators?.length) {
       const dd = make("span");
-      item.runs.forEach((r, i) => {
-        if (i) dd.append(", ");
+      item.locators.forEach((r, i) => {
+        if (i) dd.append("; ");
         dd.append(make("code", { textContent: r }));
       });
-      addMeta("Runs", dd);
+      addMeta("Locators", dd);
     }
+    if (item.resolvedPath) addMeta("Resolved", make("code", { textContent: item.resolvedPath }));
+    if (item.run) addMeta("Run", make("code", { textContent: item.run }));
     if (item.commit) addMeta("Commit", make("code", { textContent: item.commit }));
-    if (item.metric) addMeta("Metric", item.metric);
-    if (item.split) addMeta("Split", item.split);
-    if (item.caveat) addMeta("Caveat", item.caveat);
-    if (item.detail) addMeta("Trimmed detail", item.detail);
-    if (item.url) {
-      const a = make("a", { href: item.url, textContent: item.url, target: "_blank", rel: "noopener noreferrer" });
-      addMeta("Source", a);
-    }
+    if (item.command) addMeta("Command", make("code", { textContent: item.command }));
+    if (item.detail) addMeta(item.kind === "trim" ? "Trimmed detail" : "Reproduction", item.detail);
     card.append(top);
     if (meta.childElementCount) card.append(meta);
     return card;
@@ -992,7 +1002,7 @@
     holder.replaceChildren();
     const search = make("input", {
       type: "search",
-      placeholder: "Filter claims, runs, commits, caveats…",
+      placeholder: "Filter refs, runs, commits, repro, trims…",
       ariaLabel: "Filter evidence",
     });
     search.addEventListener("input", () => {
@@ -1002,8 +1012,10 @@
     const chips = make("div", { className: "ev-chips" });
     for (const [val, lbl] of [
       ["all", "All"],
-      ["verified", "Verified"],
-      ["caveat", "Caveat"],
+      ["run-record", "Run record"],
+      ["needs-repro", "Needs repro"],
+      ["repro", "Repro rider"],
+      ["trim", "Trimmed"],
       ["tbd", "TBD"],
       ["hypothesis", "[?] Hypothesis"],
     ]) {
