@@ -8,8 +8,10 @@
   const byId = new Map(beats.map((b) => [b.id, b]));
   const evById = new Map(evidence.map((e) => [e.id, e]));
   let reviewOn = false;
-  let skimOn = false;
-  const skimActive = () => skimOn && !document.body.classList.contains("bare");
+  const SPOT_MODES = ["full", "soft", "off"];
+  const SPOT_LABELS = { full: "Spotlight: Full", soft: "Spotlight: 50%", off: "Spotlight: Off" };
+  let spotMode = "full";
+  const effectiveSpot = () => (document.body.classList.contains("bare") ? "full" : spotMode);
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const alone = params.has("bare"); // the slide and nothing else, for pictures of it
@@ -102,9 +104,8 @@
       if (!play || calm.matches || document.hidden) return finish();
       const from = position;
       const began = performance.now();
-      const dur = seconds * 1000 * (skimActive() ? 0.2 : 1);
       const tick = (now) => {
-        const part = dur <= 0 ? 1 : Math.min(1, Math.max(0, now - began) / dur);
+        const part = Math.min(1, Math.max(0, now - began) / (seconds * 1000));
         if (part === 1) return finish();
         show(from + (goal - from) * (part * part * (3 - 2 * part)));
         running = requestAnimationFrame(tick);
@@ -172,13 +173,13 @@
           if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
             tok.animate(
               [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-              { duration: skimActive() ? 120 : 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+              { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
             );
           }
         } else {
           tok.animate([{ opacity: 0 }, { opacity: 1 }], {
-            duration: skimActive() ? 90 : 420,
-            delay: skimActive() ? 0 : 110,
+            duration: 420,
+            delay: 110,
             fill: "backwards",
           });
         }
@@ -320,7 +321,6 @@
     root.append(body);
     if (review) {
       if (reviewOn && !document.body.classList.contains("bare")) host.classList.add("review-mode");
-      if (skimActive()) host.classList.add("skim-mode");
       wireReview(root, host, beat.id);
     }
     const arrivals = new Map(
@@ -335,8 +335,11 @@
     ]);
     let fitted = false;
     const lightOf = (state) => {
-      if (!skimActive() || !review) return light[state];
-      if (state === "future") return { filter: "blur(2px)", opacity: "0.62" };
+      const mode = review ? effectiveSpot() : "full";
+      if (mode === "full") return light[state];
+      if (mode === "off") return { filter: "none", opacity: "1" };
+      // mode === "soft": blur off, dimming contrast halved toward 1.0
+      if (state === "future") return { filter: "none", opacity: "0.59" };
       if (state === "past" || state === "dim") return { filter: "none", opacity: "0.84" };
       return light[state];
     };
@@ -1040,28 +1043,31 @@
   const applyReviewClasses = () => {
     const isBare = document.body.classList.contains("bare");
     const active = reviewOn && !isBare;
-    const skim = skimActive();
+    const mode = effectiveSpot();
     document.body.classList.toggle("review-mode", active);
-    document.body.classList.toggle("skim-mode", skim);
+    document.body.classList.toggle("spot-soft", mode === "soft");
+    document.body.classList.toggle("spot-off", mode === "off");
     if (slides) {
       for (const s of slides) {
         s.slide.host.classList.toggle("review-mode", active);
-        s.slide.host.classList.toggle("skim-mode", skim);
         s.slide.relight(isBare);
       }
     }
     for (const host of document.querySelectorAll("#ui-clicks .slide")) {
       host.classList.toggle("review-mode", active);
-      host.classList.toggle("skim-mode", skim);
       host._relight?.(isBare);
     }
   };
 
-  const setSkim = (on) => {
-    skimOn = Boolean(on);
-    $("ui-skim")?.setAttribute("aria-pressed", String(skimOn));
+  const setSpotlight = (mode) => {
+    spotMode = SPOT_MODES.includes(mode) ? mode : "full";
+    const btn = $("ui-spotlight");
+    if (btn) {
+      btn.dataset.mode = spotMode;
+      btn.textContent = SPOT_LABELS[spotMode];
+    }
     applyReviewClasses();
-    setParam("skim", skimOn ? "on" : null);
+    setParam("spotlight", spotMode === "full" ? null : spotMode);
   };
 
   const setReview = (on) => {
@@ -1828,7 +1834,7 @@
     else scrollTo(0, 0);
     settledAt = scrollY;
     setParam("view", to === "read" ? null : to);
-    if ($("ui-skim")) $("ui-skim").hidden = to === "evidence" || to === "presenter";
+    if ($("ui-spotlight")) $("ui-spotlight").hidden = to === "evidence" || to === "presenter";
     updateReturnPill();
   }
 
@@ -1845,7 +1851,9 @@
   };
   document.querySelector("#ui-views .dismiss").addEventListener("click", () => nav(false));
   $("ui-views-show").addEventListener("click", () => nav(true));
-  $("ui-skim")?.addEventListener("click", () => setSkim(!skimOn));
+  $("ui-spotlight")?.addEventListener("click", () => {
+    setSpotlight(SPOT_MODES[(SPOT_MODES.indexOf(spotMode) + 1) % SPOT_MODES.length]);
+  });
   $("ui-review")?.addEventListener("click", () => setReview(!reviewOn));
   $("ui-present").addEventListener("click", () => {
     if (view !== "slides") Object.assign(at, scrolledTo());
@@ -1997,7 +2005,7 @@
   document.body.classList.toggle("nav-off", params.get("nav") === "off");
   bare(alone);
   if (params.get("review") === "on") setReview(true);
-  if (params.get("skim") === "on") setSkim(true);
+  if (SPOT_MODES.includes(params.get("spotlight"))) setSpotlight(params.get("spotlight"));
   const ready = show(views.includes(params.get("view")) ? params.get("view") : "read");
   window.talk = {
     ready,
@@ -2005,7 +2013,7 @@
     at,
     show,
     setReview,
-    setSkim,
+    setSpotlight,
     openPalette,
     closePalette,
     setSearchQuery,

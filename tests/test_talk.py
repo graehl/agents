@@ -2520,14 +2520,14 @@ asyncio.run(main())
 
 
 @pytest.mark.skipif(not BROWSERS, reason="chromium not installed")
-def test_skim_toggle_and_bottommost_note_scroll_sync(tmp_path):
+def test_spotlight_cycle_and_bottommost_note_scroll_sync(tmp_path):
     notes = "\n".join(
         f"- [Step {i} explains a detailed point with plenty of words so the right-side notes panel becomes scrollable in a compact window and tracks the bottommost visible note cleanly.]{{at='p{i}'}}"
         for i in range(1, 7)
     )
     items = "\n\n".join(f"[Item {i}]{{#p{i}}}" for i in range(1, 7))
     src = (
-        "---\ntitle: Skim & Scroll Demo\n---\n\n"
+        "---\ntitle: Spotlight & Scroll Demo\n---\n\n"
         f"# Long notes beat {{#long}}\n\n{items}\n\n{notes}\n\n<!-- ref: x -->\n"
     )
     md = tmp_path / "talk.md"
@@ -2555,33 +2555,35 @@ async def main():
         await page.goto(html_path.resolve().as_uri())
         await page.evaluate("window.talk.ready")
 
-        # 1. Skim toggle is off by default, visible in Reading & Slides, hidden in Evidence & Presenter
-        assert await page.locator("#ui-skim").is_visible()
-        assert await page.locator("#ui-skim").get_attribute("aria-pressed") == "false"
+        # 1. Spotlight 3-mode cycle starts at Full, visible in Reading & Slides, hidden in Evidence & Presenter
+        assert await page.locator("#ui-spotlight").is_visible()
+        assert await page.locator("#ui-spotlight").get_attribute("data-mode") == "full"
         await page.evaluate("window.talk.show('evidence')")
-        assert await page.locator("#ui-skim").is_hidden()
+        assert await page.locator("#ui-spotlight").is_hidden()
         await page.evaluate("window.talk.show('presenter')")
-        assert await page.locator("#ui-skim").is_hidden()
+        assert await page.locator("#ui-spotlight").is_hidden()
 
-        # 2. In Slides + notes on click 1: future item #t-p6 has heavy blur(18px); Skim softens it to blur(2px)
+        # 2. In Slides + notes on click 1: Full -> 50% (no blur, 0.59) -> Off (no blur, 1) -> Full
         await page.evaluate("window.talk.show('slides')")
         await page.evaluate("window.talk.go('long', 1)")
         await page.wait_for_timeout(320)
-        before = await page.evaluate('''() => {
+        get_p6 = '''() => {
             const s = document.querySelector('#ui-slides .slides section.present .slide');
             const el = s.shadowRoot.getElementById('t-p6');
             return {filter: el.style.filter, opacity: el.style.opacity};
-        }''')
-        assert "18px" in before["filter"] and before["opacity"] == "0.18", before
+        }'''
+        m_full = await page.evaluate(get_p6)
+        assert "18px" in m_full["filter"] and m_full["opacity"] == "0.18", m_full
 
-        await page.click("#ui-skim")
-        assert await page.locator("#ui-skim").get_attribute("aria-pressed") == "true"
-        after = await page.evaluate('''() => {
-            const s = document.querySelector('#ui-slides .slides section.present .slide');
-            const el = s.shadowRoot.getElementById('t-p6');
-            return {filter: el.style.filter, opacity: el.style.opacity};
-        }''')
-        assert "2px" in after["filter"] and after["opacity"] == "0.62", after
+        await page.click("#ui-spotlight")
+        assert await page.locator("#ui-spotlight").get_attribute("data-mode") == "soft"
+        m_soft = await page.evaluate(get_p6)
+        assert m_soft["filter"] == "none" and m_soft["opacity"] == "0.59", m_soft
+
+        await page.click("#ui-spotlight")
+        assert await page.locator("#ui-spotlight").get_attribute("data-mode") == "off"
+        m_off = await page.evaluate(get_p6)
+        assert m_off["filter"] == "none" and m_off["opacity"] == "1", m_off
 
         # 3. Bottommost-visible-note scroll trigger in #ui-panel-body advances slide step to last visible note
         await page.wait_for_timeout(320)
@@ -2603,21 +2605,18 @@ async def main():
         after_resize = await page.evaluate("window.talk.at.click")
         assert after_resize == at_top, (after_resize, at_top)
 
-        # 3c. Toggling Skim from Reading after visiting Slides does not throw
+        # 3c. Cycling Spotlight from Reading after visiting Slides does not throw
         await page.evaluate("window.talk.show('read')")
-        await page.click("#ui-skim")
-        await page.click("#ui-skim")
+        await page.click("#ui-spotlight")  # back to full
+        assert await page.locator("#ui-spotlight").get_attribute("data-mode") == "full"
+        await page.click("#ui-spotlight")  # soft
         await page.evaluate("window.talk.show('slides')")
         await page.evaluate("window.talk.go('long', 1)")
         await page.wait_for_timeout(120)
 
-        # 4. Bare/presenting mode restores full blur (never leaks Skim softening to audience)
-        await page.evaluate("document.body.classList.add('bare'); window.talk.setSkim(true)")
-        in_bare = await page.evaluate('''() => {
-            const s = document.querySelector('#ui-slides .slides section.present .slide');
-            const el = s.shadowRoot.getElementById('t-p6');
-            return {filter: el.style.filter, opacity: el.style.opacity};
-        }''')
+        # 4. Bare/presenting mode restores full blur (never leaks Spotlight softening to audience)
+        await page.evaluate("document.body.classList.add('bare'); window.talk.setSpotlight('off')")
+        in_bare = await page.evaluate(get_p6)
         assert "18px" in in_bare["filter"], in_bare
 
         await browser.close()

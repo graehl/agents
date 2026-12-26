@@ -456,7 +456,7 @@ CHROME = """
 <button type="button" data-view="evidence" title="Provenance, runs, caveats and open items by beat">Evidence</button>
 <button type="button" data-view="presenter" title="In-tab Presenter HUD (P); works even when popups are blocked">Presenter</button>
 <button type="button" id="ui-jump" title="Search slides, detours, and evidence (/ or Ctrl+K)">Jump (/)</button>
-<button type="button" id="ui-skim" aria-pressed="false" title="Soften upcoming blur/dimming and shorten step animations for fast proofreading">Skim</button>
+<button type="button" id="ui-spotlight" data-mode="full" title="Cycle defocus/blur & dimming: Full → 50% (no blur) → Off">Spotlight: Full</button>
 <button type="button" id="ui-review" aria-pressed="false" title="Show provenance popovers on hover and click to jump to Evidence">Review</button>
 <button type="button" id="ui-present" title="Slides here, your notes and the pace in a second window (S in the slides)">Present</button>
 <button type="button" class="dismiss" aria-label="Hide this bar" title="Hide this bar">×</button>
