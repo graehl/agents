@@ -3119,3 +3119,22 @@ Offline embedded font.
                 ]
             }
         )
+
+
+def test_pareto_rotated_y_axis_arrow_direction():
+    base = """
+form: pareto
+alt: Frontier
+x: {{label: Latency, better: lower}}
+y: {{label: Score, better: {y_better}}}
+rows:
+  - {{id: a, name: A, x: 10, y: 80, role: focus}}
+  - {{id: b, name: B, x: 20, y: 90, role: rival}}
+"""
+    higher = chart.draw(base.format(y_better="higher")).svg
+    lower = chart.draw(base.format(y_better="lower")).svg
+    # Inside rotate(-90), "Score →" points up (higher is better) and "← Score" points down (lower is better).
+    assert "Score →</text>" in higher
+    assert "↑</text>" not in higher
+    assert ">← Score</text>" in lower
+    assert "↓</text>" not in lower

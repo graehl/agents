@@ -1184,12 +1184,13 @@ def pareto(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[
             )
         )
     if y_ax.get("label"):
-        arrow = " ↓" if y_better == "lower" else " ↑"
+        # Inside rotate(-90) (reading bottom-to-top), "← " points down and " →" points up.
+        y_text = f"← {y_ax['label']}" if y_better == "lower" else f"{y_ax['label']} →"
         mid_y = (top + bottom) / 2
         out.append(
             f'<text x="34" y="{mid_y:.0f}" font-size="{SMALL}" text-anchor="middle" '
             f'transform="rotate(-90 34 {mid_y:.0f})" style="fill:var(--muted)">'
-            f"{escape(str(y_ax['label']) + arrow)}</text>"
+            f"{escape(y_text)}</text>"
         )
 
     # Budget lines & subtle feasible-region shading
