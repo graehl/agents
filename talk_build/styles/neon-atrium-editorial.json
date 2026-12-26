@@ -1,0 +1,128 @@
+{
+  "name": "Atrium Editorial",
+  "rationale": "Editorial serif gravitas for claims and book-grade serif speaker notes (Newsreader with explicit optical sizing: opsz 60 at 60px display, opsz 11 at 18px notes), paired with warm open-aperture Source Sans 3 for slide body/tables/UI, technical IBM Plex Sans for crisp small chart labels, and IBM Plex Mono for code.",
+  "fonts": [
+    {
+      "family": "Newsreader",
+      "file": "../fonts/newsreader-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 800"
+    },
+    {
+      "family": "Newsreader",
+      "file": "../fonts/newsreader-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "200 800"
+    },
+    {
+      "family": "Source Sans 3",
+      "file": "../fonts/source-sans-3-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Sans 3",
+      "file": "../fonts/source-sans-3-var-wght-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-500-normal.woff2",
+      "style": "normal",
+      "weight": "500"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Newsreader",
+        "Georgia",
+        "serif"
+      ],
+      "weight": "600",
+      "line_height": "1.08",
+      "letter_spacing": "-0.022em",
+      "variation": "'opsz' 60",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "body": {
+      "family": [
+        "Source Sans 3",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "scale": 0.98,
+      "line_height": "1.34",
+      "letter_spacing": "-0.005em",
+      "numeric": "tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "IBM Plex Sans",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.01em",
+      "numeric": "tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Newsreader",
+        "Georgia",
+        "serif"
+      ],
+      "size": "18px",
+      "line_height": "1.56",
+      "letter_spacing": "0em",
+      "variation": "'opsz' 11",
+      "numeric": "lining-nums",
+      "max_measure": "60ch"
+    },
+    "ui": {
+      "family": [
+        "Source Sans 3",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.005em"
+    },
+    "mono": {
+      "family": [
+        "IBM Plex Mono",
+        "ui-monospace",
+        "monospace"
+      ],
+      "scale": 0.92,
+      "line_height": "1.48"
+    }
+  }
+}

@@ -1,0 +1,175 @@
+{
+  "name": "Studio Draft (Bricolage + IBM Plex + Fira Math)",
+  "rationale": "Bricolage Grotesque display (opsz 48) paired with separately crafted static IBM Plex Sans (400/500/600/700) for even bold table spacing, static Atkinson Hyperlegible Next for crisp small chart labels, Fira Math (sans OpenType MATH) scaled to match body x-height, and static IBM Plex Serif notes.",
+  "fonts": [
+    {
+      "family": "Bricolage Grotesque",
+      "file": "../fonts/bricolage-grotesque-var-wdth-normal.woff2",
+      "style": "normal",
+      "weight": "200 800"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-400-italic.woff2",
+      "style": "italic",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-500-normal.woff2",
+      "style": "normal",
+      "weight": "500"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "Atkinson Hyperlegible Next",
+      "file": "../fonts/atkinson-hyperlegible-next-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "Atkinson Hyperlegible Next",
+      "file": "../fonts/atkinson-hyperlegible-next-static-500-normal.woff2",
+      "style": "normal",
+      "weight": "500"
+    },
+    {
+      "family": "Atkinson Hyperlegible Next",
+      "file": "../fonts/atkinson-hyperlegible-next-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Atkinson Hyperlegible Next",
+      "file": "../fonts/atkinson-hyperlegible-next-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-400-italic.woff2",
+      "style": "italic",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Fira Math",
+      "file": "../fonts/fira-math-static-400-normal.otf",
+      "style": "normal",
+      "weight": "400"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Bricolage Grotesque",
+        "sans-serif"
+      ],
+      "weight": "700",
+      "letter_spacing": "-0.014em",
+      "line_height": "1.06",
+      "variation": "'opsz' 48, 'wdth' 100",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "body": {
+      "family": [
+        "IBM Plex Sans",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "letter_spacing": "-0.005em",
+      "line_height": "1.34",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "Atkinson Hyperlegible Next",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.005em",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "math": {
+      "family": [
+        "Fira Math",
+        "Talk Math",
+        "math"
+      ],
+      "scale": 1.06
+    },
+    "notes": {
+      "family": [
+        "IBM Plex Serif",
+        "Georgia",
+        "serif"
+      ],
+      "weight": "400",
+      "size": "17.5px",
+      "line_height": "1.56",
+      "max_measure": "58ch",
+      "numeric": "lining-nums proportional-nums"
+    },
+    "ui": {
+      "family": [
+        "IBM Plex Sans",
+        "sans-serif"
+      ],
+      "weight": "500",
+      "letter_spacing": "-0.004em"
+    },
+    "mono": {
+      "family": [
+        "IBM Plex Mono",
+        "monospace"
+      ],
+      "weight": "400",
+      "scale": 1.05
+    }
+  }
+}

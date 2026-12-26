@@ -1,0 +1,108 @@
+{
+  "name": "Engineering Drawing",
+  "rationale": "One superfamily in four cuts: Plex Sans for slides, its narrower width for chart labels, Plex Serif for notes and Plex Mono for code. All share one skeleton, so sans, serif and code sit side by side without a change of voice; semibold titles keep the tone precise instead of loud.",
+  "fonts": [
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-var-wdth-normal.woff2",
+      "style": "normal",
+      "weight": "100 700"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-400-italic.woff2",
+      "style": "italic",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "IBM Plex Sans",
+        "Inter",
+        "sans-serif"
+      ],
+      "weight": "600",
+      "letter_spacing": "-0.022em",
+      "line_height": "1.08",
+      "variation": "'wdth' 100"
+    },
+    "body": {
+      "family": [
+        "IBM Plex Sans",
+        "Inter",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "line_height": "1.34",
+      "letter_spacing": "-0.004em"
+    },
+    "chart": {
+      "family": [
+        "IBM Plex Sans",
+        "Inter",
+        "sans-serif"
+      ],
+      "letter_spacing": "0.004em",
+      "variation": "'wdth' 90",
+      "numeric": "tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "IBM Plex Serif",
+        "Georgia",
+        "serif"
+      ],
+      "size": "17px",
+      "line_height": "1.54",
+      "letter_spacing": "-0.003em",
+      "max_measure": "60ch"
+    },
+    "ui": {
+      "family": [
+        "IBM Plex Sans",
+        "Inter",
+        "sans-serif"
+      ],
+      "letter_spacing": "0em"
+    },
+    "mono": {
+      "family": [
+        "IBM Plex Mono",
+        "monospace"
+      ],
+      "scale": 1.08,
+      "line_height": "1.46"
+    }
+  }
+}

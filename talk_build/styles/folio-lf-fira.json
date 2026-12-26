@@ -1,0 +1,148 @@
+{
+  "name": "Folio + Libre Franklin + Fira Math",
+  "rationale": "Exact Astra Folio display (Fraunces w585, opsz 42, SOFT 24, WONK 1, scale 1.07), notes (Source Serif 4 opsz 15) and mono (Source Code Pro), with static Libre Franklin (400/500/600/700) for body/chart/UI and Fira Math (\u00d71.06) for card/slide formulas.",
+  "fonts": [
+    {
+      "family": "Fraunces",
+      "file": "../fonts/fraunces-var-full-normal.woff2",
+      "style": "normal",
+      "weight": "100 900"
+    },
+    {
+      "family": "Fraunces",
+      "file": "../fonts/fraunces-var-full-italic.woff2",
+      "style": "italic",
+      "weight": "100 900"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-400-italic.woff2",
+      "style": "italic",
+      "weight": "400"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-500-normal.woff2",
+      "style": "normal",
+      "weight": "500"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Code Pro",
+      "file": "../fonts/source-code-pro-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Code Pro",
+      "file": "../fonts/source-code-pro-var-wght-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "Fira Math",
+      "file": "../fonts/fira-math-static-400-normal.otf",
+      "style": "normal",
+      "weight": "400"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Fraunces",
+        "serif"
+      ],
+      "weight": "585",
+      "letter_spacing": "-0.014em",
+      "line_height": "1.07",
+      "variation": "'opsz' 42, 'SOFT' 24, 'WONK' 1",
+      "scale": 1.07
+    },
+    "body": {
+      "family": [
+        "Libre Franklin",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "letter_spacing": "-0.004em",
+      "line_height": "1.29",
+      "numeric": "lining-nums tabular-nums",
+      "scale": 0.99
+    },
+    "chart": {
+      "family": [
+        "Libre Franklin",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.010em",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Source Serif 4",
+        "serif"
+      ],
+      "weight": "415",
+      "letter_spacing": "-0.003em",
+      "size": "17.5px",
+      "line_height": "1.55",
+      "variation": "'opsz' 15",
+      "max_measure": "58ch",
+      "numeric": "lining-nums proportional-nums"
+    },
+    "ui": {
+      "family": [
+        "Libre Franklin",
+        "sans-serif"
+      ],
+      "weight": "500"
+    },
+    "mono": {
+      "family": [
+        "Source Code Pro",
+        "monospace"
+      ],
+      "weight": "510",
+      "letter_spacing": "-0.012em",
+      "scale": 1.12,
+      "line_height": "1.42"
+    },
+    "math": {
+      "family": [
+        "Fira Math",
+        "Talk Math",
+        "math"
+      ],
+      "scale": 1.06
+    }
+  }
+}

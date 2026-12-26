@@ -1,0 +1,161 @@
+{
+  "name": "Swiss Lab (Instrument Sans + Fira Sans + Fira Math)",
+  "rationale": "Static Instrument Sans 700 headlines paired with separately crafted static Fira Sans (400/500/600/700) across body and charts so Fira Math is a literal native family match in the equation card, anchored by static Source Serif 4 speaker notes and static JetBrains Mono.",
+  "fonts": [
+    {
+      "family": "Instrument Sans",
+      "file": "../fonts/instrument-sans-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Instrument Sans",
+      "file": "../fonts/instrument-sans-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "Fira Sans",
+      "file": "../fonts/fira-sans-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "Fira Sans",
+      "file": "../fonts/fira-sans-static-400-italic.woff2",
+      "style": "italic",
+      "weight": "400"
+    },
+    {
+      "family": "Fira Sans",
+      "file": "../fonts/fira-sans-static-500-normal.woff2",
+      "style": "normal",
+      "weight": "500"
+    },
+    {
+      "family": "Fira Sans",
+      "file": "../fonts/fira-sans-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Fira Sans",
+      "file": "../fonts/fira-sans-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-static-400-italic.woff2",
+      "style": "italic",
+      "weight": "400"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-static-500-normal.woff2",
+      "style": "normal",
+      "weight": "500"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Fira Math",
+      "file": "../fonts/fira-math-static-400-normal.otf",
+      "style": "normal",
+      "weight": "400"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Instrument Sans",
+        "sans-serif"
+      ],
+      "weight": "700",
+      "letter_spacing": "-0.020em",
+      "line_height": "1.08",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "body": {
+      "family": [
+        "Fira Sans",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "letter_spacing": "-0.004em",
+      "line_height": "1.34",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "Fira Sans",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.004em",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "math": {
+      "family": [
+        "Fira Math",
+        "Talk Math",
+        "math"
+      ],
+      "scale": 1.06
+    },
+    "notes": {
+      "family": [
+        "Source Serif 4",
+        "Georgia",
+        "serif"
+      ],
+      "weight": "400",
+      "size": "17.5px",
+      "line_height": "1.56",
+      "max_measure": "58ch",
+      "numeric": "lining-nums proportional-nums"
+    },
+    "ui": {
+      "family": [
+        "Fira Sans",
+        "sans-serif"
+      ],
+      "weight": "500"
+    },
+    "mono": {
+      "family": [
+        "JetBrains Mono",
+        "monospace"
+      ],
+      "weight": "400",
+      "scale": 1.02
+    }
+  }
+}

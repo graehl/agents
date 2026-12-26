@@ -1,0 +1,98 @@
+{
+  "name": "Morning Edition",
+  "rationale": "A newspaper pairing: Newsreader headlines over Libre Franklin, a news-gothic workhorse for slide text, tables and charts. Newsreader returns in the notes at its small optical size, where strokes are sturdier and spacing looser, so the serif voice that opens the slide also narrates it. Its hairline minus and multiplication signs are swapped for Franklin's sturdier ones so figures like \u221248% and 1.1\u00d7 hold up from the back row.",
+  "fonts": [
+    {
+      "family": "Newsreader",
+      "file": "../fonts/newsreader-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 800",
+      "unicode_range": "U+0000-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122"
+    },
+    {
+      "family": "Newsreader",
+      "file": "../fonts/newsreader-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "200 800",
+      "unicode_range": "U+0000-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "100 900"
+    },
+    {
+      "family": "Source Code Pro",
+      "file": "../fonts/source-code-pro-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Newsreader",
+        "Libre Franklin",
+        "Georgia",
+        "serif"
+      ],
+      "weight": "650",
+      "scale": 1.04,
+      "letter_spacing": "-0.018em",
+      "line_height": "1.06",
+      "variation": "'opsz' 44",
+      "numeric": "lining-nums"
+    },
+    "body": {
+      "family": [
+        "Libre Franklin",
+        "Inter",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "scale": 0.98,
+      "line_height": "1.36",
+      "letter_spacing": "-0.003em"
+    },
+    "chart": {
+      "family": [
+        "Libre Franklin",
+        "Inter",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.012em",
+      "numeric": "tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Newsreader",
+        "Libre Franklin",
+        "Georgia",
+        "serif"
+      ],
+      "weight": "420",
+      "size": "18px",
+      "line_height": "1.5",
+      "letter_spacing": "0em",
+      "variation": "'opsz' 13",
+      "max_measure": "60ch"
+    },
+    "ui": {
+      "family": [
+        "Libre Franklin",
+        "Inter",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.003em"
+    },
+    "mono": {
+      "family": [
+        "Source Code Pro",
+        "monospace"
+      ],
+      "scale": 1.1,
+      "line_height": "1.48"
+    }
+  }
+}

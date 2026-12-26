@@ -2863,3 +2863,168 @@ def test_typography_benchmark_fixture_clean():
     bench = REPO / "talk_build/typography_bench/talk.md"
     talk = deck.load(bench)
     assert check.problems(talk) == []
+
+
+def test_style_presets_default_frontmatter_and_bloat_trim(tmp_path: Path):
+    from talk_build import typography
+
+    styles = typography.available_styles()
+    assert len(styles) >= 22
+    assert "folio-lf" in styles
+    assert "inter" in styles
+    assert "folio-lf-fira" in styles
+    assert "opus-engineering-drawing" in styles
+
+    # Every saved preset loads cleanly and embeds zero remote refs
+    bench = deck.load(REPO / "talk_build/typography_bench/talk.md")
+    for name in styles:
+        t = typography.load(name)
+        assert t.source_path and t.source_path.is_file()
+        assert all(f.file.is_file() for f in t.fonts)
+        page_css = typography.css(t, target="page", html="<p>plain</p>")
+        assert "http://" not in page_css and "https://" not in page_css
+
+    # Default render uses folio-lf, skips Inter, skips unused Fraunces italic
+    default_html = render.page(bench)
+    assert 'font-family:"Fraunces"' in default_html
+    assert 'font-family:"Libre Franklin"' in default_html
+    assert 'font-family:"Source Serif 4"' in default_html
+    assert 'font-family: "Inter"' not in default_html
+    assert 'font-family:"Fraunces";font-style:italic' not in default_html
+
+    # Frontmatter `style: inter` restores stock Inter cleanly
+    inter_src = tmp_path / "inter.md"
+    inter_src.write_text(
+        """---
+title: Stock Inter
+style: inter
+---
+
+# One slide {#one}
+
+::: {.card #c}
+Plain slide.
+:::
+
+- [Plain slide.]{at="c"}
+
+<!-- ref: test -->
+"""
+    )
+    inter_html = render.page(deck.load(inter_src))
+    assert 'font-family: "Inter"' in inter_html
+    assert 'font-family:"Fraunces"' not in inter_html
+
+    # Frontmatter `style: ./custom.json` resolves relative to talk.md
+    (tmp_path / "custom.json").write_text(
+        json.dumps(
+            {
+                "name": "Local Custom",
+                "notes": {"family": ["Georgia", "serif"], "size": "18px"},
+            }
+        )
+    )
+    rel_src = tmp_path / "rel.md"
+    rel_src.write_text(
+        """---
+title: Relative Style
+style: ./custom.json
+---
+
+# One slide {#one}
+
+::: {.card #c}
+Plain slide.
+:::
+
+- [Plain slide.]{at="c"}
+
+<!-- ref: test -->
+"""
+    )
+    rel_talk = deck.load(rel_src)
+    assert rel_talk.typography is not None
+    assert rel_talk.typography.name == "Local Custom"
+    rel_html = render.page(rel_talk)
+    assert "--font-notes:Georgia, serif" in rel_html
+    # Partial style falls back to Inter for unspecified sans roles
+    assert 'font-family: "Inter"' in rel_html
+
+    # Setting both style: and typography: in frontmatter is rejected
+    both_src = tmp_path / "both.md"
+    both_src.write_text(
+        """---
+title: Conflict
+style: inter
+typography: folio-lf
+---
+
+# One {#one}
+
+- [Hi.]{}
+"""
+    )
+    with pytest.raises(deck.DeckError, match="not both"):
+        deck.load(both_src)
+
+    # CLI --style alias works with bare preset name
+    out_dir = tmp_path / "cli-style"
+    done = subprocess.run(
+        [
+            str(REPO / "scripts/talk"),
+            "build",
+            str(inter_src),
+            "--style",
+            "folio-lf",
+            "--out",
+            str(out_dir),
+            "--no-commentary",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    cli_html = (out_dir / "talk.html").read_text()
+    assert 'font-family:"Fraunces"' in cli_html
+    assert 'font-family: "Inter"' not in cli_html
+
+    # Display italic is embedded when detour <summary> or .big contains <em>
+    folio = typography.load("folio-lf")
+    css_detour_em = typography.css(
+        folio, target="page", html="<summary>A <em>slanted</em> detour</summary>"
+    )
+    assert 'font-family:"Fraunces";font-style:italic' in css_detour_em
+    css_big_em = typography.css(
+        folio, target="page", html='<span class="big">Big <em>word</em></span>'
+    )
+    assert 'font-family:"Fraunces";font-style:italic' in css_big_em
+    # Table bars (<i class="bar">) do NOT trigger body/notes italic embedding
+    css_bars_only = typography.css(
+        folio, target="page", html='<i class="bar" style="width:50%"></i>'
+    )
+    assert 'font-family:"Source Serif 4";font-style:italic' not in css_bars_only
+    # Podium speaker window (.speaker .script .notes) is not shrunk by notes.size
+    assert ".speaker .script .notes{font-size:17.5px}" not in css_bars_only
+
+    # Unstyled build records default folio-lf style and fonts in receipt
+    unstyled_src = tmp_path / "unstyled.md"
+    unstyled_src.write_text(
+        "---\ntitle: Unstyled\n---\n\n# One {#one}\n\n- [Hi.]{}\n\n<!-- ref: test -->\n"
+    )
+    unstyled_out = tmp_path / "unstyled-out"
+    done2 = subprocess.run(
+        [
+            str(REPO / "scripts/talk"),
+            "build",
+            str(unstyled_src),
+            "--out",
+            str(unstyled_out),
+            "--no-commentary",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert done2.returncode == 0, done2.stderr
+    rec2 = json.loads((unstyled_out / "talk.receipt.json").read_text())
+    assert "Folio + Libre Franklin" in rec2["style"]
+    assert [i["path"] for i in rec2["inputs"]] == ["unstyled.md"]

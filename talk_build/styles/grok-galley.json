@@ -1,0 +1,88 @@
+{
+  "name": "Galley",
+  "rationale": "Source Serif 4 is the voice of the slide and the speaker: opsz 60 for titles and KPI figures, opsz 16 for the notes rail, so the same serif is cut for each size instead of one master stretched. Source Sans 3 does body, tables, charts, and UI \u2014 its figures are tabular already, and chart tracking stays slightly open so 30px labels survive being scaled down. Source Code Pro keeps code in the family.",
+  "fonts": [
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Sans 3",
+      "file": "../fonts/source-sans-3-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Code Pro",
+      "file": "../fonts/source-code-pro-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Source Serif 4",
+        "serif"
+      ],
+      "weight": "700",
+      "scale": 1.05,
+      "line_height": "1.05",
+      "letter_spacing": "-0.014em",
+      "variation": "'opsz' 60, 'wght' 700",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "body": {
+      "family": [
+        "Source Sans 3",
+        "sans-serif"
+      ],
+      "weight": "460",
+      "scale": 1.0,
+      "line_height": "1.32",
+      "letter_spacing": "-0.008em",
+      "numeric": "tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "Source Sans 3",
+        "sans-serif"
+      ],
+      "weight": "540",
+      "letter_spacing": "0em",
+      "numeric": "tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Source Serif 4",
+        "serif"
+      ],
+      "weight": "480",
+      "size": "17.5px",
+      "line_height": "1.56",
+      "letter_spacing": "0.002em",
+      "variation": "'opsz' 16",
+      "numeric": "lining-nums proportional-nums",
+      "max_measure": "64ch"
+    },
+    "ui": {
+      "family": [
+        "Source Sans 3",
+        "sans-serif"
+      ],
+      "weight": "520",
+      "letter_spacing": "-0.004em"
+    },
+    "mono": {
+      "family": [
+        "Source Code Pro",
+        "monospace"
+      ],
+      "weight": "450",
+      "scale": 0.92,
+      "line_height": "1.46"
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "name": "Inter (Stock Baseline)",
+  "rationale": "Original talk_build baseline: variable Inter across all sans roles, system monospace, and STIX Two Math.",
+  "fonts": [],
+  "roles": {
+    "display": {
+      "family": [
+        "Inter",
+        "Helvetica Neue",
+        "Arial",
+        "Liberation Sans",
+        "sans-serif"
+      ]
+    },
+    "body": {
+      "family": [
+        "Inter",
+        "Helvetica Neue",
+        "Arial",
+        "Liberation Sans",
+        "sans-serif"
+      ]
+    },
+    "chart": {
+      "family": [
+        "Inter",
+        "Helvetica Neue",
+        "Arial",
+        "Liberation Sans",
+        "sans-serif"
+      ]
+    },
+    "notes": {
+      "family": [
+        "Inter",
+        "Helvetica Neue",
+        "Arial",
+        "Liberation Sans",
+        "sans-serif"
+      ]
+    },
+    "ui": {
+      "family": [
+        "Inter",
+        "Helvetica Neue",
+        "Arial",
+        "Liberation Sans",
+        "sans-serif"
+      ]
+    },
+    "mono": {
+      "family": [
+        "ui-monospace",
+        "SFMono-Regular",
+        "Menlo",
+        "Consolas",
+        "monospace"
+      ]
+    },
+    "math": {
+      "family": [
+        "Talk Math",
+        "math"
+      ]
+    }
+  }
+}

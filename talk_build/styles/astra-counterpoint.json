@@ -1,0 +1,106 @@
+{
+  "name": "Counterpoint",
+  "rationale": "Bricolage Grotesque gives the headline a broad, playful rhythm. Its small optical cut and tabular figures keep the chart compact, while Literata\u2019s serifs tie the table and speaker notes to the equations. JetBrains Mono makes the zero in the threshold unmistakable.",
+  "fonts": [
+    {
+      "family": "Bricolage Grotesque",
+      "file": "../fonts/bricolage-grotesque-var-wdth-normal.woff2",
+      "style": "normal",
+      "weight": "200 800"
+    },
+    {
+      "family": "Literata",
+      "file": "../fonts/literata-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Literata",
+      "file": "../fonts/literata-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "100 800"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-var-wght-italic.woff2",
+      "style": "italic",
+      "weight": "100 800"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Bricolage Grotesque",
+        "sans-serif"
+      ],
+      "weight": "610",
+      "letter_spacing": "-0.008em",
+      "scale": 1.07,
+      "line_height": "1.06",
+      "variation": "'opsz' 40, 'wdth' 100",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "body": {
+      "family": [
+        "Literata",
+        "serif"
+      ],
+      "weight": "415",
+      "letter_spacing": "0em",
+      "scale": 0.975,
+      "line_height": "1.3",
+      "variation": "'opsz' 22",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "Bricolage Grotesque",
+        "sans-serif"
+      ],
+      "weight": "450",
+      "letter_spacing": "0.003em",
+      "variation": "'opsz' 12, 'wdth' 94",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Literata",
+        "serif"
+      ],
+      "weight": "405",
+      "letter_spacing": "0em",
+      "size": "17.3px",
+      "line_height": "1.54",
+      "variation": "'opsz' 12",
+      "max_measure": "58ch",
+      "numeric": "lining-nums proportional-nums"
+    },
+    "ui": {
+      "family": [
+        "Bricolage Grotesque",
+        "sans-serif"
+      ],
+      "weight": "505",
+      "letter_spacing": "0.002em",
+      "variation": "'opsz' 12, 'wdth' 98",
+      "line_height": "1.16"
+    },
+    "mono": {
+      "family": [
+        "JetBrains Mono",
+        "monospace"
+      ],
+      "weight": "475",
+      "letter_spacing": "-0.02em",
+      "scale": 1.1,
+      "line_height": "1.45",
+      "features": "'calt' 0"
+    }
+  }
+}

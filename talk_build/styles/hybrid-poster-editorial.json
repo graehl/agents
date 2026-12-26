@@ -1,0 +1,150 @@
+{
+  "name": "Poster Editorial (Bricolage + Libre Franklin + Fira Math)",
+  "rationale": "Bricolage Grotesque display (opsz 48) paired with separately crafted static Libre Franklin (400/500/600/700) across body and medium-size chart labels, Fira Math for clear equations, and static IBM Plex Serif speaker notes.",
+  "fonts": [
+    {
+      "family": "Bricolage Grotesque",
+      "file": "../fonts/bricolage-grotesque-var-wdth-normal.woff2",
+      "style": "normal",
+      "weight": "200 800"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-400-italic.woff2",
+      "style": "italic",
+      "weight": "400"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-500-normal.woff2",
+      "style": "normal",
+      "weight": "500"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Libre Franklin",
+      "file": "../fonts/libre-franklin-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-400-italic.woff2",
+      "style": "italic",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "Fira Math",
+      "file": "../fonts/fira-math-static-400-normal.otf",
+      "style": "normal",
+      "weight": "400"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Bricolage Grotesque",
+        "sans-serif"
+      ],
+      "weight": "700",
+      "letter_spacing": "-0.014em",
+      "line_height": "1.06",
+      "variation": "'opsz' 48, 'wdth' 100",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "body": {
+      "family": [
+        "Libre Franklin",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "letter_spacing": "-0.004em",
+      "line_height": "1.34",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "Libre Franklin",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.010em",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "math": {
+      "family": [
+        "Fira Math",
+        "Talk Math",
+        "math"
+      ],
+      "scale": 1.06
+    },
+    "notes": {
+      "family": [
+        "IBM Plex Serif",
+        "Georgia",
+        "serif"
+      ],
+      "weight": "400",
+      "size": "17.5px",
+      "line_height": "1.56",
+      "max_measure": "58ch",
+      "numeric": "lining-nums proportional-nums"
+    },
+    "ui": {
+      "family": [
+        "Libre Franklin",
+        "sans-serif"
+      ],
+      "weight": "500"
+    },
+    "mono": {
+      "family": [
+        "IBM Plex Mono",
+        "monospace"
+      ],
+      "weight": "400",
+      "scale": 1.05
+    }
+  }
+}

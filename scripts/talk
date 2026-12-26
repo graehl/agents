@@ -87,7 +87,7 @@ def load_typography(args) -> typography.Typography | None:
         die(f"{raw}: {error}", ExitCode.DATA)
 
 
-def inputs(talk: deck.Deck) -> list[Path]:
+def inputs(talk: deck.Deck, typo: typography.Typography | None = None) -> list[Path]:
     figures = [
         f.src
         for b in talk.beats
@@ -102,11 +102,18 @@ def inputs(talk: deck.Deck) -> list[Path]:
         )
         if p.is_file()
     ]
+    active_typo = (
+        typo
+        if typo is not None
+        else (talk.typography if talk.typography is not None else typography.default())
+    )
     typo_files: list[Path] = []
-    if talk.typography is not None:
-        if talk.typography.source_path and talk.typography.source_path.is_file():
-            typo_files.append(talk.typography.source_path)
-        typo_files += [f.file for f in talk.typography.fonts if f.file.is_file()]
+    if active_typo.source_path and active_typo.source_path.is_file():
+        if typography.STYLES_DIR not in active_typo.source_path.parents:
+            typo_files.append(active_typo.source_path)
+    for f in active_typo.fonts:
+        if f.file.is_file() and typography.FONTS_DIR not in f.file.parents:
+            typo_files.append(f.file)
     return [talk.path, *riders, *dict.fromkeys([*figures, *typo_files])]
 
 
@@ -176,21 +183,14 @@ def build(
     found = check.problems(talk)
     if errors(found):
         die(f"not built:\n{lines(errors(found))}", ExitCode.DATA)
+    active_typo = (
+        typo
+        if typo is not None
+        else (talk.typography if talk.typography is not None else typography.default())
+    )
     base = talk.path.parent
     sources = [identity(talk.path, base, talk.text.encode())]
-    sources += [identity(p, base) for p in inputs(talk)[1:]]
-    active_typo = typo if typo is not None else talk.typography
-    if typo is not None:
-        extra_paths = [
-            *(p for p in (typo.source_path,) if p and p.is_file()),
-            *(f.file for f in typo.fonts if f.file.is_file()),
-        ]
-        seen = {item["path"] for item in sources}
-        for p in dict.fromkeys(extra_paths):
-            rec = identity(p, base)
-            if rec["path"] not in seen:
-                sources.append(rec)
-                seen.add(rec["path"])
+    sources += [identity(p, base) for p in inputs(talk, typo=active_typo)[1:]]
     target_dir = out_dir(talk, out)
     page, page_new = target_dir / "talk.html", target_dir / ".talk.html"
     try:
@@ -209,6 +209,7 @@ def build(
     receipt = {
         "schema": "talk/v1",
         "source": str(talk.path),
+        "style": active_typo.name or typography.DEFAULT_STYLE,
         "inputs": sources,
         "page": identity(page, base),
         "problems": found,
@@ -348,9 +349,10 @@ def build_parser():
             )
         if name in ("build", "shots"):
             p.add_argument(
+                "--style",
                 "--typography",
-                type=Path,
-                help="JSON or YAML typography configuration file (overrides frontmatter).",
+                dest="typography",
+                help="Built-in style preset name (e.g. folio-lf, inter) or JSON/YAML style file (overrides frontmatter).",
             )
             p.add_argument(
                 "--out",

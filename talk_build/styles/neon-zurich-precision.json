@@ -1,0 +1,120 @@
+{
+  "name": "Zurich Precision",
+  "rationale": "Sculpted Swiss neo-grotesk display (Instrument Sans) for authoritative titles and KPIs, IBM Plex Sans for structured tables and cards, Atkinson Hyperlegible Next specifically for small chart labels and axis numerals (engineered for distance disambiguation of 0/8/9/1/%), and Source Serif 4 pinned to its small-text optical cut (opsz 10) for fatigue-free serif speaker notes.",
+  "fonts": [
+    {
+      "family": "Instrument Sans",
+      "file": "../fonts/instrument-sans-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "400 700"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-500-normal.woff2",
+      "style": "normal",
+      "weight": "500"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    },
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "Atkinson Hyperlegible Next",
+      "file": "../fonts/atkinson-hyperlegible-next-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "200 800"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "100 800"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Instrument Sans",
+        "sans-serif"
+      ],
+      "weight": "700",
+      "line_height": "1.08",
+      "letter_spacing": "-0.020em",
+      "numeric": "tabular-nums"
+    },
+    "body": {
+      "family": [
+        "IBM Plex Sans",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "scale": 0.98,
+      "line_height": "1.35",
+      "letter_spacing": "-0.006em",
+      "numeric": "tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "Atkinson Hyperlegible Next",
+        "sans-serif"
+      ],
+      "letter_spacing": "0em",
+      "numeric": "tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Source Serif 4",
+        "Georgia",
+        "serif"
+      ],
+      "size": "17.5px",
+      "line_height": "1.58",
+      "letter_spacing": "0em",
+      "variation": "'opsz' 10",
+      "numeric": "lining-nums",
+      "max_measure": "62ch"
+    },
+    "ui": {
+      "family": [
+        "Instrument Sans",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.01em"
+    },
+    "mono": {
+      "family": [
+        "JetBrains Mono",
+        "ui-monospace",
+        "monospace"
+      ],
+      "scale": 0.92,
+      "line_height": "1.48"
+    }
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "name": "Nordic Modernist",
+  "rationale": "Expressive humanist-grotesk display (Bricolage Grotesque at opsz 72, wdth 96) gives slides unmistakable keynote character without losing scientific discipline; DM Sans scales optically from body (opsz 18) down to sturdy small-size chart labels (opsz 9); and TypeTogether's Literata (opsz 11) delivers effortlessly scannable screen-native serif speaker notes.",
+  "fonts": [
+    {
+      "family": "Bricolage Grotesque",
+      "file": "../fonts/bricolage-grotesque-var-wdth-normal.woff2",
+      "style": "normal",
+      "weight": "200 800"
+    },
+    {
+      "family": "DM Sans",
+      "file": "../fonts/dm-sans-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "100 1000"
+    },
+    {
+      "family": "DM Sans",
+      "file": "../fonts/dm-sans-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "100 1000"
+    },
+    {
+      "family": "Literata",
+      "file": "../fonts/literata-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Literata",
+      "file": "../fonts/literata-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "100 800"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Bricolage Grotesque",
+        "sans-serif"
+      ],
+      "weight": "700",
+      "line_height": "1.08",
+      "letter_spacing": "-0.020em",
+      "variation": "'opsz' 72, 'wdth' 98",
+      "numeric": "tabular-nums"
+    },
+    "body": {
+      "family": [
+        "DM Sans",
+        "sans-serif"
+      ],
+      "weight": "400",
+      "scale": 0.99,
+      "line_height": "1.35",
+      "letter_spacing": "-0.008em",
+      "variation": "'opsz' 18",
+      "numeric": "tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "DM Sans",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.022em",
+      "variation": "'opsz' 9",
+      "numeric": "tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Literata",
+        "Georgia",
+        "serif"
+      ],
+      "size": "17px",
+      "line_height": "1.58",
+      "letter_spacing": "0em",
+      "variation": "'opsz' 11",
+      "numeric": "lining-nums",
+      "max_measure": "60ch"
+    },
+    "ui": {
+      "family": [
+        "DM Sans",
+        "sans-serif"
+      ],
+      "letter_spacing": "-0.005em",
+      "variation": "'opsz' 14"
+    },
+    "mono": {
+      "family": [
+        "JetBrains Mono",
+        "ui-monospace",
+        "monospace"
+      ],
+      "scale": 0.92,
+      "line_height": "1.48"
+    }
+  }
+}

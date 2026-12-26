@@ -596,10 +596,12 @@ def load(path: Path) -> Deck:
         ev_entries = evidence.collect(path, beats)
     except evidence.EvidenceError as error:
         raise DeckError(str(error)) from error
+    has_style = "style" in tree["meta"]
+    has_typo = "typography" in tree["meta"]
+    if has_style and has_typo:
+        raise DeckError("frontmatter: use either style: or typography:, not both")
     typo = (
-        _frontmatter_typography(text, path.parent)
-        if "typography" in tree["meta"]
-        else None
+        _frontmatter_typography(text, path.parent) if (has_style or has_typo) else None
     )
     return Deck(
         path,
@@ -614,22 +616,23 @@ def load(path: Path) -> Deck:
 
 
 def _frontmatter_typography(text: str, base_dir: Path) -> typography.Typography | None:
-    """Parse optional `typography:` YAML block or path from leading frontmatter."""
+    """Parse optional `style:` (or `typography:` alias) from leading frontmatter."""
     m = re.match(r"\A\s*---\s*\n(.*?)\n(?:---|\.\.\.)\s*(?:\n|\Z)", text, re.S)
     if not m:
-        raise DeckError(
-            "frontmatter typography: could not locate YAML frontmatter block"
-        )
+        raise DeckError("frontmatter style: could not locate YAML frontmatter block")
     try:
         import yaml
 
         fm = yaml.safe_load(m.group(1))
     except Exception as error:
-        raise DeckError(f"frontmatter typography: {error}") from error
-    if not isinstance(fm, dict) or fm.get("typography") is None:
+        raise DeckError(f"frontmatter style: {error}") from error
+    if not isinstance(fm, dict):
+        return None
+    raw = fm.get("style") if fm.get("style") is not None else fm.get("typography")
+    if raw is None:
         return None
     try:
-        return typography.load(fm["typography"], base_dir=base_dir)
+        return typography.load(raw, base_dir=base_dir)
     except typography.TypographyError as error:
         raise DeckError(str(error)) from error
 

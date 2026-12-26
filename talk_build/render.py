@@ -396,7 +396,11 @@ def slide_data(
             if magic:
                 beats[-1]["magic"] = magic
     css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
-    active_typo = typo if typo is not None else deck.typography
+    active_typo = (
+        typo
+        if typo is not None
+        else (deck.typography if deck.typography is not None else typography.default())
+    )
     if typo_slide_css := typography.css(active_typo, target="slide"):
         css.append(typo_slide_css)
     ev_items = (
@@ -473,8 +477,13 @@ def page(
     """The whole talk in one file. Without scripts it is still the reading page."""
     html = html or Html(deck)
     body = reading(deck, html)
-    active_typo = typo if typo is not None else deck.typography
-    typo_page_css = typography.css(active_typo, target="page")
+    active_typo = (
+        typo
+        if typo is not None
+        else (deck.typography if deck.typography is not None else typography.default())
+    )
+    typo_page_css = typography.css(active_typo, target="page", html=body)
+    inter_css = fonts.css(body) if typography.uses_inter(active_typo) else ""
     styles = "\n".join(
         filter(
             None,
@@ -482,7 +491,7 @@ def page(
                 (ASSETS / "common.css").read_text(),
                 reveal.css(),
                 (ASSETS / "talk.css").read_text(),
-                fonts.css(body),
+                inter_css,
                 mathfont.css(body),
                 typo_page_css,
             ],

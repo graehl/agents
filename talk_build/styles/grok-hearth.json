@@ -1,0 +1,100 @@
+{
+  "name": "Hearth",
+  "rationale": "Fraunces, softened (SOFT 40, WONK off) at opsz 72, is the display voice for the title and the big percents, and those hero figures stay its oldstyle. Figtree carries slide prose and chrome; Literata at a text optical size is the serif for speaker notes, so the rail reads as a book rather than a second headline. Chart labels are Roboto Flex at opsz 10 and wdth 88 \u2014 the small-size cut, with tracking kept at zero so that optical size is not tightened a second time.",
+  "fonts": [
+    {
+      "family": "Fraunces",
+      "file": "../fonts/fraunces-var-full-normal.woff2",
+      "style": "normal",
+      "weight": "100 900"
+    },
+    {
+      "family": "Figtree",
+      "file": "../fonts/figtree-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "300 900"
+    },
+    {
+      "family": "Roboto Flex",
+      "file": "../fonts/roboto-flex-var-wdth-normal.woff2",
+      "style": "normal",
+      "weight": "100 1000"
+    },
+    {
+      "family": "Literata",
+      "file": "../fonts/literata-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "100 800"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Fraunces",
+        "serif"
+      ],
+      "weight": "650",
+      "scale": 1.05,
+      "line_height": "1.04",
+      "letter_spacing": "-0.016em",
+      "variation": "'opsz' 72, 'SOFT' 40, 'WONK' 0, 'wght' 650"
+    },
+    "body": {
+      "family": [
+        "Figtree",
+        "sans-serif"
+      ],
+      "weight": "480",
+      "scale": 1.0,
+      "line_height": "1.33",
+      "letter_spacing": "-0.01em",
+      "numeric": "tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "Roboto Flex",
+        "sans-serif"
+      ],
+      "weight": "500",
+      "letter_spacing": "0em",
+      "variation": "'opsz' 10, 'wdth' 88, 'slnt' 0",
+      "numeric": "tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Literata",
+        "serif"
+      ],
+      "weight": "480",
+      "size": "17.5px",
+      "line_height": "1.56",
+      "letter_spacing": "0.002em",
+      "variation": "'opsz' 16",
+      "numeric": "lining-nums proportional-nums",
+      "max_measure": "60ch"
+    },
+    "ui": {
+      "family": [
+        "Figtree",
+        "sans-serif"
+      ],
+      "weight": "560",
+      "letter_spacing": "-0.006em"
+    },
+    "mono": {
+      "family": [
+        "JetBrains Mono",
+        "monospace"
+      ],
+      "weight": "430",
+      "scale": 0.92,
+      "line_height": "1.48"
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "name": "Caliper",
+  "rationale": "IBM Plex is one measurement system across the deck: Sans on the slide, Serif in the speaker notes, Mono for code. Width, not a second gothic, does the size work \u2014 display at wdth 86, body and UI at 100, chart labels at wdth 78 so small axis type stays sturdy and still fits the figure. Plex Sans figures are tabular by default, which keeps the WER column and the percent axis aligned.",
+  "fonts": [
+    {
+      "family": "IBM Plex Sans",
+      "file": "../fonts/ibm-plex-sans-var-wdth-normal.woff2",
+      "style": "normal",
+      "weight": "100 700"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Serif",
+      "file": "../fonts/ibm-plex-serif-static-700-normal.woff2",
+      "style": "normal",
+      "weight": "700"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-400-normal.woff2",
+      "style": "normal",
+      "weight": "400"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "file": "../fonts/ibm-plex-mono-static-600-normal.woff2",
+      "style": "normal",
+      "weight": "600"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "IBM Plex Sans",
+        "sans-serif"
+      ],
+      "weight": "680",
+      "line_height": "1.03",
+      "letter_spacing": "-0.02em",
+      "variation": "'wdth' 86, 'wght' 680",
+      "numeric": "lining-nums"
+    },
+    "body": {
+      "family": [
+        "IBM Plex Sans",
+        "sans-serif"
+      ],
+      "weight": "450",
+      "scale": 1.0,
+      "line_height": "1.34",
+      "letter_spacing": "-0.009em",
+      "variation": "'wdth' 100",
+      "numeric": "lining-nums"
+    },
+    "chart": {
+      "family": [
+        "IBM Plex Sans",
+        "sans-serif"
+      ],
+      "weight": "580",
+      "letter_spacing": "0.002em",
+      "variation": "'wdth' 78",
+      "numeric": "lining-nums"
+    },
+    "notes": {
+      "family": [
+        "IBM Plex Serif",
+        "serif"
+      ],
+      "weight": "400",
+      "size": "17.5px",
+      "line_height": "1.58",
+      "letter_spacing": "0.001em",
+      "max_measure": "62ch"
+    },
+    "ui": {
+      "family": [
+        "IBM Plex Sans",
+        "sans-serif"
+      ],
+      "weight": "540",
+      "letter_spacing": "0.012em",
+      "variation": "'wdth' 100"
+    },
+    "mono": {
+      "family": [
+        "IBM Plex Mono",
+        "monospace"
+      ],
+      "weight": "400",
+      "scale": 0.94,
+      "line_height": "1.45"
+    }
+  }
+}

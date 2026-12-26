@@ -1,0 +1,99 @@
+{
+  "name": "Workshop Poster",
+  "rationale": "Bricolage Grotesque supplies the personality: a slightly condensed, ink-trapped poster cut for titles and big numbers, and its open 12-point cut for chart labels, so headline and data are visibly related. Friendly, plain Figtree keeps body text calm, and bookish Literata makes the notes easy to read aloud.",
+  "fonts": [
+    {
+      "family": "Bricolage Grotesque",
+      "file": "../fonts/bricolage-grotesque-var-wdth-normal.woff2",
+      "style": "normal",
+      "weight": "200 800"
+    },
+    {
+      "family": "Figtree",
+      "file": "../fonts/figtree-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "300 900"
+    },
+    {
+      "family": "Literata",
+      "file": "../fonts/literata-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Literata",
+      "file": "../fonts/literata-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "JetBrains Mono",
+      "file": "../fonts/jetbrains-mono-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "100 800"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Bricolage Grotesque",
+        "Inter",
+        "sans-serif"
+      ],
+      "weight": "720",
+      "scale": 1.08,
+      "letter_spacing": "-0.009em",
+      "line_height": "1.04",
+      "variation": "'opsz' 60, 'wdth' 92"
+    },
+    "body": {
+      "family": [
+        "Figtree",
+        "Inter",
+        "sans-serif"
+      ],
+      "weight": "420",
+      "line_height": "1.35",
+      "letter_spacing": "-0.003em"
+    },
+    "chart": {
+      "family": [
+        "Bricolage Grotesque",
+        "Inter",
+        "sans-serif"
+      ],
+      "letter_spacing": "0em",
+      "variation": "'opsz' 12, 'wdth' 94",
+      "numeric": "tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Literata",
+        "Georgia",
+        "serif"
+      ],
+      "size": "17.5px",
+      "line_height": "1.54",
+      "letter_spacing": "0.003em",
+      "numeric": "lining-nums tabular-nums",
+      "variation": "'opsz' 12",
+      "max_measure": "60ch"
+    },
+    "ui": {
+      "family": [
+        "Figtree",
+        "Inter",
+        "sans-serif"
+      ],
+      "letter_spacing": "0.002em"
+    },
+    "mono": {
+      "family": [
+        "JetBrains Mono",
+        "monospace"
+      ],
+      "scale": 1.02,
+      "line_height": "1.5"
+    }
+  }
+}

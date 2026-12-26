@@ -16,6 +16,10 @@ from pathlib import Path
 from typing import Any
 
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+STYLES_DIR = Path(__file__).resolve().parent / "styles"
+DEFAULT_STYLE = "folio-lf"
+PRESET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+SANS_ROLES = ("display", "body", "chart", "notes", "ui")
 ROLES = ("display", "body", "chart", "notes", "ui", "mono", "math")
 TOP_KEYS = {"name", "rationale", "fonts", "roles", *ROLES}
 FONT_KEYS = {"family", "file", "style", "weight", "unicode_range", "display"}
@@ -282,18 +286,52 @@ def _parse_role(name: str, raw: Any) -> RoleSpec:
     )
 
 
+def available_styles() -> list[str]:
+    """Return sorted names of built-in style presets in `talk_build/styles/`."""
+    if not STYLES_DIR.is_dir():
+        return []
+    return sorted(p.stem for p in STYLES_DIR.glob("*.json"))
+
+
+def default() -> Typography:
+    """Load the built-in default talk typography preset (`folio-lf`)."""
+    return load(DEFAULT_STYLE)
+
+
+def _resolve_style_source(source: Path | str, base_dir: Path | None) -> Path:
+    raw = str(source).strip()
+    if not raw:
+        raise TypographyError("style: empty style name or path")
+    # Bare preset name (no slash, no .json/.yaml/.yml suffix) checks talk_build/styles/
+    is_bare = PRESET_NAME.match(raw) is not None and not raw.endswith(
+        (".json", ".yaml", ".yml")
+    )
+    if is_bare:
+        preset = STYLES_DIR / f"{raw}.json"
+        if preset.is_file():
+            return preset.resolve()
+        # Allow a local file of that exact name if present
+        local = ((base_dir / raw) if base_dir is not None else Path(raw)).expanduser()
+        if local.is_file():
+            return local.resolve()
+        known = ", ".join(available_styles())
+        raise TypographyError(f"unknown style {raw!r}; built-in styles: {known}")
+    p = Path(raw).expanduser()
+    if not p.is_absolute() and base_dir is not None:
+        p = base_dir / p
+    p = p.resolve()
+    if not p.is_file():
+        raise TypographyError(f"typography config not found: {p}")
+    return p
+
+
 def load(
     source: Path | str | dict[str, Any], *, base_dir: Path | None = None
 ) -> Typography:
-    """Load and validate a typography config from a JSON/YAML file or inline dict."""
+    """Load and validate a typography config from a preset name, JSON/YAML file, or inline dict."""
     source_path: Path | None = None
     if isinstance(source, (Path, str)):
-        p = Path(source).expanduser()
-        if not p.is_absolute() and base_dir is not None:
-            p = base_dir / p
-        p = p.resolve()
-        if not p.is_file():
-            raise TypographyError(f"typography config not found: {p}")
+        p = _resolve_style_source(source, base_dir)
         source_path = p
         base_dir = p.parent
         raw_text = p.read_text()
@@ -316,7 +354,9 @@ def load(
     elif isinstance(source, dict):
         data = source
     else:
-        raise TypographyError("typography: expected a file path or mapping")
+        raise TypographyError(
+            "typography: expected a style name, file path, or mapping"
+        )
 
     if data is None:
         return Typography(source_path=source_path)
@@ -356,10 +396,74 @@ def load(
     )
 
 
-def font_faces_css(typo: Typography) -> str:
-    """Base64-embedded `@font-face` rules for all local fonts in `typo`."""
+def _family_mentions_inter(family: str) -> bool:
+    """True if CSS font-family list references exact family `Inter` or `var(--sans)`."""
+    if re.search(r"\bvar\(--sans\)", family, re.IGNORECASE):
+        return True
+    for part in family.split(","):
+        if part.strip().strip("\"'").lower() == "inter":
+            return True
+    return False
+
+
+def uses_inter(typo: Typography | None) -> bool:
+    """True when any sans role falls back to or explicitly references Inter."""
+    if typo is None:
+        return True
+    for role in SANS_ROLES:
+        spec = typo.roles.get(role)
+        if spec is None or not spec.family:
+            return True
+    return any(
+        spec.family and _family_mentions_inter(spec.family)
+        for spec in typo.roles.values()
+    )
+
+
+ITALIC_TAG = re.compile(
+    r"<em\b|<i\b(?![^>]*\bclass=[\"'][^\"']*\bbar\b)|font-style\s*[:=]\s*[\"']?italic",
+    re.IGNORECASE,
+)
+
+
+def _face_needed(face: FontFace, typo: Typography, html: str) -> bool:
+    """Skip embedding unused italic or math faces to keep built talk.html lean."""
+    if not html:
+        return True
+    fam_re = re.compile(rf"\b{re.escape(face.family)}\b", re.IGNORECASE)
+    used_roles = {
+        role
+        for role, spec in typo.roles.items()
+        if spec.family and fam_re.search(spec.family)
+    }
+    if used_roles == {"math"} and "<math" not in html:
+        return False
+    if face.style in ("italic", "oblique"):
+        if used_roles == {"display"}:
+            display_chunks = re.findall(
+                r"<h[12]\b[^>]*>.*?</h[12]>|<summary\b[^>]*>.*?</summary>|"
+                r"<span\b[^>]*\bclass=[\"'][^\"']*\bbig\b[^\"']*[\"'][^>]*>.*?</span>",
+                html,
+                re.DOTALL | re.IGNORECASE,
+            )
+            return any(ITALIC_TAG.search(chunk) for chunk in display_chunks)
+        if used_roles == {"mono"}:
+            if re.search(r"\btok-cmt\b", html):
+                return True
+            codes = re.findall(
+                r"<code\b[^>]*>(.*?)</code>", html, re.DOTALL | re.IGNORECASE
+            )
+            return any(ITALIC_TAG.search(c) for c in codes)
+        return bool(ITALIC_TAG.search(html))
+    return True
+
+
+def font_faces_css(typo: Typography, *, html: str = "") -> str:
+    """Base64-embedded `@font-face` rules for all needed local fonts in `typo`."""
     blocks: list[str] = []
     for face in typo.fonts:
+        if not _face_needed(face, typo, html):
+            continue
         mime, fmt = FONT_FORMATS[face.file.suffix.lower()]
         b64 = base64.b64encode(face.file.read_bytes()).decode("ascii")
         lines = [
@@ -394,13 +498,13 @@ def _decls(spec: RoleSpec, *, include_size: bool = True) -> list[str]:
     return out
 
 
-def css(typo: Typography | None, *, target: str = "page") -> str:
+def css(typo: Typography | None, *, target: str = "page", html: str = "") -> str:
     """Emit CSS custom properties and role overrides for `target` ('page' or 'slide')."""
     if typo is None:
         return ""
     rules: list[str] = []
-    if target == "page" and typo.fonts:
-        rules.append(font_faces_css(typo))
+    if target == "page" and typo.fonts and (faces := font_faces_css(typo, html=html)):
+        rules.append(faces)
 
     vars_list: list[str] = []
     for role, spec in typo.roles.items():
@@ -430,7 +534,9 @@ def css(typo: Typography | None, *, target: str = "page") -> str:
         else:
             emit("header h1, section.talk > h2, #ui-clicks h2", common)
             if d.scale is not None:
-                emit("header h1", [f"font-size:calc(2.2rem * {d.scale:g})"])
+                rules.append(
+                    f"@media (min-width:761px){{header h1{{font-size:calc(2.2rem * {d.scale:g})}}}}"
+                )
                 emit("section.talk > h2", [f"font-size:calc(1.5rem * {d.scale:g})"])
 
     if b := typo.roles.get("body"):
@@ -455,13 +561,19 @@ def css(typo: Typography | None, *, target: str = "page") -> str:
         emit(".picture svg.chart, .picture svg.chart text", decls)
 
     if (n := typo.roles.get("notes")) and target == "page":
-        decls = _decls(n, include_size=True)
-        if not n.size and n.scale is not None:
-            decls.append(f"font-size:calc(1em * {n.scale:g})")
+        # Keep podium speaker-window font size (1.25rem) intact; apply explicit `size` to reading/panel/HUD only.
+        shared_decls = _decls(n, include_size=False)
         emit(
             ".notes, .player .notes, .speaker .script .notes, .hud-script .notes",
-            decls,
+            shared_decls,
         )
+        if n.size:
+            emit(".notes, .player .notes, .hud-script .notes", [f"font-size:{n.size}"])
+        elif n.scale is not None:
+            emit(
+                ".notes, .player .notes, .speaker .script .notes, .hud-script .notes",
+                [f"font-size:calc(1em * {n.scale:g})"],
+            )
         if n.max_measure:
             emit(
                 ".notes li, .player .notes li, .speaker .script .notes li",
@@ -488,5 +600,10 @@ def css(typo: Typography | None, *, target: str = "page") -> str:
         if not ma.size and ma.scale is not None:
             decls.append(f"font-size:calc(1em * {ma.scale:g})")
         emit(".beat .picture math" if target == "slide" else "math", decls)
+        if target == "slide" and not ma.size and ma.scale is not None:
+            emit(
+                '.beat .picture math[display="block"]',
+                [f"font-size:calc(1.3em * {ma.scale:g})"],
+            )
 
     return "\n".join(rules)

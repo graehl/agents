@@ -147,10 +147,11 @@ def main(argv: list[str] | None = None) -> int:
     _ensure_playwright()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
+        "--style",
         "--typography",
-        type=Path,
+        dest="typography",
         default=None,
-        help="Optional JSON/YAML typography config (defaults to built-in Inter).",
+        help="Optional built-in style preset name or JSON/YAML style file (defaults to folio-lf).",
     )
     ap.add_argument(
         "--out",
@@ -210,9 +211,8 @@ def main(argv: list[str] | None = None) -> int:
     report = asyncio.run(
         _capture(html_path, out_dir, target_beat.id, len(target_beat.notes))
     )
-    report["typography"] = (
-        (typo or talk.typography).name if (typo or talk.typography) else "default"
-    )
+    active_typo = typo or talk.typography or typography.default()
+    report["typography"] = active_typo.name or typography.DEFAULT_STYLE
     (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 

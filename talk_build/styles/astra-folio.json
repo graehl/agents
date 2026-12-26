@@ -1,0 +1,119 @@
+{
+  "name": "Folio",
+  "rationale": "Fraunces gives the headline and the two big percentages the same sweeping curves. Source Sans 3\u2019s narrow digits leave air between the chart labels, and Source Code Pro sets off the threshold. Source Serif 4 at optical size 15 echoes the headline with heavier hairlines for the notes.",
+  "fonts": [
+    {
+      "family": "Fraunces",
+      "file": "../fonts/fraunces-var-full-normal.woff2",
+      "style": "normal",
+      "weight": "100 900"
+    },
+    {
+      "family": "Fraunces",
+      "file": "../fonts/fraunces-var-full-italic.woff2",
+      "style": "italic",
+      "weight": "100 900"
+    },
+    {
+      "family": "Source Sans 3",
+      "file": "../fonts/source-sans-3-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Sans 3",
+      "file": "../fonts/source-sans-3-var-wght-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-var-opsz-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Serif 4",
+      "file": "../fonts/source-serif-4-var-opsz-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Code Pro",
+      "file": "../fonts/source-code-pro-var-wght-normal.woff2",
+      "style": "normal",
+      "weight": "200 900"
+    },
+    {
+      "family": "Source Code Pro",
+      "file": "../fonts/source-code-pro-var-wght-italic.woff2",
+      "style": "italic",
+      "weight": "200 900"
+    }
+  ],
+  "roles": {
+    "display": {
+      "family": [
+        "Fraunces",
+        "serif"
+      ],
+      "weight": "585",
+      "letter_spacing": "-0.014em",
+      "line_height": "1.07",
+      "variation": "'opsz' 42, 'SOFT' 24, 'WONK' 1",
+      "scale": 1.07
+    },
+    "body": {
+      "family": [
+        "Source Sans 3",
+        "sans-serif"
+      ],
+      "weight": "440",
+      "letter_spacing": "0.004em",
+      "scale": 0.99,
+      "line_height": "1.29",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "chart": {
+      "family": [
+        "Source Sans 3",
+        "sans-serif"
+      ],
+      "weight": "440",
+      "letter_spacing": "0.008em",
+      "numeric": "lining-nums tabular-nums"
+    },
+    "notes": {
+      "family": [
+        "Source Serif 4",
+        "serif"
+      ],
+      "weight": "415",
+      "letter_spacing": "-0.003em",
+      "size": "17.5px",
+      "line_height": "1.55",
+      "variation": "'opsz' 15",
+      "max_measure": "58ch",
+      "numeric": "lining-nums proportional-nums"
+    },
+    "ui": {
+      "family": [
+        "Source Sans 3",
+        "sans-serif"
+      ],
+      "weight": "520",
+      "letter_spacing": "0.003em",
+      "line_height": "1.16"
+    },
+    "mono": {
+      "family": [
+        "Source Code Pro",
+        "monospace"
+      ],
+      "weight": "510",
+      "letter_spacing": "-0.012em",
+      "scale": 1.12,
+      "line_height": "1.42"
+    }
+  }
+}
