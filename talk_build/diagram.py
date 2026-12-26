@@ -123,8 +123,10 @@ def _inject_role_classes(source: str) -> str:
     """Declare semantic role classes and legible slide font sizing in D2."""
     prefix: list[str] = []
     if not re.search(r"\bfont-size\s*:", source):
-        prefix.append("*.style.font-size: 22")
-        prefix.append("(* -> *)[*].style.font-size: 18")
+        prefix.append("*.style.font-size: 24")
+        for op in ("->", "<->", "<-", "--"):
+            prefix.append(f"(* {op} *)[*].style.font-size: 22")
+            prefix.append(f"(* {op} *)[*].style.italic: false")
     if not re.search(r"(?m)^\s*classes\s*:\s*\{", source):
         used = [r for r in ROLE_CLASSES if re.search(rf"\b{r}\b", source)]
         if used:
@@ -290,9 +292,74 @@ def postprocess(
             walk_el(child)
 
     walk_el(root)
+    _offset_edge_labels(root)
     if "xmlns" not in root.attrib:
         root.set("xmlns", "http://www.w3.org/2000/svg")
     return ET.tostring(root, encoding="unicode"), parts
+
+
+def _offset_edge_labels(root: ET.Element) -> None:
+    """Keep edge lines unbroken and place top arc labels above, bottom below."""
+    vb_raw = (root.get("viewBox") or "").split()
+    if len(vb_raw) != 4:
+        return
+    vx, vy, vw, vh = map(float, vb_raw)
+    y_center = vy + vh / 2.0
+    min_y, max_y = vy, vy + vh
+
+    for g in root.iter():
+        if g.tag != "g":
+            continue
+        conns = [
+            c
+            for c in g
+            if c.tag == "path" and "connection" in (c.get("class") or "").split()
+        ]
+        texts = [c for c in g if c.tag == "text"]
+        if not conns or not texts:
+            continue
+        for c in conns:
+            c.attrib.pop("mask", None)
+        for t in texts:
+            tspans = [c for c in t if c.tag == "tspan"]
+            ys = [
+                float(el.get("y"))
+                for el in ([t, *tspans])
+                if el.get("y") is not None
+            ]
+            if not ys:
+                continue
+            y_mid = sum(ys) / len(ys)
+            style = t.get("style") or ""
+            m_fs = re.search(r"font-size\s*:\s*([0-9.]+)", style)
+            fs = float(m_fs.group(1)) if m_fs else 20.0
+            n_lines = max(1, len(tspans))
+            shift = n_lines * fs * 0.55 + 12.0
+            dy = -shift if y_mid <= y_center else shift
+            for el in (t, *tspans):
+                if el.get("y") is not None:
+                    new_y = float(el.get("y")) + dy
+                    el.set("y", f"{new_y:g}")
+                    min_y = min(min_y, new_y - fs)
+                    max_y = max(max_y, new_y + fs * 0.45)
+            extra = "paint-order:stroke;stroke:#fff;stroke-width:6px;stroke-linejoin:round;fill:var(--ink)"
+            t.set("style", f"{style.rstrip(';')};{extra}" if style else extra)
+
+    if min_y < vy or max_y > vy + vh:
+        new_vy = min(vy, min_y - 4.0)
+        new_vh = max(vy + vh, max_y + 4.0) - new_vy
+        new_vb = f"{vx:g} {new_vy:g} {vw:g} {new_vh:g}"
+        for svg_el in (
+            root,
+            *[
+                e
+                for e in root
+                if e.tag == "svg" and "d2-svg" in (e.get("class") or "").split()
+            ],
+        ):
+            svg_el.set("viewBox", new_vb)
+            if svg_el is root:
+                svg_el.set("height", f"{new_vh:g}")
 
 
 def _harmonize_viewboxes(svgs: list[str]) -> list[str]:
