@@ -139,3 +139,8 @@ span.outline { padding: 0.05em 0.35em; border: 0.08em solid var(--role, var(--in
 .mm-pre .tok-num { color: var(--rival); }
 .mm-pre .tok-cmt { color: var(--muted); font-style: italic; }
 .mm-pre .mm-new { background: color-mix(in srgb, var(--focus) 14%, #fff); border-radius: 0.18em; }
+/* Review mode cues (hidden when presenting and printing; active only when Review toggle is on). */
+:is(.review-mode, :host(.review-mode)) [data-ev-backed] { cursor: pointer; outline: 2px dashed color-mix(in srgb, var(--focus) 60%, transparent); outline-offset: 2px; border-radius: 3px; }
+:is(.review-mode, :host(.review-mode)) [data-ev-backed]:hover { outline-style: solid; outline-color: var(--focus); background-color: color-mix(in srgb, var(--focus) 7%, transparent); }
+:is(.review-mode, :host(.review-mode)) svg [data-ev-backed] { background-color: transparent; outline-offset: 3px; }
+@media print { :is(.review-mode, :host(.review-mode)) [data-ev-backed] { outline: none !important; background-color: transparent !important; } }

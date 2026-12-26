@@ -14,7 +14,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from talk_build import chart, diagram, diff
+from talk_build import chart, diagram, diff, evidence
 from talk_build.motion import SCENE, Motion, MotionError, scene
 
 READER = (
@@ -145,6 +145,7 @@ class Deck:
     subtitle: str
     minutes: float | None
     beats: list[Beat]
+    evidence: tuple[evidence.Entry, ...] = ()
 
     def spoken_minutes(self, lowest: int = 3) -> float:
         """How long the words of the planned beats take, down to this priority.
@@ -573,6 +574,10 @@ def load(path: Path) -> Deck:
         raise DeckError(f"minutes: {meta['minutes']!r} is not a number") from error
     if minutes is not None and not 0 < minutes < float("inf"):
         raise DeckError(f"minutes: {meta['minutes']!r} is not a length of time")
+    try:
+        ev_entries = evidence.load(path)
+    except evidence.EvidenceError as error:
+        raise DeckError(str(error)) from error
     return Deck(
         path,
         text,
@@ -580,6 +585,7 @@ def load(path: Path) -> Deck:
         meta.get("subtitle", ""),
         minutes,
         beats,
+        ev_entries,
     )
 
 

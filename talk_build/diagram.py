@@ -104,20 +104,22 @@ def extract_steps(source: str) -> list[str]:
 
 
 def _inject_role_classes(source: str) -> str:
-    """Declare semantic role classes in D2 so `class: focus` etc. always compile cleanly."""
-    if re.search(r"(?m)^\s*classes\s*:\s*\{", source):
-        return source
-    used = [r for r in ROLE_CLASSES if re.search(rf"\b{r}\b", source)]
-    if not used:
-        return source
-    lines = ["classes: {"]
-    for r in used:
-        if r == "estimated":
-            lines.append("  estimated: { style.stroke-dash: 6 }")
-        else:
-            lines.append(f"  {r}: {{ style.stroke-width: 3 }}")
-    lines.append("}\n")
-    return "\n".join(lines) + source
+    """Declare semantic role classes and legible slide font sizing in D2."""
+    prefix: list[str] = []
+    if not re.search(r"\bfont-size\s*:", source):
+        prefix.append("*.style.font-size: 22")
+        prefix.append("(* -> *)[*].style.font-size: 18")
+    if not re.search(r"(?m)^\s*classes\s*:\s*\{", source):
+        used = [r for r in ROLE_CLASSES if re.search(rf"\b{r}\b", source)]
+        if used:
+            prefix.append("classes: {")
+            for r in used:
+                if r == "estimated":
+                    prefix.append("  estimated: { style.stroke-dash: 6 }")
+                else:
+                    prefix.append(f"  {r}: {{ style.stroke-width: 3 }}")
+            prefix.append("}")
+    return ("\n".join(prefix) + "\n" + source) if prefix else source
 
 
 def _decode_d2_token(token: str) -> str | None:
@@ -283,7 +285,7 @@ def compile_d2(
                 cmd = [
                     d2_bin,
                     "--pad",
-                    "24",
+                    "16",
                     "--layout",
                     layout,
                     "--target",

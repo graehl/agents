@@ -40,7 +40,7 @@ for _form, _keys in KEYS.items():
         _keys |= {"reference"}
 
 ITEM_KEYS = {"id", "name", "role", "note", "value", "values", "points", "labels"}
-ITEM_KEYS |= {"estimated", "x", "y", "delta", "total", "group"}
+ITEM_KEYS |= {"estimated", "x", "y", "delta", "total", "group", "ev"}
 
 # Words on a white edge, where a line may pass behind them.
 HALO = (
@@ -182,7 +182,8 @@ def distinct(series: list[dict]) -> None:
 
 def group(item: dict, marks: list[str]) -> str:
     ident = f' id="{escape(str(item["id"]))}"' if item.get("id") else ""
-    return f"<g{ident}>{''.join(marks)}</g>"
+    ev = f' data-ev="{escape(str(item["ev"]))}"' if item.get("ev") else ""
+    return f"<g{ident}{ev}>{''.join(marks)}</g>"
 
 
 def reals(values, where: str) -> list[float]:

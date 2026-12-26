@@ -310,6 +310,74 @@ def problems(deck: Deck) -> list[dict]:
             report("warning", beat, "no-ref", "no <!-- ref: ... --> names its evidence")
         for text in tbds(beat):
             report("tbd", beat, "tbd", text)
+    ev_ids = {e.id for e in deck.evidence}
+    ev_attr_refs: set[str] = set()
+    ev_dom_ids: set[str] = set()
+    for beat in deck.beats:
+        for node in walk(beat.stage_blocks()):
+            t = node.get("t")
+            if t in ("Span", "Div", "Header", "Code", "CodeBlock", "Image", "Link"):
+                c = node.get("c")
+                if (
+                    isinstance(c, list)
+                    and c
+                    and isinstance(c[0], list)
+                    and len(c[0]) == 3
+                ):
+                    nid, _, kvs = c[0]
+                    if nid:
+                        ev_dom_ids.add(nid)
+                    for k, v in kvs:
+                        if k in ("ev", "data-ev") and v:
+                            ev_attr_refs.add(v)
+                            if v not in ev_ids:
+                                report(
+                                    "warning",
+                                    beat,
+                                    "unknown-evidence-id",
+                                    f'ev="{v}" has no matching entry in talk.evidence.yaml',
+                                )
+        for fig in beat.figures():
+            if fig.id:
+                ev_dom_ids.add(fig.id)
+                for p in fig.parts():
+                    ev_dom_ids.add(f"{fig.id}.{p}")
+            if fig.drawn:
+                for m in re.finditer(r'\bdata-ev="([^"]+)"', fig.drawn):
+                    ev_attr_refs.add(m.group(1))
+                    if m.group(1) not in ev_ids:
+                        report(
+                            "warning",
+                            beat,
+                            "unknown-evidence-id",
+                            f'ev="{m.group(1)}" in chart/figure has no matching entry in talk.evidence.yaml',
+                        )
+        for d in beat.diffs():
+            if d.id:
+                ev_dom_ids.add(d.id)
+                for p in d.parts:
+                    ev_dom_ids.add(f"{d.id}.{p}")
+    if deck.evidence:
+        beat_ids = {b.id for b in deck.beats}
+        for entry in deck.evidence:
+            if entry.beat and entry.beat not in beat_ids:
+                report(
+                    "warning",
+                    deck.beats[0],
+                    "unknown-evidence-beat",
+                    f"evidence entry {entry.id!r} names unknown beat #{entry.beat}",
+                )
+            target = entry.target or entry.id
+            if entry.id not in ev_attr_refs and target not in ev_dom_ids:
+                beat_obj = next(
+                    (b for b in deck.beats if b.id == entry.beat), deck.beats[0]
+                )
+                report(
+                    "warning",
+                    beat_obj,
+                    "unmatched-evidence-target",
+                    f"evidence entry {entry.id!r} targets {target!r}, which matches no element on the stage",
+                )
     moving = [
         beat
         for beat in deck.beats

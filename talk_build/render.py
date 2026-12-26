@@ -326,6 +326,18 @@ def slide_data(deck: Deck, html: Html) -> str:
     for beat in deck.beats:
         parent = deck.parent(beat)
         states = [{dom_id(t): name for t, name in s.items()} for s in lighting(beat)]
+        beat_tbds = [
+            plain(s["c"][1])
+            for s in walk(
+                [beat.title, beat.stage_blocks(), [n.blocks for n in beat.notes]]
+            )
+            if s["t"] == "Span" and "tbd" in s["c"][0][1]
+        ]
+        beat_hyps = [
+            plain(n.blocks).strip()
+            for n in beat.notes
+            if plain(n.blocks).lstrip().startswith(("[?]", "[hyp]"))
+        ]
         beats.append(
             {
                 "id": beat.id,
@@ -336,6 +348,8 @@ def slide_data(deck: Deck, html: Html) -> str:
                 "words": [n.words for n in beat.notes],
                 "priority": beat.priority,
                 "states": states,
+                "tbds": beat_tbds,
+                "hyps": beat_hyps,
             }
         )
         if coming := arrivals(beat):
@@ -355,11 +369,16 @@ def slide_data(deck: Deck, html: Html) -> str:
             if magic:
                 beats[-1]["magic"] = magic
     css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
+    ev_items = [
+        entry.data() | {"domTarget": dom_id(entry.target or entry.id)}
+        for entry in deck.evidence
+    ]
     data = {
         "title": deck.title,
         "subtitle": deck.subtitle,
         "minutes": deck.target_minutes(),
         "beats": beats,
+        "evidence": ev_items,
         "light": LIGHT,
         "css": "\n".join(css),
     }
@@ -372,6 +391,8 @@ CHROME = """
 <button type="button" data-view="read" title="→ and ← step through the notes; Tab and Enter open a detail">Reading</button>
 <button type="button" data-view="slides">Slides + notes</button>
 <button type="button" data-view="clicks">Every click</button>
+<button type="button" data-view="evidence" title="Provenance, runs, caveats and open items by beat">Evidence</button>
+<button type="button" id="ui-review" aria-pressed="false" title="Show provenance popovers on hover and click to jump to Evidence">Review</button>
 <button type="button" id="ui-present" title="Slides here, your notes and the pace in a second window (S in the slides)">Present</button>
 <button type="button" class="dismiss" aria-label="Hide this bar" title="Hide this bar">×</button>
 </nav>
@@ -385,6 +406,8 @@ PLAYER = """
 <button type="button" id="ui-forward">Next →</button></div></aside>
 </div></div>
 <div id="ui-clicks" hidden></div>
+<div id="ui-evidence" hidden></div>
+<div id="ui-ev-pop" class="ev-pop" role="tooltip" hidden></div>
 <button type="button" id="ui-exit" hidden>Exit audience screen (Esc)</button>
 <div id="ui-hint" role="status" hidden></div>
 """

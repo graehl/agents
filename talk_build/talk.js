@@ -2,10 +2,12 @@
 // click-by-click list are copies of its pictures, so each picture is stored once.
 // The address says what is shown: ?view=slides#beat-id.3 is that beat's third note.
 (() => {
-  const { title, subtitle, beats, light, css, minutes } = JSON.parse(
+  const { title, subtitle, beats, evidence = [], light, css, minutes } = JSON.parse(
     document.getElementById("talk-data").textContent,
   );
   const byId = new Map(beats.map((b) => [b.id, b]));
+  const evById = new Map(evidence.map((e) => [e.id, e]));
+  let reviewOn = false;
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const alone = params.has("bare"); // the slide and nothing else, for pictures of it
@@ -245,7 +247,7 @@
   sheet.replaceSync(css);
 
   // A shadow root keeps a copy's ids and styles away from every other copy.
-  const slide = (beat) => {
+  const slide = (beat, { review = true } = {}) => {
     const host = make("div", { className: "slide" });
     const root = host.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = [sheet];
@@ -273,6 +275,10 @@
       body.append(line("details", "Details: ", links));
     }
     root.append(body);
+    if (review) {
+      if (reviewOn && !document.body.classList.contains("bare")) host.classList.add("review-mode");
+      wireReview(root, host);
+    }
     const arrivals = new Map(
       Object.entries(beat.arrivals ?? {}).map(([to, from]) => [to, arrival(root.getElementById(to), root.getElementById(from))]),
     );
@@ -449,6 +455,7 @@
     now.slide.show(at.click, shown === now && !placed);
     shown = now;
     now.slide.fit();
+    hideEvPop();
     panel();
     speaker?.update();
     record();
@@ -532,6 +539,8 @@
   };
   const bare = (on) => {
     document.body.classList.toggle("bare", on);
+    if (on) hideEvPop();
+    applyReviewClasses();
     $("ui-views").hidden = on || params.get("nav") === "off";
     $("ui-views-show").hidden = on || params.get("nav") !== "off";
     $("ui-exit").hidden = !on || alone;
@@ -547,7 +556,7 @@
     if (open) win.focus();
     else if (win)
       speaker = openSpeaker(win, {
-        title, beats, css, at, delivery, leftAt: (id) => above(byId.get(id)).click, slide: (id) => slide(byId.get(id)), beatLink, noteList, markNotes,
+        title, beats, css, at, delivery, leftAt: (id) => above(byId.get(id)).click, slide: (id) => slide(byId.get(id), { review: false }), beatLink, noteList, markNotes,
         detailList, following, go, press, followLink,
         isBlack: () => deck.isPaused(),
         minutes: () => Number(params.get("minutes")) || minutes,
@@ -763,6 +772,7 @@
   // The beat a scrolled view is at: the last one whose heading has passed the top.
   let settledAt; // where opening a view scrolled it to
   const scrolledTo = () => {
+    if (view === "evidence") return at;
     if (Math.abs(scrollY - settledAt) < 8) return at;
     const marks =
       view === "read"
@@ -777,11 +787,320 @@
     return { beat, click };
   };
 
+  // ---- evidence view & review mode ----------------------------------------
+
+  const hideEvPop = () => {
+    const pop = $("ui-ev-pop");
+    if (pop) pop.hidden = true;
+  };
+  const showEvPop = (entry, event, extraCount = 0) => {
+    const pop = $("ui-ev-pop");
+    if (!pop || !entry) return;
+    const rows = [];
+    if (entry.runs?.length)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Runs: " }), entry.runs.join(", ")));
+    if (entry.commit)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Commit: " }), entry.commit));
+    if (entry.metric)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Metric: " }), entry.metric));
+    if (entry.split)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Split: " }), entry.split));
+    if (entry.caveat)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Caveat: " }), entry.caveat));
+    if (entry.detail)
+      rows.push(make("div", { className: "ev-pop-row" }, make("strong", { textContent: "Detail: " }), entry.detail));
+    const head = make(
+      "div",
+      { className: `ev-pop-head ev-${entry.status || "verified"}` },
+      make("span", { className: "ev-pill", textContent: entry.status || "verified" }),
+      make("span", { className: "ev-target", textContent: `#${entry.id}` }),
+    );
+    const hintText = extraCount > 0
+      ? `Click to open in Evidence view (+${extraCount} more linked)`
+      : "Click to open in Evidence view";
+    pop.replaceChildren(
+      head,
+      entry.claim ? make("div", { className: "ev-pop-claim", textContent: entry.claim }) : "",
+      ...rows,
+      make("div", { className: "ev-pop-hint", textContent: hintText }),
+    );
+    pop.hidden = false;
+    const x = Math.min(event.clientX + 14, innerWidth - pop.offsetWidth - 12);
+    const y = Math.min(event.clientY + 14, innerHeight - pop.offsetHeight - 12);
+    pop.style.left = `${Math.max(8, x)}px`;
+    pop.style.top = `${Math.max(8, y)}px`;
+  };
+
+  function wireReview(root, leaveHost = root) {
+    if (!evidence.length) return;
+    const addBacked = (el, id, first) => {
+      const cur = (el.dataset.evBacked || "").split(" ").filter(Boolean);
+      if (cur.includes(id)) return;
+      if (first) cur.unshift(id);
+      else cur.push(id);
+      el.dataset.evBacked = cur.join(" ");
+    };
+    for (const entry of evidence) {
+      for (const el of root.querySelectorAll(`[data-ev='${CSS.escape(entry.id)}']`)) {
+        addBacked(el, entry.id, true);
+      }
+      if (entry.domTarget) {
+        const sels = `[id='${CSS.escape(entry.domTarget)}'], [data-part~='${CSS.escape(entry.domTarget)}']`;
+        for (const el of root.querySelectorAll(sels)) {
+          addBacked(el, entry.id, false);
+        }
+      }
+    }
+    root.addEventListener("pointermove", (event) => {
+      if (!reviewOn || document.body.classList.contains("bare")) return;
+      const el = event.target?.closest?.("[data-ev-backed]");
+      if (!el) return hideEvPop();
+      const ids = el.dataset.evBacked.split(" ").filter(Boolean);
+      showEvPop(evById.get(ids[0]), event, ids.length - 1);
+    });
+    leaveHost.addEventListener("pointerleave", hideEvPop);
+    root.addEventListener("click", (event) => {
+      if (!reviewOn || document.body.classList.contains("bare")) return;
+      if (event.target?.closest?.("a")) return;
+      if (window.getSelection()?.toString().trim()) return;
+      const el = event.target?.closest?.("[data-ev-backed]");
+      if (!el) return;
+      event.preventDefault();
+      event.stopPropagation();
+      hideEvPop();
+      if (view === "read") {
+        const sec = el.closest("details, section.talk");
+        if (sec?.id && byId.has(sec.id)) {
+          at.beat = sec.id;
+          at.click = 0;
+        }
+      }
+      const primary = el.dataset.evBacked.split(" ").filter(Boolean)[0];
+      jumpToEvidence(primary);
+    });
+  }
+
+  const applyReviewClasses = () => {
+    const active = reviewOn && !document.body.classList.contains("bare");
+    document.body.classList.toggle("review-mode", active);
+    if (slides) {
+      for (const s of slides) s.slide.host.classList.toggle("review-mode", active);
+    }
+    for (const host of document.querySelectorAll("#ui-clicks .slide")) {
+      host.classList.toggle("review-mode", active);
+    }
+  };
+
+  const setReview = (on) => {
+    reviewOn = Boolean(on) && evidence.length > 0;
+    $("ui-review")?.setAttribute("aria-pressed", String(reviewOn));
+    applyReviewClasses();
+    if (!reviewOn) hideEvPop();
+    setParam("review", reviewOn ? "on" : null);
+  };
+
+  if (!evidence.length && $("ui-review")) $("ui-review").hidden = true;
+  window.addEventListener("scroll", hideEvPop, { passive: true });
+  document.addEventListener("keydown", hideEvPop);
+
+  let evFilter = "all";
+  let evQuery = "";
+  const applyEvFilter = () => {
+    const q = evQuery.trim().toLowerCase();
+    let totalVisible = 0;
+    for (const group of document.querySelectorAll("#ui-evidence .ev-group")) {
+      let visible = 0;
+      for (const card of group.querySelectorAll(".ev-card")) {
+        const okStatus = evFilter === "all" || card.dataset.status === evFilter;
+        const okText = !q || card.textContent.toLowerCase().includes(q);
+        card.hidden = !(okStatus && okText);
+        if (!card.hidden) visible++;
+      }
+      group.hidden = visible === 0;
+      totalVisible += visible;
+    }
+    const empty = $("ui-evidence").querySelector(".ev-filter-empty");
+    if (empty) empty.hidden = totalVisible > 0;
+  };
+
+  const makeEvCard = (item) => {
+    const st = item.status || "verified";
+    const card = make("article", { className: `ev-card ev-${st}` });
+    if (item.id) card.id = `ev-card-${item.id}`;
+    card.dataset.status = st;
+    const top = make(
+      "div",
+      { className: "ev-card-top" },
+      make("span", { className: "ev-pill", textContent: st === "hypothesis" ? "[?] hypothesis" : st }),
+      item.id ? make("span", { className: "ev-target", textContent: `#${item.id}` }) : "",
+      make("span", { className: "ev-claim", textContent: item.claim || "(no claim text)" }),
+    );
+    const meta = make("dl", { className: "ev-meta" });
+    const addMeta = (label, node) => {
+      if (!node) return;
+      meta.append(make("dt", { textContent: label }), make("dd", {}, node));
+    };
+    if (item.runs?.length) {
+      const dd = make("span");
+      item.runs.forEach((r, i) => {
+        if (i) dd.append(", ");
+        dd.append(make("code", { textContent: r }));
+      });
+      addMeta("Runs", dd);
+    }
+    if (item.commit) addMeta("Commit", make("code", { textContent: item.commit }));
+    if (item.metric) addMeta("Metric", item.metric);
+    if (item.split) addMeta("Split", item.split);
+    if (item.caveat) addMeta("Caveat", item.caveat);
+    if (item.detail) addMeta("Trimmed detail", item.detail);
+    if (item.url) {
+      const a = make("a", { href: item.url, textContent: item.url, target: "_blank", rel: "noopener noreferrer" });
+      addMeta("Source", a);
+    }
+    card.append(top);
+    if (meta.childElementCount) card.append(meta);
+    return card;
+  };
+
+  const buildEvidence = () => {
+    const holder = $("ui-evidence");
+    holder.replaceChildren();
+    const search = make("input", {
+      type: "search",
+      placeholder: "Filter claims, runs, commits, caveats…",
+      ariaLabel: "Filter evidence",
+    });
+    search.addEventListener("input", () => {
+      evQuery = search.value;
+      applyEvFilter();
+    });
+    const chips = make("div", { className: "ev-chips" });
+    for (const [val, lbl] of [
+      ["all", "All"],
+      ["verified", "Verified"],
+      ["caveat", "Caveat"],
+      ["tbd", "TBD"],
+      ["hypothesis", "[?] Hypothesis"],
+    ]) {
+      const btn = make("button", { type: "button", textContent: lbl });
+      btn.setAttribute("aria-pressed", String(val === "all"));
+      btn.addEventListener("click", () => {
+        evFilter = val;
+        for (const b of chips.children) b.setAttribute("aria-pressed", String(b === btn));
+        applyEvFilter();
+      });
+      chips.append(btn);
+    }
+    holder.append(
+      make("header", {}, make("h1", { textContent: `Evidence — ${title}` })),
+      make("div", { className: "ev-bar" }, search, chips),
+    );
+
+    const assigned = new Set();
+    const inferBeat = (entry) => {
+      if (entry.beat && byId.has(entry.beat)) return entry.beat;
+      if (entry.domTarget) {
+        const el = document.querySelector(`#ui-read [id='${CSS.escape(entry.domTarget)}'], #ui-read [data-ev='${CSS.escape(entry.id)}']`);
+        const sec = el?.closest("details, section.talk");
+        if (sec?.id && byId.has(sec.id)) return sec.id;
+      }
+      return "";
+    };
+    const byBeat = new Map();
+    for (const entry of evidence) {
+      const bid = inferBeat(entry);
+      if (bid) {
+        assigned.add(entry.id);
+        if (!byBeat.has(bid)) byBeat.set(bid, []);
+        byBeat.get(bid).push(entry);
+      }
+    }
+
+    let totalCards = 0;
+    for (const beat of beats) {
+      const items = [
+        ...(byBeat.get(beat.id) ?? []),
+        ...(beat.tbds ?? []).map((t) => ({ status: "tbd", claim: t })),
+        ...(beat.hyps ?? []).map((h) => ({ status: "hypothesis", claim: h })),
+      ];
+      if (!items.length) continue;
+      totalCards += items.length;
+      const head = make("div", { className: "ev-group-head" });
+      const h2 = make("h2", { innerHTML: beat.title });
+      if (beat.parent) h2.prepend(make("small", { textContent: "Detail: " }));
+      const toSlide = make("button", { type: "button", textContent: "→ Slide" });
+      toSlide.addEventListener("click", () => {
+        Object.assign(at, { beat: beat.id, click: beat.notes });
+        show("slides");
+      });
+      const toRead = make("button", { type: "button", textContent: "→ Reading" });
+      toRead.addEventListener("click", () => {
+        Object.assign(at, { beat: beat.id, click: 0 });
+        show("read");
+      });
+      head.append(h2, make("div", { className: "ev-jumps" }, toSlide, toRead));
+      const group = make("section", { className: "ev-group" }, head);
+      for (const item of items) group.append(makeEvCard(item));
+      holder.append(group);
+    }
+
+    const orphan = evidence.filter((e) => !assigned.has(e.id));
+    if (orphan.length) {
+      totalCards += orphan.length;
+      const group = make(
+        "section",
+        { className: "ev-group" },
+        make("div", { className: "ev-group-head" }, make("h2", { textContent: "Deck-wide evidence" })),
+        ...orphan.map((e) => makeEvCard(e)),
+      );
+      holder.append(group);
+    }
+    if (!totalCards) {
+      holder.append(
+        make("p", {
+          className: "ev-empty",
+          textContent: "No talk.evidence.yaml entries, TBDs, or [?] hypotheses in this deck yet.",
+        }),
+      );
+    } else {
+      holder.append(
+        make("p", {
+          className: "ev-empty ev-filter-empty",
+          textContent: "No matching items.",
+          hidden: true,
+        }),
+      );
+    }
+  };
+
+  async function jumpToEvidence(entryId) {
+    await show("evidence");
+    const card = $(`ev-card-${entryId}`);
+    if (!card) return;
+    if (card.hidden) {
+      evFilter = "all";
+      evQuery = "";
+      const inp = $("ui-evidence").querySelector('input[type="search"]');
+      if (inp) inp.value = "";
+      for (const b of $("ui-evidence").querySelectorAll(".ev-chips button"))
+        b.setAttribute("aria-pressed", String(b.textContent === "All"));
+      applyEvFilter();
+    }
+    card.scrollIntoView({ block: "center" });
+    card.classList.remove("ev-flash");
+    void card.offsetWidth;
+    card.classList.add("ev-flash");
+    setTimeout(() => card.classList.remove("ev-flash"), 1600);
+  }
+
+  wireReview($("ui-read"));
+
   // ---- the views ----------------------------------------------------------
 
-  const views = ["read", "slides", "clicks"];
+  const views = ["read", "slides", "clicks", "evidence"];
   async function show(to) {
     view = to;
+    hideEvPop();
     for (const name of views) {
       $(`ui-${name}`).hidden = name !== to;
       document.querySelector(`#ui-views [data-view="${name}"]`).setAttribute("aria-pressed", name === to);
@@ -803,6 +1122,9 @@
       );
       if (at.beat) (at.click ? row : row.parentNode.previousSibling).scrollIntoView();
       else scrollTo(0, 0);
+    } else if (to === "evidence") {
+      if (!$("ui-evidence").childElementCount) buildEvidence();
+      scrollTo(0, 0);
     } else if (at.beat) reveal(at.beat);
     else scrollTo(0, 0);
     settledAt = scrollY;
@@ -822,6 +1144,7 @@
   };
   document.querySelector("#ui-views .dismiss").addEventListener("click", () => nav(false));
   $("ui-views-show").addEventListener("click", () => nav(true));
+  $("ui-review")?.addEventListener("click", () => setReview(!reviewOn));
   $("ui-present").addEventListener("click", () => {
     if (view !== "slides") Object.assign(at, scrolledTo());
     present();
@@ -831,8 +1154,10 @@
   $("ui-forward").addEventListener("click", forward);
 
   // The bar is for the mouse: taking the keyboard's place would leave the arrows and
-  // Space with a button instead of the talk. Tab still reaches it.
-  $("ui-views").addEventListener("mousedown", (event) => event.preventDefault());
+  // Space with a button instead of the talk. Keep .title selectable so users can copy it.
+  $("ui-views").addEventListener("mousedown", (event) => {
+    if (!event.target.closest(".title")) event.preventDefault();
+  });
 
   // A link to a beat opens it in the view it was followed in.
   function followLink(event) {
@@ -899,6 +1224,7 @@
   Object.assign(at, parse(location.hash));
   document.body.classList.toggle("nav-off", params.get("nav") === "off");
   bare(alone);
+  if (params.get("review") === "on") setReview(true);
   const ready = show(views.includes(params.get("view")) ? params.get("view") : "read");
-  window.talk = { ready, go, at, speaker: () => speaker }; // for `talk shots` and tests
+  window.talk = { ready, go, at, show, setReview, speaker: () => speaker }; // for `talk shots` and tests
 })();

@@ -79,7 +79,9 @@ def inputs(talk: deck.Deck) -> list[Path]:
         for f in b.figures()
         if not f.chart and f.src.is_file()
     ]
-    return [talk.path, *dict.fromkeys(figures)]
+    rider = talk.path.with_name("talk.evidence.yaml")
+    extra = [rider] if rider.is_file() else []
+    return [talk.path, *extra, *dict.fromkeys(figures)]
 
 
 def errors(found: list[dict]) -> list[dict]:

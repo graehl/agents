@@ -2095,3 +2095,183 @@ states:
 """
     )
     assert band_add.motion is not None
+
+
+def test_evidence_rider_optional_validation_and_html_embedding(talk, tmp_path):
+    from talk_build import evidence
+
+    # 1. Existing talks with no talk.evidence.yaml load with empty evidence
+    base = "---\ntitle: No Rider\n---\n\n# One {#one}\n\n[42%]{#val .focus}\n\n- [Value is 42%.]{at='val'}\n\n<!-- ref: x -->\n"
+    d_plain = talk(base)
+    assert d_plain.evidence == ()
+    html_plain = render.page(d_plain)
+    assert 'data-view="evidence"' in html_plain and 'id="ui-review"' in html_plain
+
+    # 2. Sibling talk.evidence.yaml is auto-discovered and embedded in slide_data
+    rider = d_plain.path.with_name("talk.evidence.yaml")
+    rider.write_text(
+        "entries:\n"
+        "  - id: val\n"
+        "    beat: one\n"
+        "    claim: 'Measured 42% on devtest'\n"
+        "    runs: ['aim:abc123']\n"
+        "    commit: 'deadbeef'\n"
+        "    metric: 'WER'\n"
+        "    status: verified\n"
+    )
+    d_with = deck.load(d_plain.path)
+    assert len(d_with.evidence) == 1 and d_with.evidence[0].commit == "deadbeef"
+    assert check.problems(d_with) == []
+    html_with = render.page(d_with)
+    assert "aim:abc123" in html_with and '"domTarget": "t-val"' in html_with
+
+    # 3. Invalid status or unsafe javascript: URL is refused
+    rider.write_text("entries:\n  - id: bad\n    url: 'javascript:alert(1)'\n")
+    with pytest.raises(deck.DeckError, match="http"):
+        deck.load(d_plain.path)
+
+    rider.write_text("entries:\n  - id: bad\n    status: bogus\n")
+    with pytest.raises(deck.DeckError, match="status"):
+        deck.load(d_plain.path)
+
+    # 4. Non-string YAML key, unknown top-level key, protocol-relative URL, unquoted numeric commit
+    rider.write_text("entries:\n  - id: bad\n    1: oops\n")
+    with pytest.raises(deck.DeckError, match="unknown key"):
+        deck.load(d_plain.path)
+
+    rider.write_text("entry:\n  - id: typo\n")
+    with pytest.raises(deck.DeckError, match="unknown top-level"):
+        deck.load(d_plain.path)
+
+    rider.write_text("entries:\n  - id: bad\n    url: '//evil.example/x'\n")
+    with pytest.raises(deck.DeckError, match="http"):
+        deck.load(d_plain.path)
+
+    rider.write_text("entries:\n  - id: bad\n    commit: 01234567\n")
+    with pytest.raises(deck.DeckError, match="string"):
+        deck.load(d_plain.path)
+
+    # 5. check.problems warns on unmatched evidence target
+    rider.write_text("entries:\n  - id: ghost\n    beat: one\n    claim: 'No target'\n")
+    d_ghost = deck.load(d_plain.path)
+    codes = {p["code"] for p in check.problems(d_ghost)}
+    assert "unmatched-evidence-target" in codes
+
+
+@pytest.mark.skipif(not BROWSERS, reason="chromium not installed")
+def test_review_mode_evidence_view_and_selectable_title_in_browser(tmp_path):
+    path = REPO / "talk_build/specimen/talk.md"
+    built = render.page(deck.load(path))
+    out = tmp_path / "talk.html"
+    out.write_text(built)
+
+    script = r"""
+import asyncio, json, pathlib, sys
+sys.path.insert(0, sys.argv[2])
+from playwright.async_api import async_playwright
+from talk_build import shots
+
+html_path = pathlib.Path(sys.argv[1])
+browser_bin = shots.installed_browser()
+assert browser_bin is not None
+
+async def main():
+    requests, errors = [], []
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(executable_path=browser_bin)
+        page = await browser.new_page(viewport={"width": 1200, "height": 600})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("request", lambda r: requests.append(r.url) if not r.url.startswith("file:") else None)
+        await page.goto(html_path.resolve().as_uri())
+        await page.evaluate("window.talk.ready")
+
+        # 1. Navbar title is selectable (mousedown does not preventDefault)
+        sel_style = await page.evaluate("getComputedStyle(document.querySelector('#ui-views .title')).userSelect")
+        assert sel_style == "text", sel_style
+        box = await page.locator("#ui-views .title").bounding_box()
+        await page.mouse.move(box["x"] + 6, box["y"] + box["height"] / 2)
+        await page.mouse.down()
+        await page.mouse.move(box["x"] + 120, box["y"] + box["height"] / 2)
+        await page.mouse.up()
+        selected = await page.evaluate("window.getSelection().toString().trim()")
+        assert len(selected) > 0, f"title selection empty: {selected!r}"
+
+        # 2. Review mode toggle turns on, hovering backed element shows popover
+        assert await page.locator("#ui-review").get_attribute("aria-pressed") == "false"
+        await page.click("#ui-review")
+        assert await page.locator("#ui-review").get_attribute("aria-pressed") == "true"
+        backed = page.locator('#ui-read [data-ev-backed="shared"]').first
+        await backed.scroll_into_view_if_needed()
+        await backed.hover()
+        await page.wait_for_selector("#ui-ev-pop:not([hidden])")
+        pop_text = await page.locator("#ui-ev-pop").inner_text()
+        assert "aim:spec-milp-01" in pop_text, pop_text
+
+        # 3. Clicking backed element in Review mode follows to Evidence view & highlights card
+        await backed.click()
+        await page.wait_for_selector("#ui-evidence:not([hidden])")
+        assert await page.locator("#ev-card-shared").is_visible()
+        card_text = await page.locator("#ev-card-shared").inner_text()
+        assert "deadbeef" in card_text, card_text
+
+        # 3b. Returning to Slides via top bar preserves current beat (does not reset to title)
+        await page.click('#ui-views button[data-view="slides"]')
+        await page.wait_for_selector("#ui-slides:not([hidden])")
+        assert await page.evaluate("window.talk.at.beat") == "headline-numbers"
+
+        # 4. Clicking -> Slide from Evidence view jumps to pareto beat
+        await page.click('#ui-views button[data-view="evidence"]')
+        await page.wait_for_selector("#ui-evidence:not([hidden])")
+        await page.locator('#ev-card-frontier\\.pruned').locator("xpath=ancestor::section[1]").locator("button", has_text="→ Slide").click()
+        await page.wait_for_selector("#ui-slides:not([hidden])")
+        await page.wait_for_timeout(120)
+        assert await page.evaluate("window.talk.at.beat") == "pareto"
+
+        # 5. Review mode in Slide view shadow DOM: SVG cue visible when lit, hover opens popover, leave/key hides it
+        cue = await page.evaluate('''() => {
+            const slide = document.querySelector('#ui-slides .slides section.present .slide');
+            const el = slide?.shadowRoot?.querySelector('[data-ev-backed="frontier.pruned"]');
+            if (!el) return null;
+            const cs = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return {outlineStyle: cs.outlineStyle, x: r.x + r.width / 2, y: r.y + r.height / 2};
+        }''')
+        assert cue is not None and cue["outlineStyle"] == "dashed", cue
+        await page.mouse.move(cue["x"], cue["y"])
+        await page.wait_for_selector("#ui-ev-pop:not([hidden])")
+        await page.mouse.move(1100, 300)  # move to notes panel (pointerleave on slide host)
+        await page.wait_for_selector("#ui-ev-pop", state="hidden")
+
+        # 6. Entering bare/presenting mode removes review-mode outline from slide host
+        await page.evaluate("document.body.classList.add('bare'); window.talk.setReview(true)")
+        has_rev_in_bare = await page.evaluate('''() => {
+            const slide = document.querySelector('#ui-slides .slides section.present .slide');
+            return slide.classList.contains('review-mode');
+        }''')
+        assert has_rev_in_bare is False, "review-mode must not show while presenting (bare)"
+
+        await browser.close()
+    assert errors == [], errors
+    assert requests == [], requests
+    print(json.dumps({"ok": True, "selected": selected}))
+
+asyncio.run(main())
+"""
+    done = subprocess.run(
+        [
+            "uv",
+            "run",
+            "-q",
+            "--with",
+            "playwright",
+            "python",
+            "-c",
+            script,
+            str(out.resolve()),
+            str(REPO),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-1500:] + "\n" + done.stdout[-500:]
+    assert json.loads(done.stdout)["ok"] is True
