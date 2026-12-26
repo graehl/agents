@@ -16,11 +16,23 @@ reached from `RESEARCH.md`; a separate skill would duplicate that route.
 ## Scope and prerequisites
 
 Use `document-annotate` for **stateless/tool-free fixed-prompt batch
-annotation** over ordered document segments. For **supervised multi-turn
-delegated implementation** using logged-in Codex (e.g. `gpt-6.2-astra`) or
-Claude (e.g. `opus`) subscriptions—never `~/keys.sh` API keys—use `ya-v0`
+annotation** over ordered document segments, batching multiple items per prompt
+where the task supports it. For **supervised multi-turn delegated
+implementation** using logged-in Codex (e.g. `gpt-6.2-astra`) or Claude (e.g.
+`opus`) subscriptions—never `~/keys.sh` API keys—use `ya-v0`
 (`~/ya/scripts/ya-v0.mjs`, symlinked at `~/bin/ya-v0`; see
 [`helper-scripts`](helper-scripts.md#ya-v0)) instead.
+
+**Unsupervised batch lifecycle (never leak idle YA sessions):** Prefer
+ephemeral headless drivers (`document-annotate`, bare CLI one-shots) that exit
+when the batch finishes. Whenever an unsupervised script must launch a YA
+session through `ya-v0 new` (for example, multimodal tool-using audio
+listening), it must pass `--api-client <name>` and **unconditionally call
+`ya-v0 stop <sessionId>` in a `finally` path** (even on parse/validation
+failure or retry) once its turn ends. Do not rely on YA's interactive idle
+reap timeout (which may be set to many hours), or parallel batches will leave
+hundreds of idle provider processes and inotify watchers alive long after the
+provider's server-side prefix/KV cache has expired.
 
 The implementation is [`document_annotation/`](../document_annotation/), with
 the [`document-annotate`](../scripts/document-annotate) CLI. It uses Python 3.11+

@@ -430,13 +430,21 @@ etc.), and Antigravity sessions on the operator's logged-in subscriptions
 addresses remote peer YA servers via `--server <serverId>`.
 
 Use `ya-v0` for **supervised delegated implementation and independent review**
-across harnesses (in contrast to `document-annotate`, which is for tool-free fixed-prompt batch
-annotation). Requires `agentApiEnabled` and `agentApiManagementEnabled` on
-the target YA server (`ya-v0 status --text` reports `management=true`).
-Generally pass `--api-client <name>` named for the supervisor identity and/or
-topic (e.g. `neon-subagent`, `neon-<topic>`) so YA groups delegated sessions
-into their own collapsed sidebar section instead of mixing them with
-hand-started sessions.
+across harnesses (in contrast to `document-annotate`, which is for tool-free
+fixed-prompt batch annotation). Requires `agentApiEnabled` and
+`agentApiManagementEnabled` on the target YA server (`ya-v0 status --text`
+reports `management=true`). Generally pass `--api-client <name>` named for
+the supervisor identity and/or topic (e.g. `neon-subagent`, `neon-<topic>`) so
+YA groups delegated sessions into their own collapsed sidebar section instead
+of mixing them with hand-started sessions.
+
+**Always stop finished one-shot/unsupervised sessions:** When a script or
+caller drives a single-shot or batch job via `ya-v0 new` (including reviews
+and multimodal annotation batches), record the returned `sessionId` and run
+`ya-v0 stop <sessionId>` in a `finally` cleanup path once the turn completes
+(or fails). Leaving finished CLI-launched sessions running holds provider
+processes and inotify watchers until the server's interactive idle timeout
+(often many hours), long past provider prefix/KV-cache retention.
 
 **CLI** (global flags: `--server <id>`, `--socket <path>`, `--url <url>`,
 `--token <tok>`, `--json` [default], `--pretty`, `--text`, `--acli-quiet`):
