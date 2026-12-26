@@ -2666,3 +2666,200 @@ asyncio.run(main())
     )
     assert done.returncode == 0, done.stderr[-1500:] + "\n" + done.stdout[-500:]
     assert json.loads(done.stdout)["ok"] is True
+
+
+def test_optical_centering_percent_and_multiplier():
+    assert chart.optical_center_x(100.0, "59%", 30) == pytest.approx(106.6)
+    assert chart.optical_center_x(100.0, "−48%", 30) == pytest.approx(
+        100.0 + 0.22 * 0.45 * 30
+    )
+    assert chart.optical_center_x(100.0, "1.5×", 30) == pytest.approx(103.6)
+    assert chart.optical_center_x(100.0, "59", 30) == 100.0
+    assert chart.optical_center_x(100.0, "Clean dev", 30) == 100.0
+    # Clamps right-edge 100% so it never exceeds max_x
+    w100 = chart.width("100%", 30)
+    clamped = chart.optical_center_x(1655.0, "100%", 30, max_x=1700.0)
+    assert 1655.0 < clamped < 1655.0 + 0.22 * 30
+    assert clamped + w100 / 2 <= 1700.0
+
+    # Multi-series percent dot chart shifts dot labels right of their mark cx
+    drawn = chart.draw(
+        """
+form: dots
+unit: "%"
+scale: {min: 0, max: 100}
+series:
+  - {id: a, name: Base, role: rival}
+  - {id: b, name: Ours, role: focus}
+rows:
+  - {id: r1, name: Slice, values: {a: 50, b: 95}}
+"""
+    )
+    dot_cx = float(re.search(r'<circle cx="([\d.]+)"', drawn.svg).group(1))
+    lbl_x = float(re.search(r'<text x="(\d+)"[^>]*>95%<', drawn.svg).group(1))
+    assert lbl_x > dot_cx + 3
+    # Chart root uses --font-chart variable with --sans fallback
+    assert "var(--font-chart, var(--sans))" in drawn.svg
+
+
+def test_typography_load_embed_and_validation(tmp_path: Path):
+    from talk_build import typography
+
+    # Valid JSON config using a local vendored font file from talk_build/fonts/
+    cfg = tmp_path / "custom.json"
+    cfg.write_text(
+        json.dumps(
+            {
+                "name": "Editorial Serif Notes",
+                "rationale": "Sans slides with serif notes and optical chart sizing",
+                "fonts": [
+                    {
+                        "family": "Custom Inter",
+                        "file": "inter-latin-wght-normal.woff2",
+                        "weight": "100 900",
+                    }
+                ],
+                "display": {
+                    "family": ["Custom Inter", "sans-serif"],
+                    "weight": 700,
+                    "scale": 1.05,
+                },
+                "chart": {
+                    "family": "Custom Inter, sans-serif",
+                    "variation": '"opsz" 14',
+                    "numeric": "tabular-nums",
+                },
+                "notes": {
+                    "family": ["Georgia", "serif"],
+                    "size": "1.05rem",
+                    "line_height": 1.6,
+                    "max_measure": "62ch",
+                },
+                "mono": {"family": ["JetBrains Mono", "monospace"]},
+            }
+        )
+    )
+    typo = typography.load(cfg)
+    assert typo.name == "Editorial Serif Notes"
+    assert len(typo.fonts) == 1
+    assert typo.fonts[0].file.is_file()
+
+    page_css = typography.css(typo, target="page")
+    slide_css = typography.css(typo, target="slide")
+    assert "@font-face{" in page_css
+    assert "data:font/woff2;base64," in page_css
+    assert "--font-notes:Georgia, serif" in page_css
+    assert "max-width:62ch" in page_css
+    # Shadow-DOM slide CSS has :host custom props & chart opsz, NOT duplicated base64 @font-face
+    assert "@font-face" not in slide_css
+    assert ":host{" in slide_css
+    assert 'font-variation-settings:"opsz" 14' in slide_css
+    assert "font-size:calc(60px * 1.05)" in slide_css
+
+    # Reject remote URLs (zero-network enforcement)
+    bad_remote = tmp_path / "remote.json"
+    bad_remote.write_text(
+        json.dumps(
+            {"fonts": [{"family": "Bad", "file": "https://fonts.example.com/a.woff2"}]}
+        )
+    )
+    with pytest.raises(typography.TypographyError, match="zero-network"):
+        typography.load(bad_remote)
+
+    # Reject CSS injection (including comment openers and unbalanced quotes)
+    with pytest.raises(typography.TypographyError, match="unsafe CSS"):
+        typography.load({"notes": {"family": "Georgia; } body { display:none"}})
+    with pytest.raises(typography.TypographyError, match="unsafe CSS"):
+        typography.load({"display": {"family": "Georgia /*"}})
+    with pytest.raises(typography.TypographyError, match="unbalanced quote"):
+        typography.load({"display": {"family": '"Georgia'}})
+
+    # Reject unknown role / unknown key / unsupported role key
+    with pytest.raises(typography.TypographyError, match="unknown keys"):
+        typography.load({"bogus": {}})
+    with pytest.raises(typography.TypographyError, match="unsupported keys"):
+        typography.load({"chart": {"scale": 1.2}})
+
+    # Static font defaults to weight 400 (not 100 900) so bold still works
+    static_font = tmp_path / "StaticSerif-Regular.ttf"
+    static_font.write_bytes(b"\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00")
+    static_typo = typography.load(
+        {"fonts": [{"family": "StaticSerif", "file": str(static_font)}]}
+    )
+    assert static_typo.fonts[0].weight == "400"
+    # Variable font (wght in name) defaults to 100 900
+    var_typo = typography.load(
+        {"fonts": [{"family": "VarInter", "file": "inter-latin-wght-normal.woff2"}]}
+    )
+    assert var_typo.fonts[0].weight == "100 900"
+
+
+def test_typography_frontmatter_and_cli_out(tmp_path: Path):
+    src = tmp_path / "talk.md"
+    src.write_text(
+        """---
+title: Frontmatter Typo
+typography:
+  name: Inline Serif Notes
+  notes:
+    family: [Georgia, serif]
+    line_height: 1.65
+---
+
+# One slide {#one}
+
+::: {.card #c}
+Hello world.
+:::
+
+- [Hello world.]{at="c"}
+
+<!-- ref: test -->
+"""
+    )
+    talk = deck.load(src)
+    assert talk.typography is not None
+    assert talk.typography.name == "Inline Serif Notes"
+    html = render.page(talk)
+    assert "--font-notes:Georgia, serif" in html
+
+    # CLI --typography + --out writes to custom dir without creating _build/
+    override = tmp_path / "override.yaml"
+    override.write_text(
+        "name: CLI Override\ndisplay:\n  family: [Impact, sans-serif]\n"
+        "fonts:\n  - family: LocalInter\n    file: inter-latin-wght-normal.woff2\n"
+    )
+    custom_out = tmp_path / "out-a"
+    custom_out.mkdir()
+    # Non-destructive --out must never delete pre-existing user files like stage.html
+    (custom_out / "stage.html").write_text("user file")
+    done = subprocess.run(
+        [
+            str(REPO / "scripts/talk"),
+            "build",
+            str(src),
+            "--typography",
+            str(override),
+            "--out",
+            str(custom_out),
+            "--no-commentary",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert (custom_out / "talk.html").is_file()
+    assert (custom_out / "stage.html").read_text() == "user file"
+    assert not (tmp_path / "_build").exists()
+    built_html = (custom_out / "talk.html").read_text()
+    assert "--font-display:Impact, sans-serif" in built_html
+    assert 'font-family:"LocalInter"' in built_html
+    receipt = json.loads((custom_out / "talk.receipt.json").read_text())
+    paths = [item["path"] for item in receipt["inputs"]]
+    assert any("override.yaml" in p for p in paths)
+
+
+def test_typography_benchmark_fixture_clean():
+    bench = REPO / "talk_build/typography_bench/talk.md"
+    talk = deck.load(bench)
+    assert check.problems(talk) == []

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from html import escape
@@ -113,7 +114,43 @@ def decimals(values: list[float]) -> int:
     return max(0, *(-Decimal(str(v)).normalize().as_tuple().exponent for v in values))
 
 
-def text(x, y, words, size, *, weight=400, tone="ink", anchor="start") -> str:
+OPTICAL_SUFFIX = re.compile(r"^[+−-]?\d[\d,]*(?:\.\d+)?([%×])$")
+OPTICAL_SHIFT = {"%": 0.22, "×": 0.12}
+
+
+def optical_center_x(
+    x: float, words: object, size: float, *, max_x: float | None = None
+) -> float:
+    """Shift a centered numeric label with a light trailing unit (% or ×) right
+    so the heavy digits sit optically centered over the mark underneath."""
+    s = str(words)
+    m = OPTICAL_SUFFIX.match(s)
+    if not m:
+        return x
+    factor = OPTICAL_SHIFT[m.group(1)]
+    if s[0] in "+−-":
+        factor *= 0.45
+    shifted = x + factor * size
+    if max_x is not None:
+        limit = max_x - width(s, size) / 2 - 2
+        if shifted > limit:
+            shifted = max(x, limit)
+    return shifted
+
+
+def text(
+    x,
+    y,
+    words,
+    size,
+    *,
+    weight=400,
+    tone="ink",
+    anchor="start",
+    max_x: float | None = None,
+) -> str:
+    if anchor == "middle":
+        x = optical_center_x(x, words, size, max_x=max_x)
     return (
         f'<text x="{x:.0f}" y="{y:.0f}" font-size="{size}" font-weight="{weight}" '
         f'text-anchor="{anchor}" style="fill:var(--{tone})">{escape(str(words))}</text>'
@@ -738,10 +775,11 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[st
         delta_col = max(
             max(width(w, SMALL) for w in delta_words) + 44, layout.delta_col
         )
+    opt_pad = OPTICAL_SHIFT.get(unit, 0.0) * SMALL
     right = all_wide - (
-        max(delta_col, widest / 2)
+        max(delta_col, widest / 2 + opt_pad)
         if connect
-        else (widest / 2 if series else widest + 56)
+        else (widest / 2 + opt_pad if series else widest + 56)
     )
     has_groups = any(r.get("group") for r in rows)
     pitch = min(116, (820 if series else 700) / len(rows))
@@ -790,6 +828,8 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[st
     if layout.over:
         top = 44
     if series:
+        if top < 6:
+            top = 6.0
         for item, (x, _) in zip(series, named, strict=True):
             out.append(marker(item, x + 12, top + 16, 13))
             out.append(text(x + 34, top + 26, item["name"], SMALL))
@@ -806,6 +846,7 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[st
                 SMALL,
                 tone="muted",
                 anchor="middle",
+                max_x=all_wide,
             )
         )
     if reference:
@@ -944,6 +985,7 @@ def dots(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[st
                     SMALL,
                     weight=700 if strong[k] else 400,
                     anchor="middle",
+                    max_x=all_wide,
                 )
                 mark = f'<g data-part="{escape(str(item["id"]))}">{mark}</g>'
             else:
@@ -1117,7 +1159,17 @@ def pareto(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list[
         )
         lbl = number(t, x_unit)
         if xt - width(lbl, SMALL) / 2 > last_x + 16:
-            out.append(text(xt, bottom + 42, lbl, SMALL, tone="muted", anchor="middle"))
+            out.append(
+                text(
+                    xt,
+                    bottom + 42,
+                    lbl,
+                    SMALL,
+                    tone="muted",
+                    anchor="middle",
+                    max_x=wide,
+                )
+            )
             last_x = xt + width(lbl, SMALL) / 2
     if x_ax.get("label"):
         arrow = " ←" if x_better == "lower" else " →"
@@ -1892,7 +1944,8 @@ def stacked(spec: dict, layout: Layout) -> tuple[list[str], int, list[str], list
             lbl_w = width(lbl, SMALL - 2)
             fits_inside = seg_w >= lbl_w + 18 and val > 0
             if fits_inside:
-                tx, anchor, fill_t, op = (x0 + x1) / 2, "middle", "#fff", "1"
+                tx = optical_center_x((x0 + x1) / 2, lbl, SMALL - 2, max_x=x1 - 2)
+                anchor, fill_t, op = "middle", "#fff", "1"
             elif k == 0 and mode == "diverging" and val > 0:
                 tx, anchor, fill_t, op = x0 - 10, "end", "var(--ink)", "1"
             elif k == len(series) - 1 and val > 0:
@@ -2179,7 +2232,7 @@ def compose(spec: dict, layout: Layout) -> tuple[str, list[str], list[str]]:
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" class="chart" '
         f'viewBox="0 0 {layout.wide:.0f} {height + layout.heading}" '
-        f'style="font-family:var(--sans)">{"".join(body)}</svg>'
+        f'style="font-family:var(--font-chart, var(--sans))">{"".join(body)}</svg>'
     )
     return svg, crowded, collisions
 

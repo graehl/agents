@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -41,7 +42,7 @@ from acli import (
     maybe_complete,
     resolve_format,
 )
-from talk_build import check, deck, render
+from talk_build import check, deck, render, typography
 from talk_build.pinned import PinnedFileError
 from talk_build.reveal import RevealError
 
@@ -66,10 +67,24 @@ def load(args) -> deck.Deck:
         die(f"{path}: {error}", ExitCode.DATA)
 
 
-def out_dir(talk: deck.Deck) -> Path:
-    path = talk.path.parent / "_build"
-    path.mkdir(exist_ok=True)
+def out_dir(talk: deck.Deck, override: Path | None = None) -> Path:
+    path = (
+        override.expanduser().resolve()
+        if override is not None
+        else talk.path.parent / "_build"
+    )
+    path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def load_typography(args) -> typography.Typography | None:
+    raw = getattr(args, "typography", None)
+    if raw is None:
+        return None
+    try:
+        return typography.load(raw)
+    except typography.TypographyError as error:
+        die(f"{raw}: {error}", ExitCode.DATA)
 
 
 def inputs(talk: deck.Deck) -> list[Path]:
@@ -87,7 +102,12 @@ def inputs(talk: deck.Deck) -> list[Path]:
         )
         if p.is_file()
     ]
-    return [talk.path, *riders, *dict.fromkeys(figures)]
+    typo_files: list[Path] = []
+    if talk.typography is not None:
+        if talk.typography.source_path and talk.typography.source_path.is_file():
+            typo_files.append(talk.typography.source_path)
+        typo_files += [f.file for f in talk.typography.fonts if f.file.is_file()]
+    return [talk.path, *riders, *dict.fromkeys([*figures, *typo_files])]
 
 
 def errors(found: list[dict]) -> list[dict]:
@@ -145,7 +165,13 @@ def identity(path: Path, base: Path, data: bytes | None = None) -> dict:
     }
 
 
-def build(talk: deck.Deck, *, include_evidence: bool = True) -> dict:
+def build(
+    talk: deck.Deck,
+    *,
+    include_evidence: bool = True,
+    out: Path | None = None,
+    typo: typography.Typography | None = None,
+) -> dict:
     """Write the page, complete before it replaces the old one."""
     found = check.problems(talk)
     if errors(found):
@@ -153,18 +179,33 @@ def build(talk: deck.Deck, *, include_evidence: bool = True) -> dict:
     base = talk.path.parent
     sources = [identity(talk.path, base, talk.text.encode())]
     sources += [identity(p, base) for p in inputs(talk)[1:]]
-    out = out_dir(talk)
-    page, page_new = out / "talk.html", out / ".talk.html"
+    active_typo = typo if typo is not None else talk.typography
+    if typo is not None:
+        extra_paths = [
+            *(p for p in (typo.source_path,) if p and p.is_file()),
+            *(f.file for f in typo.fonts if f.file.is_file()),
+        ]
+        seen = {item["path"] for item in sources}
+        for p in dict.fromkeys(extra_paths):
+            rec = identity(p, base)
+            if rec["path"] not in seen:
+                sources.append(rec)
+                seen.add(rec["path"])
+    target_dir = out_dir(talk, out)
+    page, page_new = target_dir / "talk.html", target_dir / ".talk.html"
     try:
-        page_new.write_text(render.page(talk, include_evidence=include_evidence))
+        page_new.write_text(
+            render.page(talk, include_evidence=include_evidence, typo=active_typo)
+        )
         page_new.replace(page)
     except deck.DeckError as error:
         die(f"{talk.path}: {error}", ExitCode.DATA)
     finally:
         page_new.unlink(missing_ok=True)
-    # Pages that builds before 2026-12-24 wrote; talk.html now holds all the views.
-    for old in ("steps.html", "stage.html"):
-        (out / old).unlink(missing_ok=True)
+    # Only clean legacy _build/ pages when writing to the default _build/ directory.
+    if out is None:
+        for old in ("steps.html", "stage.html"):
+            (target_dir / old).unlink(missing_ok=True)
     receipt = {
         "schema": "talk/v1",
         "source": str(talk.path),
@@ -172,7 +213,7 @@ def build(talk: deck.Deck, *, include_evidence: bool = True) -> dict:
         "page": identity(page, base),
         "problems": found,
     }
-    (out / "talk.receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    (target_dir / "talk.receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     return {"page": str(page), "problems": found}
 
 
@@ -181,16 +222,25 @@ def announce(args, page: Path) -> None:
     if args.no_commentary:
         return
     # The path as given, since YA knows a project by the name it was opened with.
-    source = Path(os.path.abspath(args.source.expanduser()))
-    base = source if source.is_dir() else source.parent
-    shown = base / "_build" / page.name
+    override = getattr(args, "out", None)
+    if override is not None:
+        shown = Path(os.path.abspath(override.expanduser())) / page.name
+    else:
+        source = Path(os.path.abspath(args.source.expanduser()))
+        base = source if source.is_dir() else source.parent
+        shown = base / "_build" / page.name
     root = next((p for p in shown.parents if (p / ".git").exists()), None)
     label = shown.relative_to(root) if root else shown
     line_commentary(f"Built [{label}](<{shown}>)")
 
 
 def verb_build(args) -> int:
-    result = build(load(args), include_evidence=not getattr(args, "public", False))
+    result = build(
+        load(args),
+        include_evidence=not getattr(args, "public", False),
+        out=getattr(args, "out", None),
+        typo=load_typography(args),
+    )
     announce(args, Path(result["page"]))
     text = f"page: {result['page']}\n{lines(result['problems'])}"
     emit(result, resolve_format(args), text=text.rstrip())
@@ -199,12 +249,18 @@ def verb_build(args) -> int:
 
 def verb_shots(args) -> int:
     talk = load(args)
-    built = build(talk)
+    target_dir = out_dir(talk, getattr(args, "out", None))
+    built = build(
+        talk,
+        out=target_dir,
+        typo=load_typography(args),
+    )
     plan = [[b.id, len(b.notes)] for b in talk.beats]
-    out = out_dir(talk) / "shots"
+    out = target_dir / "shots"
     out.mkdir(exist_ok=True)
     for old in out.glob("*.png"):
-        old.unlink()
+        if re.fullmatch(r"\d{2,}-.+-\d+\.png", old.name):
+            old.unlink()
     command = ["uv", "run", "-q", "--script", str(SHOTS), built["page"], str(out)]
     done = subprocess.run([*command, json.dumps(plan)], capture_output=True, text=True)
     if done.returncode:
@@ -289,6 +345,17 @@ def build_parser():
                 "--public",
                 action="store_true",
                 help="Omit embedded provenance/repro/trims evidence for external sharing.",
+            )
+        if name in ("build", "shots"):
+            p.add_argument(
+                "--typography",
+                type=Path,
+                help="JSON or YAML typography configuration file (overrides frontmatter).",
+            )
+            p.add_argument(
+                "--out",
+                type=Path,
+                help="Output directory for built talk.html (defaults to _build/ beside source).",
             )
         add_standard_args(p)
         p.set_defaults(func=func)

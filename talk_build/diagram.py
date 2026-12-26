@@ -183,7 +183,7 @@ def _style_role(group_el: ET.Element, role: str) -> None:
                 child.set("style", f"fill:{fill};stroke:{ink};stroke-width:3{dash}")
         elif tag == "text":
             prev = (child.get("style") or "").rstrip(";")
-            extra = "fill:var(--ink);font-family:var(--sans)"
+            extra = "fill:var(--ink);font-family:var(--font-chart, var(--sans))"
             child.set("style", f"{prev};{extra}" if prev else extra)
 
 
@@ -261,7 +261,9 @@ def postprocess(
             css_text = norm_token(el.text)
             css_text = FONT_FACE.sub("", css_text)
             css_text = re.sub(
-                r"font-family\s*:[^;}\n]+", "font-family:var(--sans)", css_text
+                r"font-family\s*:[^;}\n]+",
+                "font-family:var(--font-chart, var(--sans))",
+                css_text,
             )
             el.text = css_text
         elif el.tag == "g":
@@ -283,7 +285,7 @@ def postprocess(
             if role:
                 _style_role(el, role)
         elif el.tag == "text":
-            el.set("font-family", "var(--sans)")
+            el.set("font-family", "var(--font-chart, var(--sans))")
         for child in el:
             walk_el(child)
 

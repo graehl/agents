@@ -14,7 +14,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from talk_build import chart, diagram, diff, evidence
+from talk_build import chart, diagram, diff, evidence, typography
 from talk_build.motion import SCENE, Motion, MotionError, scene
 
 READER = (
@@ -148,6 +148,7 @@ class Deck:
     minutes: float | None
     beats: list[Beat]
     evidence: tuple[evidence.Entry, ...] = ()
+    typography: typography.Typography | None = None
 
     def spoken_minutes(self, lowest: int = 3) -> float:
         """How long the words of the planned beats take, down to this priority.
@@ -595,6 +596,11 @@ def load(path: Path) -> Deck:
         ev_entries = evidence.collect(path, beats)
     except evidence.EvidenceError as error:
         raise DeckError(str(error)) from error
+    typo = (
+        _frontmatter_typography(text, path.parent)
+        if "typography" in tree["meta"]
+        else None
+    )
     return Deck(
         path,
         text,
@@ -603,7 +609,29 @@ def load(path: Path) -> Deck:
         minutes,
         beats,
         ev_entries,
+        typo,
     )
+
+
+def _frontmatter_typography(text: str, base_dir: Path) -> typography.Typography | None:
+    """Parse optional `typography:` YAML block or path from leading frontmatter."""
+    m = re.match(r"\A\s*---\s*\n(.*?)\n(?:---|\.\.\.)\s*(?:\n|\Z)", text, re.S)
+    if not m:
+        raise DeckError(
+            "frontmatter typography: could not locate YAML frontmatter block"
+        )
+    try:
+        import yaml
+
+        fm = yaml.safe_load(m.group(1))
+    except Exception as error:
+        raise DeckError(f"frontmatter typography: {error}") from error
+    if not isinstance(fm, dict) or fm.get("typography") is None:
+        return None
+    try:
+        return typography.load(fm["typography"], base_dir=base_dir)
+    except typography.TypographyError as error:
+        raise DeckError(str(error)) from error
 
 
 def marked(cells: list, name: str) -> Iterator[tuple[int, dict]]:

@@ -11,7 +11,7 @@ import re
 from html import escape
 from pathlib import Path
 
-from talk_build import chart, diff, fonts, mathfont, reveal, table
+from talk_build import chart, diff, fonts, mathfont, reveal, table, typography
 from talk_build.deck import (
     Beat,
     Compare,
@@ -328,7 +328,13 @@ def reading(deck: Deck, html: Html) -> str:
     )
 
 
-def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
+def slide_data(
+    deck: Deck,
+    html: Html,
+    *,
+    include_evidence: bool = True,
+    typo: typography.Typography | None = None,
+) -> str:
     """What talk.js needs beyond the reading page: the order, lighting and look of slides."""
     beats = []
     for beat in deck.beats:
@@ -390,6 +396,9 @@ def slide_data(deck: Deck, html: Html, *, include_evidence: bool = True) -> str:
             if magic:
                 beats[-1]["magic"] = magic
     css = [(ASSETS / name).read_text() for name in ("common.css", "stage.css")]
+    active_typo = typo if typo is not None else deck.typography
+    if typo_slide_css := typography.css(active_typo, target="slide"):
+        css.append(typo_slide_css)
     ev_items = (
         [
             entry.data() | {"domTarget": dom_id(entry.target) if entry.target else ""}
@@ -454,18 +463,30 @@ PLAYER = """
 """
 
 
-def page(deck: Deck, html: Html | None = None, *, include_evidence: bool = True) -> str:
+def page(
+    deck: Deck,
+    html: Html | None = None,
+    *,
+    include_evidence: bool = True,
+    typo: typography.Typography | None = None,
+) -> str:
     """The whole talk in one file. Without scripts it is still the reading page."""
     html = html or Html(deck)
     body = reading(deck, html)
+    active_typo = typo if typo is not None else deck.typography
+    typo_page_css = typography.css(active_typo, target="page")
     styles = "\n".join(
-        [
-            (ASSETS / "common.css").read_text(),
-            reveal.css(),
-            (ASSETS / "talk.css").read_text(),
-            fonts.css(body),
-            mathfont.css(body),
-        ]
+        filter(
+            None,
+            [
+                (ASSETS / "common.css").read_text(),
+                reveal.css(),
+                (ASSETS / "talk.css").read_text(),
+                fonts.css(body),
+                mathfont.css(body),
+                typo_page_css,
+            ],
+        )
     )
     scripts = "".join(
         f"<script>{(ASSETS / name).read_text()}</script>"
@@ -476,7 +497,7 @@ def page(deck: Deck, html: Html | None = None, *, include_evidence: bool = True)
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(deck.title)}</title><style>{styles}</style></head><body>"
         f'{CHROME.format(title=escape(deck.title))}<main id="ui-read">{body}</main>{PLAYER}'
-        f'<script type="application/json" id="talk-data">{slide_data(deck, html, include_evidence=include_evidence)}</script>'
+        f'<script type="application/json" id="talk-data">{slide_data(deck, html, include_evidence=include_evidence, typo=active_typo)}</script>'
         f"{reveal.script()}{scripts}"
         "</body></html>\n"
     )

@@ -33,5 +33,5 @@ def css(html: str) -> str:
     return (
         '@font-face { font-family: "Talk Math"; '
         f'src: url("data:font/woff2;base64,{data}") format("woff2"); }}\n'
-        'math { font-family: "Talk Math", math; }\n'
+        'math { font-family: var(--font-math, "Talk Math", math); }\n'
     )
