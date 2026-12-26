@@ -2,7 +2,7 @@
 
 Runs the local `d2` binary at build time (zero network at build or view time),
 decodes D2 node/edge classes into `<g id="...">` click targets for `at=`, maps
-semantic role classes (`focus`, `rival`, `good`, `wrong`, `context`, `estimated`)
+semantic role classes (`focus`, `rival`, `good`, `worse`, `wrong`, `context`, `estimated`)
 to `var(--role)` CSS variables, and compiles `steps:` into `Motion` transitions
 for `to=`.
 """
@@ -29,7 +29,7 @@ from talk_build.motion import (
 )
 
 D2_EXT = ".d2"
-ROLE_CLASSES = ("focus", "rival", "good", "wrong", "context", "estimated")
+ROLE_CLASSES = ("focus", "rival", "good", "worse", "wrong", "context", "estimated")
 SAFE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 EDGE_KEY = re.compile(r"^\((.+?)\s*(?:->|<->|<-|--)\s*(.+?)\)\[(\d+)\]$")
 FONT_FACE = re.compile(r"@font-face\s*\{[^}]*\}", re.DOTALL)

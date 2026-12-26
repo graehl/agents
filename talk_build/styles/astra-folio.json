@@ -1,6 +1,6 @@
 {
   "name": "Folio",
-  "rationale": "Fraunces gives the headline and the two big percentages the same sweeping curves. Source Sans 3\u2019s narrow digits leave air between the chart labels, and Source Code Pro sets off the threshold. Source Serif 4 at optical size 15 echoes the headline with heavier hairlines for the notes.",
+  "rationale": "Fraunces gives the headline and the two big percentages the same sweeping curves. Source Sans 3’s narrow digits leave air between the chart labels, and Source Code Pro sets off the threshold. Source Serif 4 at optical size 15 echoes the headline with heavier hairlines for the notes.",
   "fonts": [
     {
       "family": "Fraunces",
@@ -114,6 +114,13 @@
       "letter_spacing": "-0.012em",
       "scale": 1.12,
       "line_height": "1.42"
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#9e4c4f",
+      "weight": "-100",
+      "bar": "color-mix(in srgb, #9e4c4f 86%, #fff)"
     }
   }
 }

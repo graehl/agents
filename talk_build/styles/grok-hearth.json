@@ -1,6 +1,6 @@
 {
   "name": "Hearth",
-  "rationale": "Fraunces, softened (SOFT 40, WONK off) at opsz 72, is the display voice for the title and the big percents, and those hero figures stay its oldstyle. Figtree carries slide prose and chrome; Literata at a text optical size is the serif for speaker notes, so the rail reads as a book rather than a second headline. Chart labels are Roboto Flex at opsz 10 and wdth 88 \u2014 the small-size cut, with tracking kept at zero so that optical size is not tightened a second time.",
+  "rationale": "Fraunces, softened (SOFT 40, WONK off) at opsz 72, is the display voice for the title and the big percents, and those hero figures stay its oldstyle. Figtree carries slide prose and chrome; Literata at a text optical size is the serif for speaker notes, so the rail reads as a book rather than a second headline. Chart labels are Roboto Flex at opsz 10 and wdth 88 — the small-size cut, with tracking kept at zero so that optical size is not tightened a second time.",
   "fonts": [
     {
       "family": "Fraunces",
@@ -95,6 +95,13 @@
       "weight": "430",
       "scale": 0.92,
       "line_height": "1.48"
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#9e4c4f",
+      "weight": "-100",
+      "bar": "color-mix(in srgb, #9e4c4f 86%, #fff)"
     }
   }
 }

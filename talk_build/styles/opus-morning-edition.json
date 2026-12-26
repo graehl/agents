@@ -1,6 +1,6 @@
 {
   "name": "Morning Edition",
-  "rationale": "A newspaper pairing: Newsreader headlines over Libre Franklin, a news-gothic workhorse for slide text, tables and charts. Newsreader returns in the notes at its small optical size, where strokes are sturdier and spacing looser, so the serif voice that opens the slide also narrates it. Its hairline minus and multiplication signs are swapped for Franklin's sturdier ones so figures like \u221248% and 1.1\u00d7 hold up from the back row.",
+  "rationale": "A newspaper pairing: Newsreader headlines over Libre Franklin, a news-gothic workhorse for slide text, tables and charts. Newsreader returns in the notes at its small optical size, where strokes are sturdier and spacing looser, so the serif voice that opens the slide also narrates it. Its hairline minus and multiplication signs are swapped for Franklin's sturdier ones so figures like −48% and 1.1× hold up from the back row.",
   "fonts": [
     {
       "family": "Newsreader",
@@ -93,6 +93,13 @@
       ],
       "scale": 1.1,
       "line_height": "1.48"
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#9e4c4f",
+      "weight": "-100",
+      "bar": "color-mix(in srgb, #9e4c4f 86%, #fff)"
     }
   }
 }

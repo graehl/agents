@@ -146,5 +146,12 @@
       "weight": "400",
       "scale": 1.05
     }
+  },
+  "tones": {
+    "worse": {
+      "color": "#9e4c4f",
+      "weight": "-100",
+      "bar": "color-mix(in srgb, #9e4c4f 86%, #fff)"
+    }
   }
 }

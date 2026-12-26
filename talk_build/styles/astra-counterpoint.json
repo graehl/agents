@@ -1,6 +1,6 @@
 {
   "name": "Counterpoint",
-  "rationale": "Bricolage Grotesque gives the headline a broad, playful rhythm. Its small optical cut and tabular figures keep the chart compact, while Literata\u2019s serifs tie the table and speaker notes to the equations. JetBrains Mono makes the zero in the threshold unmistakable.",
+  "rationale": "Bricolage Grotesque gives the headline a broad, playful rhythm. Its small optical cut and tabular figures keep the chart compact, while Literata’s serifs tie the table and speaker notes to the equations. JetBrains Mono makes the zero in the threshold unmistakable.",
   "fonts": [
     {
       "family": "Bricolage Grotesque",
@@ -101,6 +101,13 @@
       "scale": 1.1,
       "line_height": "1.45",
       "features": "'calt' 0"
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#9e4c4f",
+      "weight": "-100",
+      "bar": "color-mix(in srgb, #9e4c4f 86%, #fff)"
     }
   }
 }

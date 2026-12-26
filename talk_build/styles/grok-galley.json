@@ -1,6 +1,6 @@
 {
   "name": "Galley",
-  "rationale": "Source Serif 4 is the voice of the slide and the speaker: opsz 60 for titles and KPI figures, opsz 16 for the notes rail, so the same serif is cut for each size instead of one master stretched. Source Sans 3 does body, tables, charts, and UI \u2014 its figures are tabular already, and chart tracking stays slightly open so 30px labels survive being scaled down. Source Code Pro keeps code in the family.",
+  "rationale": "Source Serif 4 is the voice of the slide and the speaker: opsz 60 for titles and KPI figures, opsz 16 for the notes rail, so the same serif is cut for each size instead of one master stretched. Source Sans 3 does body, tables, charts, and UI — its figures are tabular already, and chart tracking stays slightly open so 30px labels survive being scaled down. Source Code Pro keeps code in the family.",
   "fonts": [
     {
       "family": "Source Serif 4",
@@ -83,6 +83,14 @@
       "weight": "450",
       "scale": 0.92,
       "line_height": "1.46"
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#a14b52",
+      "weight": "-100",
+      "letter_spacing": "+0.004em",
+      "bar": "color-mix(in srgb, #a14b52 86%, #fff)"
     }
   }
 }

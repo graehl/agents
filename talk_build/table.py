@@ -81,6 +81,7 @@ def dress_table(table: dict, targets: set[str]) -> None:
     pointed = cells_named(table, targets)
     mark_best(table, rows)
     refs: dict[int, tuple[float, str, str, list]] = {}
+    col_roles: dict[int, str] = {}
     for row in head[1]:
         for _, span in marked(row[1], "col"):
             _, classes, pairs = span["c"][0]
@@ -88,6 +89,11 @@ def dress_table(table: dict, targets: set[str]) -> None:
         for column, span in marked(row[1], "bars"):
             drawn.append(column)
             ident, classes, pairs = span["c"][0]
+            col_role = next((c for c in classes if c in ROLES), "")
+            if col_role:
+                col_roles[column] = col_role
+                classes = [c for c in classes if c not in ROLES]
+                span["c"][0] = [ident, classes, pairs]
             kv = dict(pairs)
             if "ref" in kv or "reference" in kv:
                 raw_ref = kv.get("ref") if "ref" in kv else kv.get("reference")
@@ -131,7 +137,7 @@ def dress_table(table: dict, targets: set[str]) -> None:
             span["c"][0][1].remove("apart")
             row[0][1].append("apart")
     if drawn:
-        draw_bars(table, rows, drawn, refs)
+        draw_bars(table, rows, drawn, refs, col_roles)
 
 
 def main_words(cell: list) -> str:
@@ -207,8 +213,10 @@ def draw_bars(
     rows: list,
     columns: list[int],
     refs: dict[int, tuple[float, str, str, list]] | None = None,
+    col_roles: dict[int, str] | None = None,
 ) -> None:
     refs = refs or {}
+    col_roles = col_roles or {}
     found = amounts(rows, columns, ".bars")
     if not found:
         raise DeckError("a .bars column has no numbers")
@@ -239,6 +247,8 @@ def draw_bars(
         column = col_of[id(cell)]
         denom = most[unit] or 1
         long = longest * value / denom
+        if column in col_roles:
+            cell[0][1].append(f"col-{col_roles[column]}")
         if column in refs:
             ref_pos = longest * refs[column][0] / denom
             wrap_w = max(long, ref_pos) + 0.2

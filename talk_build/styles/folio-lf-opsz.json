@@ -1,6 +1,6 @@
 {
   "name": "Folio + Libre Franklin + STIX Two Math",
-  "rationale": "Exact Astra Folio display, notes, mono, and STIX Two Math (\u00d71.05 for better x-height match), with static Libre Franklin (400/500/600/700) for body/chart/UI.",
+  "rationale": "Exact Astra Folio display, notes, mono, and STIX Two Math (×1.05 for better x-height match), with static Libre Franklin (400/500/600/700) for body/chart/UI.",
   "fonts": [
     {
       "family": "Fraunces",
@@ -136,6 +136,13 @@
         "math"
       ],
       "scale": 1.05
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#9e4c4f",
+      "weight": "-100",
+      "bar": "color-mix(in srgb, #9e4c4f 86%, #fff)"
     }
   }
 }

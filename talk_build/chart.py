@@ -23,7 +23,7 @@ WIDTH = 1700
 BETWEEN = 60  # the room between charts drawn together
 START = "start"  # the state a chart with states has before any note moves it
 # What a thing is to the argument. Charts, words, rows and cards share these colors.
-ROLES = ("focus", "rival", "good", "wrong", "context")
+ROLES = ("focus", "rival", "good", "worse", "wrong", "context")
 NAME, VALUE, SMALL = 36, 38, 30  # type sizes: a name, a value, an axis
 KEYS = {
     "bars": {"max", "rows", "states"},
@@ -170,6 +170,7 @@ STROKES = {
     "rival": 'stroke-width="5" stroke-dasharray="26 13"',
     "context": 'stroke-width="5" stroke-dasharray="1 12"',
     "good": 'stroke-width="3"',
+    "worse": 'stroke-width="5" stroke-dasharray="14 8"',
     "wrong": 'stroke-width="5" stroke-dasharray="26 12 1 12"',
 }
 
@@ -197,6 +198,8 @@ def marker(item: dict, x: float, y: float, size: float = 16) -> str:
     a = size * 0.8
     if role == "good":
         return f'<path d="M{x - a:.1f} {y - a:.1f}h{2 * a:.1f}v{2 * a:.1f}h-{2 * a:.1f}z" {solid}/>'
+    if role == "worse":
+        return f'<path d="M{x - a:.1f} {y - a * 0.7:.1f}h{2 * a:.1f}l-{a:.1f} {1.7 * a:.1f}z" {hollow}/>'
     cross = f"M{x - a:.1f} {y - a:.1f}l{2 * a:.1f} {2 * a:.1f}m0 -{2 * a:.1f}l-{2 * a:.1f} {2 * a:.1f}"
     return (
         f'<path d="{cross}" stroke-width="{size * 0.8:.1f}" style="fill:none;stroke:#fff"/>'
@@ -1683,7 +1686,7 @@ def waterfall(
             sign = "+" if delta > 0 else "−" if delta < 0 else ""
             lbl = f"{sign}{number(abs(delta), unit, places)}"
             ly = (y_top - 12) if (delta >= 0 or y_bot + 36 > bottom) else (y_bot + 34)
-            tone = role if role in ("good", "wrong", "focus") else "ink"
+            tone = role if role in ("good", "worse", "wrong", "focus") else "ink"
 
         line1, line2 = _wrap_two(row["name"], col_w - 14, SMALL)
         x_labels = [text(cx, bottom + 38, line1, SMALL, weight=600, anchor="middle")]

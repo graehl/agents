@@ -99,6 +99,7 @@ work the same on words, rows, cards and chart items:
 | `.focus` | what the talk argues for |
 | `.rival` | what it is compared with |
 | `.good`, `.wrong` | a right and a wrong outcome |
+| `.worse` | a performance loss or regression delta (soft red-tinged; softer than `.wrong`) |
 | `.context` | everything else, in gray |
 
 In a chart a role is the part a series plays, not how well it did: a rival that
@@ -121,7 +122,9 @@ On a table, from inside a cell:
   The head itself stays readable. In a table with both, a row is its cells
   outside those columns, and its name stays readable too.
 - `[Noisy]{.bars}` in the head draws each number below as a bar from zero. Bars of
-  the same unit share one scale across columns. Add `ref=50%` (and optional
+  the same unit share one scale across columns. Add a role such as `.worse` on the
+  head (`[Δ loss]{.bars .worse better=lower}`) to tint that column's bars when no
+  row or cell role overrides them. Add `ref=50%` (and optional
   `ref-label="chance"`) when a chance or budget anchor gives the bars meaning
   (`#table-ref`). A cell with no number has none. Give one number per cell and
   one unit per column; a range goes in a `.sub` line, which has no bar.

@@ -1,6 +1,6 @@
 {
   "name": "Folio + Libre Franklin (Static Source Serif 4)",
-  "rationale": "Default talk style: Astra Folio display (Fraunces w585, opsz 42, SOFT 24, WONK 1, scale 1.07), static Libre Franklin (400/400i/500/600/700) for body/chart/UI, STIX Two Math (\u00d71.05), static Source Serif 4 (400/400i/600/700) for crisp speaker notes, and Source Code Pro for mono.",
+  "rationale": "Default talk style: Astra Folio display (Fraunces w585, opsz 42, SOFT 24, WONK 1, scale 1.07), static Libre Franklin (400/400i/500/600/700) for body/chart/UI, STIX Two Math (×1.05), static Source Serif 4 (400/400i/600/700) for crisp speaker notes, and Source Code Pro for mono.",
   "fonts": [
     {
       "family": "Fraunces",
@@ -147,6 +147,13 @@
         "math"
       ],
       "scale": 1.05
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#9e4c4f",
+      "weight": "-100",
+      "bar": "color-mix(in srgb, #9e4c4f 86%, #fff)"
     }
   }
 }

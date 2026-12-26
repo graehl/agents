@@ -3502,3 +3502,77 @@ asyncio.run(main())
     )
     assert done.returncode == 0, done.stderr[-1500:] + "\n" + done.stdout[-500:]
     assert json.loads(done.stdout)["ok"] is True
+
+
+def test_worse_role_face_and_bar_column_default(talk):
+    source = """---
+title: T
+---
+
+# Loss deltas {#loss}
+
+| Method | [Δ loss]{.bars .worse better=lower} |
+|:--|:--|
+| [Baseline]{#b .row .focus} | 0.00 |
+| [Pruned]{#p .row} | 0.13 |
+| [Collapsed]{#c .row .wrong} | 1.40 |
+
+- [Baseline stays at 0.00 while pruned loses 0.13 and collapsed loses 1.40.]{at="b p c"}
+
+<!-- ref: test -->
+"""
+    d = talk(source)
+    assert check.problems(d) == []
+    html = render.page(d)
+    assert 'class="col-worse"' in html
+    assert "--worse:" in html and "--worse-bar:" in html
+    built = chart.draw(
+        """form: bars
+alt: Loss deltas.
+rows:
+  - {id: a, name: A, role: focus, value: 0.0}
+  - {id: b, name: B, role: worse, value: 0.21}
+"""
+    )
+    assert "var(--worse)" in built.svg
+
+
+def test_typography_tones_extends_and_deltas():
+    from talk_build import typography
+
+    # Every built-in preset loads cleanly with a subtle `worse` tone default.
+    for style_name in typography.available_styles():
+        t = typography.load(style_name)
+        assert "worse" in t.tones, style_name
+        assert t.tones["worse"].color is not None
+        assert t.tones["worse"].weight == "500"  # 600 - 100
+
+    # `extends` merges roles & tones with both full replacements and relative/abs deltas.
+    derived = typography.load(
+        {
+            "extends": "folio-lf",
+            "roles": {
+                "body": {"weight": "+100", "letter_spacing": "+0.006em"},
+            },
+            "tones": {
+                "worse": {
+                    "style": "italic",
+                    "weight": "-50",
+                    "size": "-4%",
+                    "letter_spacing": "+0.01em",
+                },
+                "sub": {"size": "+1px", "opacity": 0.9},
+            },
+        }
+    )
+    assert derived.roles["body"].weight == "500"  # 400 + 100
+    assert derived.roles["body"].letter_spacing == "0.002em"  # -0.004em + 0.006em
+    assert derived.tones["worse"].weight == "450"  # 500 - 50
+    assert derived.tones["worse"].style == "italic"
+    assert derived.tones["worse"].size == "calc(1em * 0.96)"
+    assert derived.tones["sub"].size == "calc(1em + 1px)"
+    slide_css = typography.css(derived, target="slide")
+    assert "--worse-style:italic" in slide_css
+    assert "--worse-weight:450" in slide_css
+    assert "font-size:calc(1em * 0.96)" in slide_css
+    assert ".sub{font-size:calc(1em + 1px);opacity:0.9}" in slide_css

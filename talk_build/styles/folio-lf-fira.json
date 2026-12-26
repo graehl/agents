@@ -1,6 +1,6 @@
 {
   "name": "Folio + Libre Franklin + Fira Math",
-  "rationale": "Exact Astra Folio display (Fraunces w585, opsz 42, SOFT 24, WONK 1, scale 1.07), notes (Source Serif 4 opsz 15) and mono (Source Code Pro), with static Libre Franklin (400/500/600/700) for body/chart/UI and Fira Math (\u00d71.06) for card/slide formulas.",
+  "rationale": "Exact Astra Folio display (Fraunces w585, opsz 42, SOFT 24, WONK 1, scale 1.07), notes (Source Serif 4 opsz 15) and mono (Source Code Pro), with static Libre Franklin (400/500/600/700) for body/chart/UI and Fira Math (×1.06) for card/slide formulas.",
   "fonts": [
     {
       "family": "Fraunces",
@@ -143,6 +143,13 @@
         "math"
       ],
       "scale": 1.06
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#9e4c4f",
+      "weight": "-100",
+      "bar": "color-mix(in srgb, #9e4c4f 86%, #fff)"
     }
   }
 }

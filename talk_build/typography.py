@@ -25,7 +25,9 @@ DEFAULT_STYLE = "folio-lf"
 PRESET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 SANS_ROLES = ("display", "body", "chart", "notes", "ui")
 ROLES = ("display", "body", "chart", "notes", "ui", "mono", "math")
-TOP_KEYS = {"name", "rationale", "fonts", "roles", *ROLES}
+SEMANTIC_TONES = ("focus", "rival", "good", "worse", "wrong", "context")
+TONES = (*SEMANTIC_TONES, "sub", "quiet", "unit", "big")
+TOP_KEYS = {"name", "rationale", "extends", "fonts", "roles", "tones", *ROLES}
 FONT_KEYS = {
     "family",
     "file",
@@ -38,6 +40,52 @@ FONT_KEYS = {
 }
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 HTTP_URL = re.compile(r"^https?://", re.IGNORECASE)
+WEIGHT_DELTA_RE = re.compile(r"^([+-])(\d+)$")
+LENGTH_DELTA_RE = re.compile(r"^([+-])(\d+(?:\.\d+)?)(px|em|rem|ch|%)$")
+NUM_UNIT_RE = re.compile(r"^([+-]?\d+(?:\.\d+)?)([a-z%]*)$")
+ROLE_DEFAULT_WEIGHT = {
+    "display": 700,
+    "body": 400,
+    "chart": 400,
+    "notes": 400,
+    "ui": 400,
+    "mono": 400,
+    "math": 400,
+}
+TONE_DEFAULT_WEIGHT = {
+    "focus": 600,
+    "rival": 600,
+    "good": 600,
+    "worse": 600,
+    "wrong": 600,
+    "context": 400,
+    "sub": 400,
+    "quiet": 400,
+    "unit": 500,
+    "big": 700,
+}
+TONE_KEYS = {
+    "color",
+    "bar",
+    "bg",
+    "background",
+    "family",
+    "weight",
+    "style",
+    "size",
+    "scale",
+    "line_height",
+    "letter_spacing",
+    "variation",
+    "font_variation_settings",
+    "features",
+    "font_feature_settings",
+    "numeric",
+    "font_variant_numeric",
+    "decoration",
+    "text_decoration",
+    "opacity",
+}
 ROLE_KEYS = {
     "family",
     "weight",
@@ -115,11 +163,31 @@ class RoleSpec:
 
 
 @dataclass(frozen=True)
+class ToneSpec:
+    color: str | None = None
+    bar: str | None = None
+    bg: str | None = None
+    family: str | None = None
+    weight: str | None = None
+    style: str | None = None
+    size: str | None = None
+    scale: float | None = None
+    line_height: str | None = None
+    letter_spacing: str | None = None
+    variation: str | None = None
+    features: str | None = None
+    numeric: str | None = None
+    decoration: str | None = None
+    opacity: float | None = None
+
+
+@dataclass(frozen=True)
 class Typography:
     name: str = ""
     rationale: str = ""
     fonts: tuple[FontFace, ...] = ()
     roles: dict[str, RoleSpec] = field(default_factory=dict)
+    tones: dict[str, ToneSpec] = field(default_factory=dict)
     source_path: Path | None = None
 
 
@@ -344,6 +412,170 @@ def _parse_role(name: str, raw: Any) -> RoleSpec:
     )
 
 
+def _apply_weight(raw: str | None, base: str | None, default_base: int) -> str | None:
+    """Resolve an absolute weight or signed relative delta ('+100', '-100') against base."""
+    if raw is None:
+        return base
+    m = WEIGHT_DELTA_RE.fullmatch(raw.strip())
+    if not m:
+        return raw
+    sign, amount = m.group(1), int(m.group(2))
+    base_val = default_base
+    if base is not None:
+        try:
+            base_val = int(float(base.strip()))
+        except ValueError:
+            base_val = default_base
+    val = base_val + (amount if sign == "+" else -amount)
+    return str(max(100, min(900, val)))
+
+
+def _apply_size(raw: str | None, base: str | None) -> str | None:
+    """Resolve an absolute CSS size or signed delta ('+2px', '-0.05em', '-4%') against base."""
+    if raw is None:
+        return base
+    m = LENGTH_DELTA_RE.fullmatch(raw.strip())
+    if not m:
+        return raw
+    sign, num_s, unit = m.group(1), m.group(2), m.group(3)
+    num = float(num_s)
+    anchor = base or "1em"
+    if unit == "%":
+        factor = 1.0 + (num / 100.0 if sign == "+" else -num / 100.0)
+        return f"calc({anchor} * {factor:g})"
+    return f"calc({anchor} {sign} {num:g}{unit})"
+
+
+def _apply_delta_length(raw: str | None, base: str | None) -> str | None:
+    """Resolve an absolute CSS length/unitless value or signed delta against base."""
+    if raw is None:
+        return base
+    s = raw.strip()
+    m = NUM_UNIT_RE.fullmatch(s)
+    if not m or not s.startswith(("+", "-")):
+        return raw
+    delta = float(m.group(1))
+    unit = m.group(2)
+    if base is not None:
+        bm = NUM_UNIT_RE.fullmatch(base.strip())
+        if bm and bm.group(2) == unit:
+            total = float(bm.group(1)) + delta
+            return f"{total:g}{unit}"
+        if unit:
+            op = "+" if delta >= 0 else "-"
+            return f"calc({base} {op} {abs(delta):g}{unit})"
+    return f"{delta:g}{unit}"
+
+
+def _parse_tone(name: str, raw: Any) -> ToneSpec:
+    if isinstance(raw, str):
+        return ToneSpec(color=_check_css_value(f"tones.{name}.color", raw))
+    if not isinstance(raw, dict):
+        raise TypographyError(f"tones.{name}: tone must be a mapping or CSS color")
+    unknown = set(raw) - TONE_KEYS
+    if unknown:
+        raise TypographyError(
+            f"tones.{name}: unknown keys {', '.join(sorted(unknown))}"
+        )
+
+    def opt_str(*keys: str) -> str | None:
+        for k in keys:
+            if k in raw and raw[k] is not None:
+                return _check_css_value(f"tones.{name}.{k}", str(raw[k]))
+        return None
+
+    scale: float | None = None
+    if raw.get("scale") is not None:
+        try:
+            scale = float(raw["scale"])
+        except (TypeError, ValueError) as error:
+            raise TypographyError(
+                f"tones.{name}.scale: expected a number, got {raw['scale']!r}"
+            ) from error
+        if not 0.4 <= scale <= 2.5:
+            raise TypographyError(f"tones.{name}.scale: {scale} is outside 0.4..2.5")
+
+    opacity: float | None = None
+    if raw.get("opacity") is not None:
+        try:
+            opacity = float(raw["opacity"])
+        except (TypeError, ValueError) as error:
+            raise TypographyError(
+                f"tones.{name}.opacity: expected a number, got {raw['opacity']!r}"
+            ) from error
+        if not 0.1 <= opacity <= 1.0:
+            raise TypographyError(
+                f"tones.{name}.opacity: {opacity} is outside 0.1..1.0"
+            )
+
+    return ToneSpec(
+        color=opt_str("color"),
+        bar=opt_str("bar"),
+        bg=opt_str("bg", "background"),
+        family=_format_family(raw["family"], f"tones.{name}.family")
+        if raw.get("family") is not None
+        else None,
+        weight=opt_str("weight"),
+        style=opt_str("style"),
+        size=opt_str("size"),
+        scale=scale,
+        line_height=opt_str("line_height"),
+        letter_spacing=opt_str("letter_spacing"),
+        variation=opt_str("variation", "font_variation_settings"),
+        features=opt_str("features", "font_feature_settings"),
+        numeric=opt_str("numeric", "font_variant_numeric"),
+        decoration=opt_str("decoration", "text_decoration"),
+        opacity=opacity,
+    )
+
+
+def _merge_role(name: str, base: RoleSpec | None, over: RoleSpec) -> RoleSpec:
+    default_w = ROLE_DEFAULT_WEIGHT.get(name, 400)
+    b = base or RoleSpec()
+    if over.scale is not None and b.scale is not None:
+        scale = over.scale * b.scale
+    else:
+        scale = over.scale if over.scale is not None else b.scale
+    return RoleSpec(
+        family=over.family if over.family is not None else b.family,
+        weight=_apply_weight(over.weight, b.weight, default_w),
+        size=_apply_size(over.size, b.size),
+        scale=scale,
+        line_height=_apply_delta_length(over.line_height, b.line_height),
+        letter_spacing=_apply_delta_length(over.letter_spacing, b.letter_spacing),
+        variation=over.variation if over.variation is not None else b.variation,
+        features=over.features if over.features is not None else b.features,
+        numeric=over.numeric if over.numeric is not None else b.numeric,
+        max_measure=over.max_measure if over.max_measure is not None else b.max_measure,
+    )
+
+
+def _merge_tone(name: str, base: ToneSpec | None, over: ToneSpec) -> ToneSpec:
+    default_w = TONE_DEFAULT_WEIGHT.get(name, 400)
+    b = base or ToneSpec()
+    if over.scale is not None and b.scale is not None:
+        scale = over.scale * b.scale
+    else:
+        scale = over.scale if over.scale is not None else b.scale
+    return ToneSpec(
+        color=over.color if over.color is not None else b.color,
+        bar=over.bar if over.bar is not None else b.bar,
+        bg=over.bg if over.bg is not None else b.bg,
+        family=over.family if over.family is not None else b.family,
+        weight=_apply_weight(over.weight, b.weight, default_w),
+        style=over.style if over.style is not None else b.style,
+        size=_apply_size(over.size, b.size),
+        scale=scale,
+        line_height=_apply_delta_length(over.line_height, b.line_height),
+        letter_spacing=_apply_delta_length(over.letter_spacing, b.letter_spacing),
+        variation=over.variation if over.variation is not None else b.variation,
+        features=over.features if over.features is not None else b.features,
+        numeric=over.numeric if over.numeric is not None else b.numeric,
+        decoration=over.decoration if over.decoration is not None else b.decoration,
+        opacity=over.opacity if over.opacity is not None else b.opacity,
+    )
+
+
 def available_styles() -> list[str]:
     """Return sorted names of built-in style presets in `talk_build/styles/`."""
     if not STYLES_DIR.is_dir():
@@ -384,12 +616,18 @@ def _resolve_style_source(source: Path | str, base_dir: Path | None) -> Path:
 
 
 def load(
-    source: Path | str | dict[str, Any], *, base_dir: Path | None = None
+    source: Path | str | dict[str, Any],
+    *,
+    base_dir: Path | None = None,
+    _seen: frozenset[Path] = frozenset(),
 ) -> Typography:
     """Load and validate a typography config from a preset name, JSON/YAML file, or inline dict."""
     source_path: Path | None = None
     if isinstance(source, (Path, str)):
         p = _resolve_style_source(source, base_dir)
+        if p in _seen:
+            raise TypographyError(f"typography.extends: cycle detected at {p}")
+        _seen = _seen | {p}
         source_path = p
         base_dir = p.parent
         raw_text = p.read_text()
@@ -425,10 +663,25 @@ def load(
     if unknown:
         raise TypographyError(f"typography: unknown keys {', '.join(sorted(unknown))}")
 
+    parent: Typography | None = None
+    if data.get("extends") is not None:
+        if not isinstance(data["extends"], str) or not data["extends"].strip():
+            raise TypographyError(
+                "typography.extends: expected a style name or config path"
+            )
+        parent = load(data["extends"], base_dir=base_dir, _seen=_seen)
+
     raw_fonts = data.get("fonts") or []
     if not isinstance(raw_fonts, list):
         raise TypographyError("typography.fonts: must be a list")
-    parsed_fonts = tuple(_parse_font(f, base_dir) for f in raw_fonts)
+    own_fonts = tuple(_parse_font(f, base_dir) for f in raw_fonts)
+    if parent is not None:
+        by_key = {(f.family, f.style, f.weight): f for f in parent.fonts}
+        for f in own_fonts:
+            by_key[(f.family, f.style, f.weight)] = f
+        parsed_fonts = tuple(by_key.values())
+    else:
+        parsed_fonts = own_fonts
 
     role_map: dict[str, Any] = {}
     if isinstance(data.get("roles"), dict):
@@ -444,12 +697,31 @@ def load(
         if r in data and data[r] is not None:
             role_map[r] = data[r]
 
-    parsed_roles = {r: _parse_role(r, spec) for r, spec in role_map.items()}
+    parsed_roles: dict[str, RoleSpec] = dict(parent.roles) if parent else {}
+    for r, spec in role_map.items():
+        parsed_roles[r] = _merge_role(r, parsed_roles.get(r), _parse_role(r, spec))
+
+    raw_tones = data.get("tones")
+    parsed_tones: dict[str, ToneSpec] = dict(parent.tones) if parent else {}
+    if isinstance(raw_tones, dict):
+        unknown_tones = set(raw_tones) - set(TONES)
+        if unknown_tones:
+            raise TypographyError(
+                f"typography.tones: unknown tones {', '.join(sorted(unknown_tones))}"
+            )
+        for t, spec in raw_tones.items():
+            if spec is None:
+                continue
+            parsed_tones[t] = _merge_tone(t, parsed_tones.get(t), _parse_tone(t, spec))
+    elif raw_tones is not None:
+        raise TypographyError("typography.tones: must be a mapping")
+
     return Typography(
-        name=str(data.get("name") or ""),
-        rationale=str(data.get("rationale") or ""),
+        name=str(data.get("name") or (parent.name if parent else "")),
+        rationale=str(data.get("rationale") or (parent.rationale if parent else "")),
         fonts=parsed_fonts,
         roles=parsed_roles,
+        tones=parsed_tones,
         source_path=source_path,
     )
 
@@ -494,9 +766,16 @@ def _face_needed(face: FontFace, typo: Typography, html: str) -> bool:
         for role, spec in typo.roles.items()
         if spec.family and fam_re.search(spec.family)
     }
+    if any(spec.family and fam_re.search(spec.family) for spec in typo.tones.values()):
+        used_roles.add("tone")
     if used_roles == {"math"} and "<math" not in html:
         return False
     if face.style in ("italic", "oblique"):
+        if any(
+            spec.style in ("italic", "oblique") and re.search(rf"\b{t}\b", html)
+            for t, spec in typo.tones.items()
+        ):
+            return True
         if used_roles == {"display"}:
             display_chunks = re.findall(
                 r"<h[12]\b[^>]*>.*?</h[12]>|<summary\b[^>]*>.*?</summary>|"
@@ -568,6 +847,20 @@ def css(typo: Typography | None, *, target: str = "page", html: str = "") -> str
     for role, spec in typo.roles.items():
         if spec.family:
             vars_list.append(f"--font-{role}:{spec.family}")
+    for tone, tspec in typo.tones.items():
+        if tone in SEMANTIC_TONES:
+            if tspec.color:
+                vars_list.append(f"--{tone}:{tspec.color}")
+            if tspec.bar:
+                vars_list.append(f"--{tone}-bar:{tspec.bar}")
+            if tspec.weight:
+                vars_list.append(f"--{tone}-weight:{tspec.weight}")
+            if tspec.style:
+                vars_list.append(f"--{tone}-style:{tspec.style}")
+            if tspec.family:
+                vars_list.append(f"--{tone}-font:{tspec.family}")
+            if tspec.opacity is not None:
+                vars_list.append(f"--{tone}-opacity:{tspec.opacity:g}")
     if vars_list:
         scope = ":host" if target == "slide" else ":root"
         rules.append(f"{scope}{{{';'.join(vars_list)}}}")
@@ -663,5 +956,44 @@ def css(typo: Typography | None, *, target: str = "page", html: str = "") -> str
                 '.beat .picture math[display="block"]',
                 [f"font-size:calc(1.3em * {ma.scale:g})"],
             )
+
+    for tone, tspec in typo.tones.items():
+        tdecls: list[str] = []
+        if tone not in SEMANTIC_TONES:
+            if tspec.color:
+                tdecls.append(f"color:{tspec.color}")
+            if tspec.family:
+                tdecls.append(f"font-family:{tspec.family}")
+            if tspec.weight:
+                tdecls.append(f"font-weight:{tspec.weight}")
+            if tspec.style:
+                tdecls.append(f"font-style:{tspec.style}")
+        if tspec.size:
+            tdecls.append(f"font-size:{tspec.size}")
+        elif tspec.scale is not None:
+            tdecls.append(f"font-size:calc(1em * {tspec.scale:g})")
+        if tspec.line_height:
+            tdecls.append(f"line-height:{tspec.line_height}")
+        if tspec.letter_spacing:
+            tdecls.append(f"letter-spacing:{tspec.letter_spacing}")
+        if tspec.variation:
+            tdecls.append(f"font-variation-settings:{tspec.variation}")
+        if tspec.features:
+            tdecls.append(f"font-feature-settings:{tspec.features}")
+        if tspec.numeric:
+            tdecls.append(f"font-variant-numeric:{tspec.numeric}")
+        if tspec.decoration:
+            tdecls.append(f"text-decoration:{tspec.decoration}")
+        if tspec.bg:
+            tdecls.append(f"background:{tspec.bg}")
+        if tspec.opacity is not None and tone not in SEMANTIC_TONES:
+            tdecls.append(f"opacity:{tspec.opacity:g}")
+        if tdecls:
+            sel = (
+                f":is(span, mark).{tone}, .tone-{tone}"
+                if tone in SEMANTIC_TONES
+                else f".{tone}"
+            )
+            emit(sel, tdecls)
 
     return "\n".join(rules)

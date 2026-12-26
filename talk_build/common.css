@@ -12,6 +12,11 @@
   --focus: #3959a6; /* what the talk argues for */
   --rival: #8e6714; /* what it is compared with */
   --good: #006f4f;
+  --worse: #a04d50; /* performance loss / regression delta (softer than --wrong) */
+  --worse-weight: 500;
+  --worse-style: normal;
+  --worse-font: inherit;
+  --worse-bar: var(--worse);
   --wrong: #9b1e22;
   --context: #8b9199; /* everything else */
   /* Names from the first talks. */
@@ -47,20 +52,28 @@ code { font-family: var(--font-mono); }
 .picture tr.apart > td { border-top: 0.16em solid var(--muted); padding-top: 0.9em; }
 .picture tr:has(+ .apart) > td { padding-bottom: 0.9em; }
 .picture > table + table { margin-top: 1.3em; border-top: 0.16em solid var(--muted); }
-.picture tr:is(.focus, .rival, .good, .wrong) { background: color-mix(in srgb, var(--role) 9%, #fff); }
-.picture tr:is(.focus, .rival, .good, .wrong) > td:first-child { box-shadow: inset 0.14em 0 var(--role); font-weight: 600; }
+.picture tr:is(.focus, .rival, .good, .worse, .wrong) { background: color-mix(in srgb, var(--role) 9%, #fff); }
+.picture tr:is(.focus, .rival, .good, .worse, .wrong) > td:first-child { box-shadow: inset 0.14em 0 var(--role); font-weight: 600; }
 .picture tr.context { color: var(--muted); }
-.bar { display: block; height: 0.42em; margin-top: 0.2em; border-radius: 0 0.12em 0.12em 0; background: var(--role, var(--context)); }
+.bar { display: block; height: 0.42em; margin-top: 0.2em; border-radius: 0 0.12em 0.12em 0; background: var(--role-bar, var(--role, var(--col-bar, var(--col-role, var(--context))))); }
 .bar-wrap { position: relative; display: block; margin-top: 0.2em; }
 .bar-wrap .bar { margin-top: 0; }
 .bar-ref { position: absolute; top: -0.22em; bottom: -0.22em; width: 0; border-left: 0.11em dashed var(--muted); pointer-events: none; }
 .bar-ref-note { font-style: normal; }
 .picture :is(td:has(.bar), th:has(.bars)) { text-align: left !important; }
-/* A cell's own role wins over its row's. */
-td:has(.focus) .bar { background: var(--focus); }
-td:has(.rival) .bar { background: var(--rival); }
-td:has(.good) .bar { background: var(--good); }
-td:has(.wrong) .bar { background: var(--wrong); }
+/* Column-level .bars role defaults (overridden by row or cell role). */
+td.col-focus { --col-role: var(--focus); --col-bar: var(--focus-bar, var(--focus)); }
+td.col-rival { --col-role: var(--rival); --col-bar: var(--rival-bar, var(--rival)); }
+td.col-good { --col-role: var(--good); --col-bar: var(--good-bar, var(--good)); }
+td.col-worse { --col-role: var(--worse); --col-bar: var(--worse-bar, var(--worse)); }
+tr:not(.focus, .rival, .good, .wrong) > td.col-worse:not(.best) { color: var(--worse); font-weight: var(--worse-weight, 500); font-style: var(--worse-style, normal); font-family: var(--worse-font, inherit); }
+td.col-wrong { --col-role: var(--wrong); --col-bar: var(--wrong-bar, var(--wrong)); }
+/* A cell's own role wins over its row's and column's. */
+td:has(.focus) .bar { background: var(--focus-bar, var(--focus)); }
+td:has(.rival) .bar { background: var(--rival-bar, var(--rival)); }
+td:has(.good) .bar { background: var(--good-bar, var(--good)); }
+td:has(.worse) .bar { background: var(--worse-bar, var(--worse)); }
+td:has(.wrong) .bar { background: var(--wrong-bar, var(--wrong)); }
 [data-tip] { cursor: help; text-decoration: underline dotted 0.06em var(--tip-line, var(--context)); text-underline-offset: 0.22em; }
 .picture blockquote { margin: 0 0 0.7em; padding-left: 0.8em; border-left: 0.14em solid var(--rule); }
 .picture blockquote p, .picture > p { margin: 0 0 0.5em; }
@@ -93,13 +106,14 @@ span.estimated { padding: 0.02em 0.3em; border: 0.07em dashed var(--role, var(--
 .tbd::before { content: "TBD "; color: var(--todo); font-weight: 700; }
 /* The same colors for words, rows and cards, on slides and in notes.
    Pandoc writes a .mark span as a mark element. */
-.focus { --role: var(--focus); }
-.rival { --role: var(--rival); }
-.good { --role: var(--good); }
-.wrong { --role: var(--wrong); }
-.context { --role: var(--context); }
+.focus { --role: var(--focus); --role-weight: var(--focus-weight, 600); --role-style: var(--focus-style, normal); --role-font: var(--focus-font, inherit); --role-bar: var(--focus-bar, var(--focus)); }
+.rival { --role: var(--rival); --role-weight: var(--rival-weight, 600); --role-style: var(--rival-style, normal); --role-font: var(--rival-font, inherit); --role-bar: var(--rival-bar, var(--rival)); }
+.good { --role: var(--good); --role-weight: var(--good-weight, 600); --role-style: var(--good-style, normal); --role-font: var(--good-font, inherit); --role-bar: var(--good-bar, var(--good)); }
+.worse { --role: var(--worse); --role-weight: var(--worse-weight, 500); --role-style: var(--worse-style, normal); --role-font: var(--worse-font, inherit); --role-bar: var(--worse-bar, var(--worse)); }
+.wrong { --role: var(--wrong); --role-weight: var(--wrong-weight, 600); --role-style: var(--wrong-style, normal); --role-font: var(--wrong-font, inherit); --role-bar: var(--wrong-bar, var(--wrong)); }
+.context { --role: var(--context); --role-weight: var(--context-weight, 400); --role-style: var(--context-style, normal); --role-font: var(--context-font, inherit); --role-bar: var(--context-bar, var(--context)); }
 mark { color: inherit; padding: 0.05em 0.3em; border-radius: 0.25em; background: color-mix(in srgb, var(--role, #e0b000) 16%, #fff); }
-:is(span, mark):is(.focus, .rival, .good, .wrong) { color: var(--role); font-weight: 600; }
+:is(span, mark):is(.focus, .rival, .good, .worse, .wrong) { color: var(--role); font-weight: var(--role-weight, 600); font-style: var(--role-style, normal); font-family: var(--role-font, inherit); }
 span.context, .quiet { color: var(--muted); }
 span.outline { padding: 0.05em 0.35em; border: 0.08em solid var(--role, var(--ink)); border-radius: 0.3em; }
 .big { font-family: var(--font-display); font-size: 2.4em; font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; }
@@ -111,6 +125,7 @@ span.outline { padding: 0.05em 0.35em; border: 0.08em solid var(--role, var(--in
 :is(.tone-focus, .tone-shrink) { color: var(--focus); font-weight: 600; }
 :is(.tone-rival, .tone-log) { color: var(--rival); font-weight: 600; }
 :is(.tone-good, .tone-back) { color: var(--good); font-weight: 600; }
+.tone-worse { color: var(--worse); font-weight: var(--worse-weight); font-style: var(--worse-style); font-family: var(--worse-font); }
 .tone-wrong { color: var(--wrong); font-weight: 600; }
 .tone-muted { color: var(--muted); font-weight: 600; }
 /* A block of words. Its role colors the edge and the first line stays in ink. */
@@ -134,6 +149,7 @@ span.outline { padding: 0.05em 0.35em; border: 0.08em solid var(--role, var(--in
 :is(.accent-focus, .accent-shrink) { --role: var(--focus); }
 :is(.accent-rival, .accent-log) { --role: var(--rival); }
 :is(.accent-good, .accent-back) { --role: var(--good); }
+.accent-worse { --role: var(--worse); }
 .accent-wrong { --role: var(--wrong); }
 .accent-muted { --role: var(--muted); }
 /* A formula starts where the text does; browsers center it. */

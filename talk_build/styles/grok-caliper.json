@@ -1,6 +1,6 @@
 {
   "name": "Caliper",
-  "rationale": "IBM Plex is one measurement system across the deck: Sans on the slide, Serif in the speaker notes, Mono for code. Width, not a second gothic, does the size work \u2014 display at wdth 86, body and UI at 100, chart labels at wdth 78 so small axis type stays sturdy and still fits the figure. Plex Sans figures are tabular by default, which keeps the WER column and the percent axis aligned.",
+  "rationale": "IBM Plex is one measurement system across the deck: Sans on the slide, Serif in the speaker notes, Mono for code. Width, not a second gothic, does the size work — display at wdth 86, body and UI at 100, chart labels at wdth 78 so small axis type stays sturdy and still fits the figure. Plex Sans figures are tabular by default, which keeps the WER column and the percent axis aligned.",
   "fonts": [
     {
       "family": "IBM Plex Sans",
@@ -95,6 +95,14 @@
       "weight": "400",
       "scale": 0.94,
       "line_height": "1.45"
+    }
+  },
+  "tones": {
+    "worse": {
+      "color": "#a14b52",
+      "weight": "-100",
+      "letter_spacing": "+0.004em",
+      "bar": "color-mix(in srgb, #a14b52 86%, #fff)"
     }
   }
 }

@@ -112,7 +112,7 @@ def diff_pair_html(before: str, after: str) -> tuple[str, str]:
     return "".join(out_a), "".join(out_b)
 
 
-VALID_ROLES = frozenset({"", "focus", "rival", "good", "wrong", "context", "estimated"})
+VALID_ROLES = frozenset({"", "focus", "rival", "good", "worse", "wrong", "context", "estimated"})
 
 
 def render_text_diff(ident: str, entries: list[tuple[str, str, str, str]]) -> DiffBlock:

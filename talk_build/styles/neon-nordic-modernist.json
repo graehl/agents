@@ -102,5 +102,13 @@
       "scale": 0.92,
       "line_height": "1.48"
     }
+  },
+  "tones": {
+    "worse": {
+      "color": "#a14b52",
+      "weight": "-100",
+      "letter_spacing": "+0.004em",
+      "bar": "color-mix(in srgb, #a14b52 86%, #fff)"
+    }
   }
 }
