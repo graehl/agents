@@ -1723,12 +1723,37 @@
       updatePresenter();
       broadcastState();
     };
+    const hudLinearNext = () => {
+      hudPreview = null;
+      hasNavigated = true;
+      const idx = beats.findIndex((b) => b.id === at.beat);
+      const cur = idx >= 0 ? beats[idx] : null;
+      if (!cur) Object.assign(at, { beat: beats[0]?.id ?? "", click: 0 });
+      else if (at.click < cur.notes) at.click++;
+      else if (idx + 1 < beats.length) Object.assign(at, { beat: beats[idx + 1].id, click: 0 });
+      if (deck) go(at.beat, at.click);
+      updatePresenter();
+      broadcastState();
+    };
+    const hudLinearPrev = () => {
+      hudPreview = null;
+      hasNavigated = true;
+      const idx = beats.findIndex((b) => b.id === at.beat);
+      const cur = idx >= 0 ? beats[idx] : null;
+      if (cur && at.click > 0) at.click--;
+      else if (idx > 0) Object.assign(at, { beat: beats[idx - 1].id, click: beats[idx - 1].notes });
+      if (deck) go(at.beat, at.click);
+      updatePresenter();
+      broadcastState();
+    };
     const prevBtn = make("button", { type: "button", textContent: "← Back" });
     prevBtn.addEventListener("click", hudStepBack);
     const nextBtn = make("button", { type: "button", textContent: "Next →" });
     nextBtn.addEventListener("click", hudStepNext);
     root._hudNext = hudStepNext;
     root._hudBack = hudStepBack;
+    root._hudLinearNext = hudLinearNext;
+    root._hudLinearPrev = hudLinearPrev;
     const jumpBtn = make("button", { type: "button", textContent: "Jump (/)" });
     jumpBtn.addEventListener("click", () => openPalette(""));
     const retBtn = make("button", { type: "button", textContent: "← Return (Alt+←)" });
@@ -2018,6 +2043,12 @@
       } else if (event.key === "ArrowLeft" || event.key === "PageUp" || (event.key === " " && event.shiftKey)) {
         event.preventDefault();
         pres?._hudBack?.();
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        pres?._hudLinearNext?.();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        pres?._hudLinearPrev?.();
       }
     }
   });
