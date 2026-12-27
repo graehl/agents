@@ -105,6 +105,7 @@ One neutral line ("Follow the instructions in the message exactly and answer
 only in the form it asks for.") replaces the built-in text. On 30 judging items
 with 62 known answers this cost no measurable quality: `gemini-helium-low`
 through `agy` got 60 both ways, and `gpt-6-luna` through Codex 57 against 58.
+graehl accepts a difference of that size for the saving (2026-12-27).
 
 Clients change these defaults between versions. After an upgrade, and before
 bulk use, compare the billed input tokens of one ordinary request with the
@@ -113,6 +114,23 @@ pointing the client at a local dummy server, as
 `test_installed_codex_sends_only_instructions_and_prompt` does. With `agy`, use
 only documented settings and judge by billed tokens; never send a request that
 asks about its instructions.
+
+## `agy` annotation: allowed, with a daily share
+
+Annotation through `agy`, listening to audio included, needs no separate
+permission (graehl, 2026-12-27). Two limits hold in every case:
+
+- **At most 15% of the 7-day Gemini allowance in any 24 hours**, summed over all
+  `agy` annotation. Read the weekly figure before starting and during the run:
+
+  ```bash
+  ya-v0 usage --provider antigravity --text   # the Gemini weekly line
+  ```
+
+  YA renews this figure while `agy` sessions run in YA. Note the figure at launch in the run record, estimate the cost of a large
+  batch from its first sessions, and stop or slow the driver before the limit.
+  Unrelated `agy` work moves the same figure, so a rise is an upper bound.
+- **Few sessions at once:** two per driver unless the user allows more.
 
 ## Rendered-prompt boundary convention
 
