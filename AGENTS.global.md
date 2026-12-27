@@ -29,7 +29,7 @@ State why when reversing a decision/plan. For work done in another session (a pe
 
 ## Delegation
 
-Keep planning, core investigation, and synthesis in parent; never delegate implementation to a lesser model unless a model supplement defaults to it. Depth-1 flat leaves (bossed and boss-started sessions count as root; read-only leaves may spawn one additional read-only or tmp-worktree read/prototype leaf, otherwise no spawning). For delegated implementation, give a self-contained spec telling the worker to implement directly without subagents and that the caller handles independent review. Work journals stay untracked unless promoted.
+Keep planning, core investigation, and synthesis in parent; never delegate implementation to a lesser model unless a model supplement defaults to it. Depth-1 flat leaves (bossed and boss-started sessions count as root; read-only leaves may spawn one additional read-only leaf, otherwise no spawning). For delegated implementation, give a self-contained spec telling the worker to implement directly without subagents and that the caller handles independent review. Work journals stay untracked unless promoted.
 - **Unrelated bug report:** read `topics/handling-bug-reports.md` before editing; diagnose-only if asked.
 - **Hung/slow:** check host RAM first (`LC_ALL=C free | awk '/^Mem:/ {printf "%.1f\n", 100*$7/$2}'`), then `topics/debugging.md` § Resource pressure.
 - **Cross-harness subagents (Codex/Claude via subscription):** use `ya-v0` (`topics/helper-scripts.md` § `ya-v0`, never `~/keys.sh` API keys).
