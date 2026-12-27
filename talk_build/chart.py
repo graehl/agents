@@ -11,6 +11,7 @@ them. Any other picture is an SVG file or a scene, drawn by hand.
 from __future__ import annotations
 
 import copy
+import hashlib
 import math
 import re
 from dataclasses import dataclass, replace
@@ -1631,6 +1632,15 @@ def waterfall(
         width(r["name"], SMALL) > col_w - 14 and " " in r["name"] for r in rows
     )
     has_note = any(r.get("note") for r in rows)
+    pat_prefix = f"wf-{hashlib.sha1((spec.get('title') or '').encode()).hexdigest()[:6]}"
+    hatches = "".join(
+        f'<pattern id="{pat_prefix}-{r}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+        f'<rect width="12" height="12" style="fill:var(--{r})" fill-opacity="0.18"/>'
+        f'<line x1="0" y1="0" x2="0" y2="12" stroke-width="5" style="stroke:var(--{r})" stroke-opacity="0.62"/>'
+        "</pattern>"
+        for r in ROLES
+    )
+    out.insert(0, f"<defs>{hatches}</defs>")
     for i, (row, (prior, accu, delta, is_tot, parent_idx)) in enumerate(
         zip(rows, levels_p, strict=True)
     ):
@@ -1658,9 +1668,18 @@ def waterfall(
             role = "focus" if delta >= 0 else "rival"
         ink = f"var(--{role})"
         est = bool(row.get("estimated"))
-        bar_style = f"fill:#fff;stroke:{ink}" if est else f"fill:{ink};stroke:none"
-        bar_dash = "10 7" if est else "none"
-        bar_sw = "4" if est else "0"
+        if est:
+            bar_style = f"fill:#fff;stroke:{ink}"
+            bar_dash = "10 7"
+            bar_sw = "4"
+        elif is_tot:
+            bar_style = f"fill:{ink};stroke:none"
+            bar_dash = "none"
+            bar_sw = "0"
+        else:
+            bar_style = f"fill:url(#{pat_prefix}-{role});stroke:{ink}"
+            bar_dash = "none"
+            bar_sw = "2.5"
 
         # Dashed connector from this bar's parent end level to this bar's left edge
         if parent_idx is not None:
