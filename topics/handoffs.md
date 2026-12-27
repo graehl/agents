@@ -62,6 +62,24 @@ Updating a handoff records state; it does not authorize executing its next
 steps. A session doing the work owns the truth and the stamp of the sections it
 writes; clearing what has aged belongs to the reconfirm pass.
 
+### Signaling directed handoff creation and updates (`[YA-DONE]`)
+
+When the user (or supervising boss) directs a working handoff or triage/plan
+document for ongoing work, surface its creation and subsequent material
+revisions through a standalone `[YA-DONE]` block (per `AGENTS.global.md` §
+Signaling task completion, using `scope=all` when no further requested work
+remains or `scope=step` while follow-up work or background jobs continue):
+
+- **On creation:** start `Summary:` with
+  `Handoff created: <path> — <scope/crux>`.
+- **On a material change** (plan boundary, direction shift, new blocking
+  result, or revised queue — not typo fixes or routine timestamps): start
+  `Summary:` with `Handoff updated: <path> — <what changed>`.
+
+Emit these prefixes for user- or boss-directed handoffs/plans (not routine
+unasked continuity checkpoints), so supervising sessions and the user can spot
+new or changed plans without polling.
+
 ## Age and reconfirmation
 
 Handoffs grow by appending, and nobody reliably prunes them. So each section
