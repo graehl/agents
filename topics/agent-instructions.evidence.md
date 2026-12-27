@@ -7779,6 +7779,8 @@ Contributing-model: 4-neon
   subagents (`ya-v0`) to keep depth-1 flat leaves, treat bossed and
   boss-started sessions as root (depth 0), and require self-contained
   delegated implementation briefs stating direct implementation (no
-  subagents) and caller-owned review. Verified `~/ya` imposes no mechanical
-  `ya-v0` depth penalty on boss-started sessions.
+  subagents) and caller-owned review, with a narrow carve-out allowing a
+  read-only leaf one additional read-only or tmp-worktree read/prototype
+  leaf. Verified `~/ya` imposes no mechanical `ya-v0` depth penalty on
+  boss-started sessions.
 - **Status** — `endorsed`.

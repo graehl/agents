@@ -42,12 +42,13 @@ Delegation is flat: subagent depth is capped at 1 — generally enforced
 mechanically; plan for it regardless. Bossed and boss-started Yep Anywhere
 sessions count as root (depth 0), since attach/detach happens at will. A
 subagent or delegated `ya-v0` worker is a *leaf*, with no spawning beyond
-reporting to its creator and messaging siblings. For delegated
-implementation, give a self-contained spec so the worker needs no Explore
-subagents, tell it to implement directly, and state that the caller will
-handle independent post-implementation review. A leaf is not one-shot: where
-the harness can continue a spawned agent, re-engaging the same leaf across
-turns is fine.
+reporting to its creator and messaging siblings — except that a read-only
+leaf may spawn one additional read-only or temporary-worktree read/prototype
+leaf (never mutating the primary tree). For delegated implementation, give a
+self-contained spec so the worker needs no Explore subagents, tell it to
+implement directly, and state that the caller will handle independent
+post-implementation review. A leaf is not one-shot: where the harness can
+continue a spawned agent, re-engaging the same leaf across turns is fine.
 
 Shapes worth considering:
 
