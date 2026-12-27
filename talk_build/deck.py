@@ -29,7 +29,7 @@ PRIORITIES = {"1": 1, "2": 2, "3": 3}  # always said, can be cut, is cut first
 # A target becomes an HTML id, a CSS selector and a script string, and "." splits
 # a figure from its part, so names keep to characters that are safe in all four.
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
-LOOKS = {"quiet", "outline", "mark", "big", "unit", "sub", "label", "card", "columns"}
+LOOKS = {"quiet", "outline", "mark", "big", "unit", "sub", "label", "card", "columns", "surprising"}
 LOOKS |= {"compare", "own-scales", "estimated", "d2", "diff", "magic-move"}
 TABLE_MARKS = {"row", "col", "bars", "apart"}
 OLD_LOOKS = {"card-muted"} | {

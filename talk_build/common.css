@@ -116,6 +116,16 @@ mark { color: inherit; padding: 0.05em 0.3em; border-radius: 0.25em; background:
 :is(span, mark):is(.focus, .rival, .good, .worse, .wrong) { color: var(--role); font-weight: var(--role-weight, 600); font-style: var(--role-style, normal); font-family: var(--role-font, inherit); }
 span.context, .quiet { color: var(--muted); }
 span.outline { padding: 0.05em 0.35em; border: 0.08em solid var(--role, var(--ink)); border-radius: 0.3em; }
+span.surprising { color: var(--role, var(--focus)); font-weight: 700; white-space: nowrap; }
+span.surprising::after {
+  content: "!";
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.18em; height: 1.18em; margin-left: 0.24em;
+  border-radius: 999px; border: 0.1em solid var(--role, var(--focus));
+  background: color-mix(in srgb, var(--role, var(--focus)) 12%, #fff);
+  color: var(--role, var(--focus));
+  font-size: 0.66em; font-weight: 800; line-height: 1; vertical-align: 0.22em;
+}
 .big { font-family: var(--font-display); font-size: 2.4em; font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; }
 .big:has(.unit) { white-space: nowrap; }
 .unit { font-size: 0.85em; font-weight: 500; opacity: 0.85; white-space: nowrap; }
