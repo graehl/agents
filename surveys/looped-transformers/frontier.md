@@ -39,3 +39,17 @@ halting, per-token early exit with cache reuse, and recurrent depth with
 one persistent KV bank, as well as MoLT's cited work and the Loop Behind
 intervention. This comparison is a proposed test. The search did not
 establish novelty.
+
+## Frontier-scale looped MoE report (xAI / Grok 4.8, Dec 2026)
+
+Executive posts from `@elonmusk` (Dec 22–25, 2026) report selecting a **1.8T
+looped** model (`xGift`) for Grok 4.8 over a **1.7T unlooped** run (`xCookie`)
+and starting a **3.6T looped (\(k=2\))** run (`xMas`, ~130T tokens,
+\(\sim 2.5 \times 10^{26}\) BF16 FLOPs, implying ~160B active params/pass MoE)
+intended as a teacher / RL evaluator. The posts claim looping value scales
+non-linearly with model size ("massive CE wins") while noting that **\(k > 2\)
+ladder experiments do not yet show confidence**. No architecture, KV-cache
+rule, or FLOP/data-matched control is disclosed; full transcription, power/MFU
+checks, and revisit criteria are tracked in
+[`../frontier-llm-techniques/frontier.md`](../frontier-llm-techniques/frontier.md)
+(Provisional claim #6). Revisit after Grok 4.8 beta release (2027-02-01).
