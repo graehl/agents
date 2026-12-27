@@ -100,6 +100,9 @@ section.talk > h2 { margin: 0 0 1rem; font-family: var(--font-display); font-siz
 .bare > .tip { display: none; }
 .tip { position: fixed; z-index: 60; box-sizing: border-box; width: max-content; max-width: min(24rem, calc(100vw - 16px)); padding: 0.5rem 0.7rem; border-radius: 6px; background: #1f2937; color: #fff; font: 0.9375rem/1.4 var(--font-ui); pointer-events: none; }
 #ui-read .picture [id] { transition: opacity 0.15s; }
+#ui-read .picture .bar-wrap,
+#ui-read .picture :not(.bar-wrap) > .bar { font-size: 0.55em; }
+#ui-read .picture .bar { height: 0.75em; }
 #ui-read .tbd { font-size: 0.95rem; }
 #ui-read details { margin: 1.2rem 0; padding: 0.7rem 1rem; border: 1px solid var(--rule); border-radius: 6px; }
 summary { cursor: pointer; font-weight: 600; }

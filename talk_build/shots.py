@@ -45,18 +45,23 @@ OUTSIDE = """() => {
 }"""
 WIDTHS = (1440, 1195, 1000, 800, 375)  # of a window showing the reading view
 # Pictures that run past their column, where notes or the page edge would cover them.
-CRAMPED = """() => {
+CRAMPED = """(wide) => {
   for (const d of document.querySelectorAll('#ui-read details')) d.open = true;
   return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
     const out = [];
+    const stacked = [];
     for (const picture of document.querySelectorAll('#ui-read .pair > .picture')) {
+      const beat = picture.closest('[id]').id;
       const by = picture.scrollWidth - picture.clientWidth;
-      if (by > 1 && (getComputedStyle(picture).overflowX === 'visible' || !picture.closest('.pair').classList.contains('stack')))
-        out.push({beat: picture.closest('[id]').id, text: picture.textContent.trim().slice(0, 60), by});
+      const mobileScroll = wide < 800 && getComputedStyle(picture).overflowX !== 'visible';
+      if (by > 1 && !mobileScroll)
+        out.push({beat, text: picture.textContent.trim().slice(0, 60), by});
+      else if (picture.closest('.pair').classList.contains('stack'))
+        stacked.push({beat, text: picture.textContent.trim().slice(0, 60), width: Math.round(picture.clientWidth)});
     }
     const page = document.documentElement.scrollWidth - innerWidth;
     if (page > 1) out.push({beat: '', text: 'the whole page', by: page});
-    return done(out);
+    return done({out, stacked});
   })));
 }"""
 SMALLEST = 0.8  # a picture shrunk below this to fit its slide is reported
@@ -73,7 +78,7 @@ def installed_browser() -> str | None:
 
 async def photograph(talk: Path, out: Path, plan: list[tuple[str, int]]) -> dict:
     """Split the beats over a few pages; the talk opens at any beat."""
-    lists = ("images", "errors", "requests", "outside", "shrunk")
+    lists = ("images", "errors", "requests", "outside", "shrunk", "stacked_read")
     result: dict = {name: [] for name in lists}
     steps = [("", 0), *plan]  # "" is the opening slide
 
@@ -115,9 +120,13 @@ async def photograph(talk: Path, out: Path, plan: list[tuple[str, int]]) -> dict
             page = await context.new_page()
             await page.set_viewport_size({"width": wide, "height": 800})
             await page.goto(f"{talk.resolve().as_uri()}?view=read")
-            for found in await page.evaluate(CRAMPED):
+            res = await page.evaluate(CRAMPED, wide)
+            for found in res["out"]:
                 leaves = f"its column in a window {wide} px wide"
                 result["outside"].append({**found, "leaves": leaves})
+            if wide >= 1195:
+                for found in res["stacked"]:
+                    result["stacked_read"].append({**found, "window": wide})
 
         await asyncio.gather(
             *(play(i) for i in range(min(PAGES, len(steps)))), *map(read, WIDTHS)
