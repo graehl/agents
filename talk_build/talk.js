@@ -818,12 +818,18 @@
     }
     if (!force && lastWidth.get(pair) === w) return;
     lastWidth.set(pair, w);
-    pair.classList.remove("stack");
+    pair.classList.remove("wide-pic", "stack");
     const drawn = picture.querySelector("svg, img");
-    const cramped =
+    const isCramped = () =>
       picture.scrollWidth > picture.clientWidth + 1 ||
       (drawn && picture.clientWidth < READABLE);
-    pair.classList.toggle("stack", Boolean(cramped));
+    if (isCramped()) {
+      pair.classList.add("wide-pic");
+      if (isCramped()) {
+        pair.classList.remove("wide-pic");
+        pair.classList.add("stack");
+      }
+    }
   };
   const pairs = [...document.querySelectorAll("#ui-read .pair")];
   const settleAll = () => pairs.forEach((p) => settle(p, { force: true }));

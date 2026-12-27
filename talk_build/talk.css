@@ -77,6 +77,7 @@ header p { margin: 0.4rem 0 0; color: var(--muted); font-size: 1.2rem; }
 section.talk { margin: 0 0 4rem; }
 section.talk > h2 { margin: 0 0 1rem; font-family: var(--font-display); font-size: 1.5rem; line-height: 1.25; }
 .pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2rem; align-items: start; }
+.pair.wide-pic { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 1.5rem; }
 .pair > .picture { min-width: 0; overflow-x: auto; }
 .pair.stack { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .pair.stack > .notes { position: static; }
