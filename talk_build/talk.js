@@ -805,52 +805,84 @@
 
   // ---- reading ------------------------------------------------------------
 
-  // A picture keeps the width it needs: words that would run under the notes, or
-  // a drawing too small to read, put the notes below it instead of beside it.
+  // Pick one consistent deck-wide 2-col split for Reading so the gutter stays
+  // aligned as you scroll: minimize forced stacks, then slides whose notes exceed
+  // one viewport, then total scroll height. Only genuine outliers fall back to .stack.
   const READABLE = 420; // px; keep 2-col side-by-side on desktop/split-screen, stack only when truly narrow
-  const lastWidth = new WeakMap();
-  const settle = (pair, { force = false } = {}) => {
-    const picture = pair.querySelector(".picture");
-    const w = pair.clientWidth;
-    if (!picture || !w) {
-      lastWidth.delete(pair);
-      return; // in a closed detail or hidden view
-    }
-    if (!force && lastWidth.get(pair) === w) return;
-    lastWidth.set(pair, w);
-    pair.classList.remove("wide-pic", "wide-notes", "stack");
-    const drawn = picture.querySelector("svg, img");
-    const notes = pair.querySelector(".notes");
-    const isCramped = () =>
-      picture.scrollWidth > picture.clientWidth + 1 ||
-      (drawn && picture.clientWidth < READABLE);
-    if (isCramped()) {
-      pair.classList.add("wide-pic");
-      if (isCramped()) {
-        pair.classList.remove("wide-pic");
-        pair.classList.add("stack");
-      }
-    } else if (
-      notes &&
-      (notes.scrollHeight > innerHeight * 0.9 ||
-        notes.scrollHeight > picture.scrollHeight * 1.45 + 120)
-    ) {
-      pair.classList.add("wide-notes");
-      if (isCramped()) pair.classList.remove("wide-notes");
-    }
-  };
+  const READ_SPLITS = [
+    ["minmax(0, 11fr) minmax(0, 9fr)", "1.75rem"], // 55:45
+    ["minmax(0, 12fr) minmax(0, 8fr)", "1.75rem"], // 60:40
+    ["minmax(0, 13fr) minmax(0, 7fr)", "1.75rem"], // 65:35
+    ["minmax(0, 14fr) minmax(0, 6fr)", "1.5rem"],  // 70:30
+    ["minmax(0, 18fr) minmax(0, 7fr)", "1.4rem"],  // 72:28
+  ];
   const pairs = [...document.querySelectorAll("#ui-read .pair")];
-  const settleAll = () => pairs.forEach((p) => settle(p, { force: true }));
-  const fit = new ResizeObserver((entries) => {
-    for (const entry of entries) settle(entry.target);
+  const isCramped = (pair) => {
+    const picture = pair.querySelector(".picture");
+    if (!picture || !pair.clientWidth) return false;
+    const drawn = picture.querySelector("svg, img");
+    return (
+      picture.scrollWidth > picture.clientWidth + 1 ||
+      (drawn && picture.clientWidth < READABLE)
+    );
+  };
+  let lastReadWidth = 0;
+  const settle = (pair) => {
+    if (!pair || !pair.clientWidth) return;
+    pair.classList.remove("stack");
+    pair.classList.toggle("stack", isCramped(pair));
+  };
+  const settleAll = () => {
+    const readEl = $("ui-read");
+    if (!readEl || !readEl.clientWidth) return;
+    const visible = pairs.filter((p) => p.clientWidth > 0);
+    if (!visible.length) return;
+    lastReadWidth = readEl.clientWidth;
+    for (const p of visible) p.classList.remove("stack");
+    let best = READ_SPLITS[2];
+    let bestKey = null;
+    for (const cand of READ_SPLITS) {
+      readEl.style.setProperty("--read-cols", cand[0]);
+      readEl.style.setProperty("--read-gap", cand[1]);
+      let cramped = 0;
+      let tallNotes = 0;
+      let totalH = 0;
+      for (const p of visible) {
+        if (isCramped(p)) cramped++;
+        const pic = p.querySelector(".picture");
+        const notes = p.querySelector(".notes");
+        const ph = pic ? pic.scrollHeight : 0;
+        const nh = notes ? notes.scrollHeight : 0;
+        if (nh > innerHeight * 0.9 || nh > ph * 1.45 + 120) tallNotes++;
+        totalH += Math.max(ph, nh);
+      }
+      const key = [cramped, tallNotes, Math.round(totalH)];
+      if (
+        !bestKey ||
+        key[0] < bestKey[0] ||
+        (key[0] === bestKey[0] && key[1] < bestKey[1]) ||
+        (key[0] === bestKey[0] && key[1] === bestKey[1] && key[2] < bestKey[2])
+      ) {
+        bestKey = key;
+        best = cand;
+      }
+    }
+    readEl.style.setProperty("--read-cols", best[0]);
+    readEl.style.setProperty("--read-gap", best[1]);
+    for (const p of visible) p.classList.toggle("stack", isCramped(p));
+  };
+  const fit = new ResizeObserver(() => {
+    const readEl = $("ui-read");
+    if (readEl && readEl.clientWidth && readEl.clientWidth !== lastReadWidth) {
+      settleAll();
+    }
   });
+  if ($("ui-read")) fit.observe($("ui-read"));
   for (const pair of pairs) {
-    fit.observe(pair);
     const detail = pair.closest("details");
     if (detail) {
       detail.addEventListener("toggle", () => {
-        if (detail.open) requestAnimationFrame(() => settle(pair, { force: true }));
-        else lastWidth.delete(pair);
+        if (detail.open) requestAnimationFrame(() => settle(pair));
       });
     }
   }
