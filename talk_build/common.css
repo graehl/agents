@@ -61,6 +61,7 @@ code { font-family: var(--font-mono); }
 .bar-ref { position: absolute; top: -0.22em; bottom: -0.22em; width: 0; border-left: 0.11em dashed var(--muted); pointer-events: none; }
 .bar-ref-note { font-style: normal; }
 .picture :is(td:has(.bar), th:has(.bars)) { text-align: left !important; }
+.picture table:has(.bar) :is(th, td):first-child { min-width: 10.5em; }
 /* Column-level .bars role defaults (overridden by row or cell role). */
 td.col-focus { --col-role: var(--focus); --col-bar: var(--focus-bar, var(--focus)); }
 td.col-rival { --col-role: var(--rival); --col-bar: var(--rival-bar, var(--rival)); }
