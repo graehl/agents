@@ -985,13 +985,16 @@
     const below = (node) => node.getBoundingClientRect().top >= top;
     return by > 0 ? shown.find(below) : shown.findLast((node) => !below(node));
   };
-  const stepNote = (by) => {
-    // From inside an open detail the steps go through its slide's other details, opening
-    // them, and leave at the slide's own notes or the next slide's. From outside, a closed
-    // detail is passed over.
+  const stepNote = (by, { includeDetails = false } = {}) => {
+    // By default (→ / ←), closed details are passed over; with includeDetails (↓ / ↑),
+    // every note including closed details is visited in linear DFS order and opened.
     const inside = placeInView() && place.closest("section.talk details[open]");
     const sibling = (note) => inside && note.closest("details")?.parentNode === inside.parentNode;
-    const to = nextOf([...pointAt.keys()], by, (note) => note.checkVisibility() || sibling(note));
+    const to = nextOf(
+      [...pointAt.keys()],
+      by,
+      (note) => includeDetails || note.checkVisibility() || sibling(note),
+    );
     if (!to) return;
     const detail = to.closest("details");
     if (detail && !detail.open) {
@@ -1005,6 +1008,38 @@
     const pair = to.closest(".pair").getBoundingClientRect();
     if (pair.bottom > innerHeight || block.getBoundingClientRect().top < barBottom()) block.scrollIntoView();
     to.scrollIntoView({ block: "nearest" }); // where picture and notes do not fit at once
+  };
+  const mainSections = [...document.querySelectorAll("#ui-read > section.talk")];
+  const stepBeat = (by) => {
+    const curSec =
+      (placeInView() && place.closest("section.talk")) ||
+      mainSections.find((s) => s.getBoundingClientRect().bottom > barBottom() + 20) ||
+      mainSections[0];
+    const idx = mainSections.indexOf(curSec);
+    const target = mainSections[idx + by];
+    if (!target) return;
+    stepped = true;
+    const firstNote = target.querySelector(":scope > .pair .notes > li");
+    if (firstNote && pointAt.has(firstNote)) {
+      pointAt.get(firstNote)(false);
+      firstNote.focus({ preventScroll: true });
+    }
+    target.scrollIntoView();
+  };
+  const readPopUp = () => {
+    const inside = placeInView() && place.closest("section.talk details[open]");
+    if (inside) {
+      const sec = inside.closest("section.talk");
+      const note = sec?.querySelector(":scope > .pair .notes > li");
+      if (note && pointAt.has(note)) {
+        stepped = true;
+        pointAt.get(note)(false);
+        note.focus({ preventScroll: true });
+      }
+      sec?.scrollIntoView();
+      return;
+    }
+    if (jumpStack.length) returnJump();
   };
   const summaries = [...document.querySelectorAll("#ui-read summary")];
   const stepDetail = (by) => {
@@ -2176,9 +2211,16 @@
       if (!from.matches("body, #ui-read .notes > li, #ui-read summary")) return;
       if (from.parentNode.open && from.parentNode.querySelector("a")) return; // its links come next
       if (!stepDetail(event.shiftKey ? -1 : 1)) return;
-    } else if (event.shiftKey) return;
+    } else if (event.key === "ArrowRight" && event.shiftKey) stepBeat(1);
+    else if (event.key === "ArrowLeft" && event.shiftKey) stepBeat(-1);
+    else if (event.shiftKey) return;
     else if (event.key === "ArrowRight") stepNote(1);
     else if (event.key === "ArrowLeft") stepNote(-1);
+    else if (event.key === "ArrowDown") stepNote(1, { includeDetails: true });
+    else if (event.key === "ArrowUp") stepNote(-1, { includeDetails: true });
+    else if (event.key === "]") stepBeat(1);
+    else if (event.key === "[") stepBeat(-1);
+    else if (event.key === "Backspace" || event.key.toLowerCase() === "u") readPopUp();
     else if (event.key === "Escape") pin(null);
     else return (stepped = false); // it may scroll, and the mouse then points again
     event.preventDefault();

@@ -495,7 +495,7 @@ def slide_data(
 CHROME = """
 <nav id="ui-views" aria-label="Views">
 <span class="title">{title}</span>
-<button type="button" data-view="read" title="→ and ← step through the notes; Tab and Enter open a detail">Reading</button>
+<button type="button" data-view="read" title="→ / ← top-level notes · ↓ / ↑ all notes incl. details · [/] skip slide · ⌫/u up">Reading</button>
 <button type="button" data-view="slides" title="→ / ← follow top-level slides; ↓ / ↑ walk every slide and detail leaf in order">Slides</button>
 <button type="button" data-view="clicks" title="All frames across every click">Storyboard</button>
 <button type="button" data-view="evidence" title="Provenance, runs, caveats and open items by beat">Evidence</button>
