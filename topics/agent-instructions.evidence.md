@@ -7760,3 +7760,18 @@ Contributing-model: opus-5.6
   terms still forbid (login token in other software, raw model API). Limits live
   in `topics/document-annotation.md`.
 - **Status** — `endorsed`; supersedes the 2027-01-25 revisit.
+
+## 2026-12-27 — raise subagent depth cap from 1 to 2
+
+Contributing-model: 4-neon
+
+- **Trigger (user-directed)** — graehl asked to lift the depth-1 flat-leaf
+  limit by one level so depth-2 delegation ("2 deep is not requiring
+  exceptional permission — whether same-harness subagent or `ya-v0`
+  relationships") works cleanly in boss/worker flows where a bossed worker
+  spawns an independent reviewer or focused leaf helper.
+- **Change** — updated `AGENTS.global.md` § Delegation and
+  `AGENTS/investigation.md` § Delegation from depth-1 flat leaves to depth
+  up to 2 (`parent → child → leaf`, depth-2 leaves do not spawn), covering
+  both same-harness subagents and `ya-v0` boss/worker chains.
+- **Status** — `endorsed`; supersedes the depth-1 cap from 2026-08-08.

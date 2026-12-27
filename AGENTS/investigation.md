@@ -38,14 +38,14 @@ and the core trace, a single continuous investigation, and final
 synthesis stay in the parent. A higher-priority instruction that
 explicitly requires a named agent still governs.
 
-Delegation is flat: subagent depth is capped at 1 — generally enforced
-mechanically; plan for it regardless. A subagent is a *leaf*, with no
-inter-agent facilities beyond reporting to its creator and messaging
-siblings. Orchestration lives in the parent; never write a delegated
-prompt whose plan assumes the agent can spawn helpers, and tell each
-leaf to use its tools directly. A leaf is not one-shot: where the
-harness can continue a spawned agent, re-engaging the same leaf across
-turns is fine.
+Subagent depth is capped at 2 (parent → child → leaf, whether same-harness
+subagents or `ya-v0` boss/worker sessions): a depth-1 worker may spawn a
+bounded depth-2 leaf (e.g., an independent reviewer or focused read-only
+helper), while depth-2 leaves stay flat and do not spawn. Some harnesses
+still enforce a narrower mechanical cap on same-harness nesting, so verify
+when spawning from a child and tell each leaf to use its tools directly. A
+leaf is not one-shot: where the harness can continue a spawned agent,
+re-engaging the same leaf across turns is fine.
 
 Shapes worth considering:
 
