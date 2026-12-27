@@ -34,7 +34,7 @@ Keep planning, core investigation, and synthesis in parent; never delegate imple
 - **Hung/slow:** check host RAM first (`LC_ALL=C free | awk '/^Mem:/ {printf "%.1f\n", 100*$7/$2}'`), then `topics/debugging.md` § Resource pressure.
 - **Cross-harness subagents (Codex/Claude via subscription):** use `ya-v0` (`topics/helper-scripts.md` § `ya-v0`, never `~/keys.sh` API keys).
 <!-- omit:begin agy -->
-- **Do not spawn Antigravity (`agy`) sessions** from non-`agy` harnesses (precaution against automated ToS/abuse flags; use Codex/Claude via `ya-v0` or native subagents instead, unless the user explicitly asks for `agy` in the current turn).
+- **Do not spawn Antigravity (`agy`) sessions** from non-`agy` harnesses (precaution against automated ToS/abuse flags; use Codex/Claude via `ya-v0` or native subagents instead, unless the user explicitly asks for `agy` in the current turn). Exempt: annotation, audio listening included, within `topics/document-annotation.md` § `agy` annotation (2026-12-27).
 <!-- omit:end -->
 
 # Authority and instruction files

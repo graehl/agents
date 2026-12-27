@@ -127,8 +127,9 @@ permission (graehl, 2026-12-27). Two limits hold in every case:
   ya-v0 usage --provider antigravity --text   # the Gemini weekly line
   ```
 
-  YA renews this figure while `agy` sessions run in YA. Note the figure at launch in the run record, estimate the cost of a large
-  batch from its first sessions, and stop or slow the driver before the limit.
+  YA renews this figure while `agy` sessions run in YA. Note it at launch in
+  the run record, estimate a large batch from its first sessions, and stop or
+  slow the driver before the limit.
   Unrelated `agy` work moves the same figure, so a rise is an upper bound.
 - **Few sessions at once:** two per driver unless the user allows more.
 
