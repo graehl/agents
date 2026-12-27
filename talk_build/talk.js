@@ -777,7 +777,7 @@
 
   // A picture keeps the width it needs: words that would run under the notes, or
   // a drawing too small to read, put the notes below it instead of beside it.
-  const READABLE = 560; // px; a chart's smallest words are then about 10 px
+  const READABLE = 420; // px; keep 2-col side-by-side on desktop/split-screen, stack only when truly narrow
   const lastWidth = new WeakMap();
   const settle = (pair, { force = false } = {}) => {
     const picture = pair.querySelector(".picture");
