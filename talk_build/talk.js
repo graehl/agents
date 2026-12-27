@@ -1926,6 +1926,10 @@
     settledAt = restore ? -1 : scrollY;
     setParam("view", to === "read" ? null : to);
     if ($("ui-spotlight")) $("ui-spotlight").hidden = to === "evidence" || to === "presenter";
+    if ($("ui-review")) {
+      const hasBacked = Boolean(document.querySelector("#ui-read [data-ev-backed]"));
+      $("ui-review").hidden = !hasBacked || to === "evidence" || to === "presenter";
+    }
     updateReturnPill();
     if (!initial) saveState();
   }
