@@ -267,6 +267,7 @@ body.speaker { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2f
 .hud-next-wrap { position: relative; aspect-ratio: 16 / 9; background: #fff; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
 .hud-next-wrap .slide { transform-origin: 0 0; }
 .hud-controls { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.hud-keys { font-size: 0.76rem; color: var(--muted); margin-top: 0.35rem; }
 .hud-controls button { padding: 0.35rem 0.7rem; border: 1px solid var(--rule); border-radius: 6px; background: #fff; color: var(--ink); font: 0.85rem var(--font-ui); cursor: pointer; }
 .hud-controls button:hover { background: #eef1f5; }
 .hud-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
