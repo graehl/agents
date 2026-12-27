@@ -506,11 +506,21 @@
     return next ? { beat: next.beat.id, click: 0 } : null;
   };
   const forward = () => visit(following());
-  // The next slide, whatever is left unsaid here, passing those the speaker is told to skip.
+  // The next/previous top-level slide, skipping clicks and cut beats.
   const skip = () => {
     const { h } = here();
     const next = slides.find((s) => s.h > h && !s.v && !speaker?.isCut(s.beat));
     if (next) go(next.beat.id);
+  };
+  const skipPrev = () => {
+    const { h } = here();
+    const prev = [...slides].reverse().find((s) => s.h < h && !s.v && !speaker?.isCut(s.beat));
+    if (prev) go(prev.beat?.id ?? "", 0);
+  };
+  const popUp = () => {
+    const { beat } = here();
+    if (beat?.parent) return up();
+    if (jumpStack.length) returnJump();
   };
   const back = () => {
     const { beat, h } = here();
@@ -631,7 +641,10 @@
   const moves = {
     32: (event) => (event.shiftKey ? back() : forward()), 34: forward,
     39: (event) => (event.shiftKey ? skip() : forward()),
-    33: back, 37: back, 40: linearNext, 38: linearPrev,
+    33: back, 37: (event) => (event.shiftKey ? skipPrev() : back()),
+    40: linearNext, 38: linearPrev,
+    221: skip, 219: skipPrev, // ] / [
+    8: popUp, 85: popUp, // Backspace / u
   };
   // The speaker's window has the keys that move, and B, but none that would change
   // what else the audience's window shows.
@@ -1687,13 +1700,14 @@
     hudShowNext = makeFrame(nextWrap);
 
     const hudStepBack = () => {
+      if (hudAllDetours) return hudLinearPrev();
       hudPreview = null;
       hasNavigated = true;
       const cur = byId.get(at.beat);
       if (cur && at.click > 0) at.click--;
       else if (cur?.parent) {
         const par = byId.get(cur.parent);
-        Object.assign(at, { beat: par.id, click: par.notes });
+        Object.assign(at, { beat: par.id, click: left.get(par.id) ?? par.notes });
       } else {
         const mains = beats.filter((b) => !b.parent);
         const mi = mains.findIndex((b) => b.id === at.beat);
@@ -1704,6 +1718,7 @@
       broadcastState();
     };
     const hudStepNext = () => {
+      if (hudAllDetours) return hudLinearNext();
       hudPreview = null;
       hasNavigated = true;
       const cur = byId.get(at.beat);
@@ -1711,9 +1726,14 @@
       else if (at.click < cur.notes) at.click++;
       else if (cur.parent) {
         const par = byId.get(cur.parent);
-        const mains = beats.filter((b) => !b.parent);
-        const mi = mains.findIndex((b) => b.id === par.id);
-        if (mi >= 0 && mi + 1 < mains.length) Object.assign(at, { beat: mains[mi + 1].id, click: 0 });
+        const saved = left.get(par.id);
+        if (saved !== undefined && saved < par.notes) {
+          Object.assign(at, { beat: par.id, click: saved + 1 });
+        } else {
+          const mains = beats.filter((b) => !b.parent);
+          const mi = mains.findIndex((b) => b.id === par.id);
+          if (mi >= 0 && mi + 1 < mains.length) Object.assign(at, { beat: mains[mi + 1].id, click: 0 });
+        }
       } else {
         const mains = beats.filter((b) => !b.parent);
         const mi = mains.findIndex((b) => b.id === at.beat);
@@ -1722,6 +1742,32 @@
       if (deck) go(at.beat, at.click);
       updatePresenter();
       broadcastState();
+    };
+    const hudSkip = (dir) => {
+      hudPreview = null;
+      hasNavigated = true;
+      const cur = byId.get(at.beat);
+      const anchorId = cur?.parent || at.beat;
+      const mains = beats.filter((b) => !b.parent);
+      const mi = mains.findIndex((b) => b.id === anchorId);
+      const target = mains[mi + dir];
+      if (target) Object.assign(at, { beat: target.id, click: 0 });
+      if (deck) go(at.beat, at.click);
+      updatePresenter();
+      broadcastState();
+    };
+    const hudPopUp = () => {
+      const cur = byId.get(at.beat);
+      if (cur?.parent) {
+        hudPreview = null;
+        const par = byId.get(cur.parent);
+        Object.assign(at, { beat: par.id, click: left.get(par.id) ?? par.notes });
+        if (deck) go(at.beat, at.click);
+        updatePresenter();
+        broadcastState();
+      } else if (jumpStack.length) {
+        returnJump();
+      }
     };
     const hudLinearNext = () => {
       hudPreview = null;
@@ -1754,6 +1800,9 @@
     root._hudBack = hudStepBack;
     root._hudLinearNext = hudLinearNext;
     root._hudLinearPrev = hudLinearPrev;
+    root._hudSkipNext = () => hudSkip(1);
+    root._hudSkipPrev = () => hudSkip(-1);
+    root._hudPopUp = hudPopUp;
     const jumpBtn = make("button", { type: "button", textContent: "Jump (/)" });
     jumpBtn.addEventListener("click", () => openPalette(""));
     const retBtn = make("button", { type: "button", textContent: "← Return (Alt+←)" });
@@ -1775,6 +1824,7 @@
           { className: "hud-card" },
           make("h3", { textContent: "Controls & detours" }),
           make("div", { className: "hud-controls" }, prevBtn, nextBtn, jumpBtn, retBtn),
+          make("div", { className: "hud-keys", textContent: "→/← spine · ↓/↑ all · [/] skip slide · ⌫/u up" }),
           hudChipsBox,
         ),
       ),
@@ -1862,6 +1912,7 @@
       b.setAttribute("aria-label", text !== full ? `${text} — ${full}` : full);
       b.addEventListener("click", () => {
         hudPreview = null;
+        if (at.beat === target.parent) left.set(at.beat, at.click);
         pushJump();
         Object.assign(at, { beat: target.id, click: 0 });
         if (deck) go(at.beat, at.click);
@@ -2041,6 +2092,12 @@
         if (deck) go(at.beat, at.click);
         updatePresenter();
         broadcastState();
+      } else if (event.key === "ArrowRight" && event.shiftKey) {
+        event.preventDefault();
+        pres?._hudSkipNext?.();
+      } else if (event.key === "ArrowLeft" && event.shiftKey) {
+        event.preventDefault();
+        pres?._hudSkipPrev?.();
       } else if (event.key === "ArrowRight" || event.key === "PageDown" || (event.key === " " && !event.shiftKey)) {
         event.preventDefault();
         pres?._hudNext?.();
@@ -2053,6 +2110,15 @@
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         pres?._hudLinearPrev?.();
+      } else if (event.key === "]") {
+        event.preventDefault();
+        pres?._hudSkipNext?.();
+      } else if (event.key === "[") {
+        event.preventDefault();
+        pres?._hudSkipPrev?.();
+      } else if (event.key === "Backspace" || event.key.toLowerCase() === "u") {
+        event.preventDefault();
+        pres?._hudPopUp?.();
       }
     }
   });
