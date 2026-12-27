@@ -1633,14 +1633,7 @@ def waterfall(
     )
     has_note = any(r.get("note") for r in rows)
     pat_prefix = f"wf-{hashlib.sha1((spec.get('title') or '').encode()).hexdigest()[:6]}"
-    hatches = "".join(
-        f'<pattern id="{pat_prefix}-{r}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-        f'<rect width="12" height="12" style="fill:var(--{r})" fill-opacity="0.18"/>'
-        f'<line x1="0" y1="0" x2="0" y2="12" stroke-width="5" style="stroke:var(--{r})" stroke-opacity="0.62"/>'
-        "</pattern>"
-        for r in ROLES
-    )
-    out.insert(0, f"<defs>{hatches}</defs>")
+    used_hatch_roles: list[str] = []
     for i, (row, (prior, accu, delta, is_tot, parent_idx)) in enumerate(
         zip(rows, levels_p, strict=True)
     ):
@@ -1677,6 +1670,8 @@ def waterfall(
             bar_dash = "none"
             bar_sw = "0"
         else:
+            if role not in used_hatch_roles:
+                used_hatch_roles.append(role)
             bar_style = f"fill:url(#{pat_prefix}-{role});stroke:{ink}"
             bar_dash = "none"
             bar_sw = "2.5"
@@ -1735,6 +1730,16 @@ def waterfall(
             *x_labels,
         ]
         out.append(group(row, marks))
+
+    if used_hatch_roles:
+        hatches = "".join(
+            f'<pattern id="{pat_prefix}-{r}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+            f'<path d="M0 0h12v12H0z" style="fill:var(--{r})" fill-opacity="0.18"/>'
+            f'<line x1="0" y1="0" x2="0" y2="12" stroke-width="5" style="stroke:var(--{r})" stroke-opacity="0.62"/>'
+            "</pattern>"
+            for r in used_hatch_roles
+        )
+        out.insert(0, f"<defs>{hatches}</defs>")
 
     foot = 56 + (34 if has_two_lines else 0) + (32 if has_note else 0)
     return out, math.ceil(bottom + foot), [], []
