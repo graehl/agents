@@ -818,8 +818,9 @@
     }
     if (!force && lastWidth.get(pair) === w) return;
     lastWidth.set(pair, w);
-    pair.classList.remove("wide-pic", "stack");
+    pair.classList.remove("wide-pic", "wide-notes", "stack");
     const drawn = picture.querySelector("svg, img");
+    const notes = pair.querySelector(".notes");
     const isCramped = () =>
       picture.scrollWidth > picture.clientWidth + 1 ||
       (drawn && picture.clientWidth < READABLE);
@@ -829,6 +830,13 @@
         pair.classList.remove("wide-pic");
         pair.classList.add("stack");
       }
+    } else if (
+      notes &&
+      (notes.scrollHeight > innerHeight * 0.9 ||
+        notes.scrollHeight > picture.scrollHeight * 1.45 + 120)
+    ) {
+      pair.classList.add("wide-notes");
+      if (isCramped()) pair.classList.remove("wide-notes");
     }
   };
   const pairs = [...document.querySelectorAll("#ui-read .pair")];

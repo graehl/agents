@@ -3184,10 +3184,10 @@ Summary card.
 
 ## Wide detour {#wide .down label="Wide"}
 
-| Formality pilot | Paired flip | FLORES id=0 MX24 | Informal MX24 | Params | Extra_metric_col |
-|:--|--:|--:|--:|--:|--:|
-| [`style_cond_baseline_unfrozen_ple`]{#r1 .row} | 0.00% | 84.12 | 71.40 | 2,760M | 1.00× |
-| [`style_cond_repaired_draft_head`]{#r2 .row .focus} | +41.80% | 84.05 | 82.91 | 2,762M | 1.12× |
+| Formality pilot | Paired flip | FLORES id=0 MX24 | Informal MX24 | Params | Extra_metric_col | Overflow_extra_col |
+|:--|--:|--:|--:|--:|--:|--:|
+| [`style_cond_baseline_unfrozen_ple`]{#r1 .row} | 0.00% | 84.12 | 71.40 | 2,760M | 1.00× | `baseline_unfrozen_long_tag` |
+| [`style_cond_repaired_draft_head`]{#r2 .row .focus} | +41.80% | 84.05 | 82.91 | 2,762M | 1.12× | `repaired_draft_head_long_tag` |
 
 - [First note on the wide table.]{at="r1"}
 - [Second note that must never be overlapped.]{at="r2"}
@@ -3342,10 +3342,10 @@ rows:
 
 ## Wide detour {#wide .down label="Wide"}
 
-| Formality pilot | Paired flip | FLORES id=0 MX24 | Informal MX24 | Params | Extra_metric_col |
-|:--|--:|--:|--:|--:|--:|
-| [`style_cond_baseline_unfrozen_ple`]{#r1 .row} | 0.00% | 84.12 | 71.40 | 2,760M | 1.00× |
-| [`style_cond_repaired_draft_head`]{#r2 .row .focus} | +41.80% | 84.05 | 82.91 | 2,762M | 1.12× |
+| Formality pilot | Paired flip | FLORES id=0 MX24 | Informal MX24 | Params | Extra_metric_col | Overflow_extra_col |
+|:--|--:|--:|--:|--:|--:|--:|
+| [`style_cond_baseline_unfrozen_ple`]{#r1 .row} | 0.00% | 84.12 | 71.40 | 2,760M | 1.00× | `baseline_unfrozen_long_tag` |
+| [`style_cond_repaired_draft_head`]{#r2 .row .focus} | +41.80% | 84.05 | 82.91 | 2,762M | 1.12× | `repaired_draft_head_long_tag` |
 
 - [First note on wide detour.]{at="r1"}
 - [Second note on wide detour.]{at="r2"}
