@@ -7746,3 +7746,17 @@ Contributing-model: 4-neon
   against public enforcement/ToS evidence; since Section 6 terms are clear,
   plan to remove this precautionary ban then if no contrary reports appear.
 - **Status** — `assumed`.
+
+## 2026-12-27: the ban on spawning `agy` retired
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — "consider agy to listen to audio fully
+  unlocked", limits of 15% of the 7-day allowance per 24 hours and, in the last
+  24 hours before the reset, all but the last 5% with up to twice the sessions;
+  "ok update the global file"; "the agy rule i placed was before google's policy
+  change was settled".
+- **Change** — the 2026-12-25 precaution is replaced by permission plus what the
+  terms still forbid (login token in other software, raw model API). Limits live
+  in `topics/document-annotation.md`.
+- **Status** — `endorsed`; supersedes the 2027-01-25 revisit.

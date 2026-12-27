@@ -118,20 +118,24 @@ asks about its instructions.
 ## `agy` annotation: allowed, with a daily share
 
 Annotation through `agy`, listening to audio included, needs no separate
-permission (graehl, 2026-12-27). Two limits hold in every case:
+permission (graehl, 2026-12-27). These limits hold in every case:
 
 - **At most 15% of the 7-day Gemini allowance in any 24 hours**, summed over all
-  `agy` annotation. Read the weekly figure before starting and during the run:
+  `agy` annotation. **In the last 24 hours before the weekly reset**, annotation
+  may instead use everything down to the last 5%, since the rest would expire.
+- **Two sessions at once** per driver unless the user allows more; up to four in
+  those last 24 hours.
 
-  ```bash
-  ya-v0 usage --provider antigravity --text   # the Gemini weekly line
-  ```
+Read the weekly figure and its reset time before starting and during the run:
 
-  YA renews this figure while `agy` sessions run in YA. Note it at launch in
-  the run record, estimate a large batch from its first sessions, and stop or
-  slow the driver before the limit.
-  Unrelated `agy` work moves the same figure, so a rise is an upper bound.
-- **Few sessions at once:** two per driver unless the user allows more.
+```bash
+ya-v0 usage --provider antigravity --text   # the Gemini 168h line
+```
+
+YA renews the figure while `agy` sessions run in YA. Note it at launch in the
+run record, estimate a large batch from its first sessions, and have the driver
+stop or wait before the limit. Unrelated `agy` work moves the same figure, so a
+rise is an upper bound.
 
 ## Rendered-prompt boundary convention
 
