@@ -1769,7 +1769,7 @@
       make(
         "div",
         { className: "hud-lower" },
-        make("div", { className: "hud-card" }, make("h3", { textContent: "Next click" }), nextWrap),
+        make("div", { className: "hud-card" }, make("h3", { textContent: "→ Preview" }), nextWrap),
         make(
           "div",
           { className: "hud-card" },
