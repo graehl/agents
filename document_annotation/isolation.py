@@ -6,44 +6,13 @@ import json
 import os
 from pathlib import Path
 
-CONFIG = """approval_policy = "never"
-sandbox_mode = "read-only"
-model_provider = "openai"
-project_doc_max_bytes = 0
-
-[features]
-apps = false
-memories = false
-multi_agent = false
-plugins = false
-remote_plugin = false
-skill_search = false
-shell_tool = false
-unified_exec = false
-computer_use = false
-browser_use = false
-web_search = false
-code_mode = false
-code_mode_host = false
-code_mode_only = false
-code_mode_prewarm = false
-
-[memories]
-generate_memories = false
-use_memories = false
-disable_on_external_context = true
-
-[skills]
-include_instructions = false
-[skills.bundled]
-enabled = false
-[agents]
-enabled = false
-[mcp_servers]
-"""
+from .bare import config_toml
 
 
-def prepare_profile(auth_home: Path, output: Path, *, resume: bool) -> dict[str, str]:
+def prepare_profile(
+    auth_home: Path, output: Path, files: dict[str, str], *, resume: bool
+) -> dict[str, str]:
+    """`files` is the `bare.settings_files` this campaign gives Codex."""
     auth = (auth_home / "auth.json").read_bytes()
     parsed = json.loads(auth)
     if (
@@ -55,8 +24,12 @@ def prepare_profile(auth_home: Path, output: Path, *, resume: bool) -> dict[str,
             "auth-home must contain a ChatGPT subscription login; API keys require --backend openai-chat-completions"
         )
     profile, ordinary_home, work = output / ".codex", output / ".home", output / "work"
+    managed = {**files, "config.toml": config_toml(profile)}
     if resume:
-        if (profile / "config.toml").read_text() != CONFIG:
+        if any(
+            not (profile / name).is_file() or (profile / name).read_text() != text
+            for name, text in managed.items()
+        ):
             raise ValueError(
                 "managed Codex configuration changed; do not reuse this campaign"
             )
@@ -70,7 +43,8 @@ def prepare_profile(auth_home: Path, output: Path, *, resume: bool) -> dict[str,
         with (profile / "auth.json").open("xb") as stream:
             os.chmod(stream.name, 0o600)
             stream.write(auth)
-        (profile / "config.toml").write_text(CONFIG)
+        for name, text in managed.items():
+            (profile / name).write_text(text)
     passthrough = (
         "PATH",
         "LANG",

@@ -19,7 +19,8 @@ import acli
 from acli.args import duration_seconds
 
 from .codex import CodexAppServer
-from .isolation import CONFIG, prepare_profile
+from .bare import config_toml, settings_files
+from .isolation import prepare_profile
 from .journal import Journal
 from .messages import FixedMessage
 from .runner import AnnotationConfig, DocumentAnnotator, Segment, Validator
@@ -208,6 +209,7 @@ async def execute(
 
 def run(args: Any) -> dict[str, Any]:
     api_env: dict[str, str] = {}
+    codex_files: dict[str, str] = {}
     if args.backend == "openai-chat-completions":
         if args.auth_home is not None:
             raise ValueError("--auth-home applies only to --backend codex-subscription")
@@ -242,10 +244,13 @@ def run(args: Any) -> dict[str, Any]:
             text=True,
             timeout=30,
         ).stdout.strip()
+        codex_files = settings_files(executable)
         transport_manifest = {
             "codex_command": executable,
             "codex_version": version,
-            "isolation_sha256": sha256(CONFIG.encode()),
+            "isolation_sha256": sha256(
+                json.dumps([config_toml(Path()), codex_files]).encode()
+            ),
         }
     output = args.out.expanduser().resolve()
     input_bytes = args.input.read_bytes()
@@ -299,6 +304,7 @@ def run(args: Any) -> dict[str, Any]:
             prefix,
             input_bytes,
             messages_bytes,
+            codex_files,
         )
     except BaseException:
         # A fresh campaign that failed before its manifest was written (bad
@@ -324,6 +330,7 @@ def _run_locked(
     prefix: str,
     input_bytes: bytes,
     messages_bytes: bytes | None,
+    codex_files: dict[str, str],
 ) -> dict[str, Any]:
     with (output / ".lock").open("a") as lock:
         try:
@@ -338,7 +345,10 @@ def _run_locked(
             api_env
             if args.backend == "openai-chat-completions"
             else prepare_profile(
-                args.auth_home.expanduser().resolve(), output, resume=args.resume
+                args.auth_home.expanduser().resolve(),
+                output,
+                codex_files,
+                resume=args.resume,
             )
         )
         if not args.resume:

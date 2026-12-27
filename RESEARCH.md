@@ -23,8 +23,9 @@ gate. This index selects the relevant sections.
   or ML research program or materially revising its data, representation or
   evaluation contracts.
 - [`topics/document-annotation.md`](topics/document-annotation.md) — before
-  building or running fixed-prompt, segmented-document annotation through
-  Codex or OpenAI Chat Completions. Use the shared transport/runner where its
+  building or running any model annotation or judging. Batch by default:
+  instructions once, then several inputs per session, at a length checked once
+  per annotation type and model. Use the shared transport/runner where its
   session policy fits; keep the calling program's pre-annotation data gates
   and validator requirements.
 - [`_RESEARCH/artifacts.md`](_RESEARCH/artifacts.md) — before creating,

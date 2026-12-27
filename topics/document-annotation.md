@@ -7,8 +7,8 @@
 Topic: `document-annotation`
 Governs: building or running fixed-prompt segmented-document annotation, or any model annotation/judging step (including refusal detection)
 
-Read this topic before building or running fixed-prompt, segmented-document
-annotation through Codex or OpenAI Chat Completions. Use the shared Python
+Read this topic before building or running any model annotation or judging
+step. Use the shared Python
 transport and runner when their session policy fits; keep domain schemas,
 data selection and admission rules in the calling project. This topic is
 reached from `RESEARCH.md`; a separate skill would duplicate that route.
@@ -16,8 +16,8 @@ reached from `RESEARCH.md`; a separate skill would duplicate that route.
 ## Scope and prerequisites
 
 Use `document-annotate` for **stateless/tool-free fixed-prompt batch
-annotation** over ordered document segments, batching multiple items per prompt
-where the task supports it. For **supervised multi-turn delegated
+annotation** over ordered document segments, several items per session
+([§ Batch by default](#batch-by-default)). For **supervised multi-turn delegated
 implementation** using logged-in Codex (e.g. `gpt-6.2-astra`) or Claude (e.g.
 `opus`) subscriptions—never `~/keys.sh` API keys—use `ya-v0`
 (`~/ya/scripts/ya-v0.mjs`, symlinked at `~/bin/ya-v0`; see
@@ -56,6 +56,63 @@ use: enough room for the full instructions, segment, history and answer, with
 no compaction. A new prompt or validator version is a new campaign linked to
 its predecessor. Preserve whether it adds data, replaces labels or reannotates
 the same sources; new output filenames do not change their exposure history.
+
+## Batch by default
+
+Always try a batch format first: give the instructions once, then several
+inputs. One call per item pays for the full instructions every time.
+
+- **Turns in one session** are usually the better form: instructions first,
+  then one input per turn. Each answer belongs to one input, and a bad answer
+  costs one item. With this runner, give the items of one session the same
+  `document_id`.
+- **Several inputs in one message** also works. Mark each input with a
+  separator that cannot occur in the data and with an ID, require the ID back
+  with each answer, and check that every ID returns exactly once.
+
+**Find the longest effective session once for each annotation type and model.**
+Before bulk use, annotate the same representative items one per session and at
+a few increasing lengths, with the order shuffled so that no item is always
+early. Compare late positions with the one-per-session answers: against human
+labels where they exist, otherwise against how often two one-per-session runs
+agree with each other. Use the longest length that shows no loss in quality,
+missing answers or refusals. Each turn also rereads the turns before it, so
+compare measured cost per item too; the cheapest length can be shorter than the
+longest accurate one. Record the length, model, effort and evidence beside the
+annotation prompt and reuse it. Check again when the model, the instructions,
+the answer format or the typical input size changes.
+
+Go back to one item per call only when that check shows a loss at every useful
+length, or when seeing other items would itself bias the judgment (for example,
+other candidates for the same input in a blind comparison). When one input makes
+a batch fail or be refused, rerun the rest without it and that input alone.
+
+## Keep the harness's own prompt out
+
+An isolated home keeps `AGENTS.md`, skills and memories out, but each command-line
+client still adds its own instructions and tools. Turn those off: they cost
+tokens on every session, and a tool such as web search lets an annotator look
+answers up. Input tokens added to a short request, 2026-12-27:
+
+| Client | Default or merely isolated | Trimmed | How |
+|---|---:|---:|---|
+| `codex` 0.180 | 8,500 | 170 | [`document_annotation/bare.py`](../document_annotation/bare.py), used by this runner; `codex exec` callers pass `bare_args(settings_folder("codex"))` |
+| `agy` 1.6.4 | 11,600 | 400 | `--agent NAME` with a [custom agent](https://antigravity.google/docs/subagents/) file that sets `excludeDefaultComponents: true` and `tools: []` |
+| `claude` 2.1.358, gateway or API key | 19,000 | 20 | `--bare --tools '' --system-prompt '...'` |
+| `claude` 2.1.358, subscription | 19,000 | 350 | `--setting-sources '' --tools '' --system-prompt '...'` |
+
+One neutral line ("Follow the instructions in the message exactly and answer
+only in the form it asks for.") replaces the built-in text. On 30 judging items
+with 62 known answers this cost no measurable quality: `gemini-helium-low`
+through `agy` got 60 both ways, and `gpt-6-luna` through Codex 57 against 58.
+
+Clients change these defaults between versions. After an upgrade, and before
+bulk use, compare the billed input tokens of one ordinary request with the
+prompt's own length. For Codex and Claude the exact request can also be read by
+pointing the client at a local dummy server, as
+`test_installed_codex_sends_only_instructions_and_prompt` does. With `agy`, use
+only documented settings and judge by billed tokens; never send a request that
+asks about its instructions.
 
 ## Rendered-prompt boundary convention
 

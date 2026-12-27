@@ -306,7 +306,7 @@ def test_cli_runs_real_stdio_transport_and_refuses_changed_resume(
     executable.write_text(
         "#!"
         + sys.executable
-        + '\nimport sys\nif "--version" in sys.argv:\n    print("fixture-v1")\n    sys.exit(0)\n'
+        + '\nimport sys\nif "--version" in sys.argv:\n    print("fixture-v1")\n    sys.exit(0)\nif "debug" in sys.argv:\n    print(\'{"models": [{"slug": "test"}]}\')\n    sys.exit(0)\n'
         + FAKE_SERVER
     )
     executable.chmod(0o700)
@@ -524,11 +524,90 @@ def test_profile_copies_only_subscription_auth_and_blocks_api_key(
     (auth / "config.toml").write_text("not annotation config")
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
     monkeypatch.setenv("AGENTCTL_SESSION_ID", "parent-session")
-    env = prepare_profile(auth, output, resume=False)
+    env = prepare_profile(auth, output, {}, resume=False)
     assert "OPENAI_API_KEY" not in env
     assert "AGENTCTL_SESSION_ID" not in env
     assert not (output / ".codex/AGENTS.md").exists()
     assert (output / ".codex/config.toml").read_text() != "not annotation config"
     (auth / "auth.json").write_text(json.dumps({"OPENAI_API_KEY": "fixture-key"}))
     with pytest.raises(ValueError, match="API keys require --backend"):
-        prepare_profile(auth, tmp_path / "other", resume=False)
+        prepare_profile(auth, tmp_path / "other", {}, resume=False)
+
+
+@pytest.mark.parametrize("entry", ["exec", "exec-config-file"])
+def test_installed_codex_sends_only_instructions_and_prompt(tmp_path, entry):
+    """Reads the request the installed Codex makes, from a local server; no outside call."""
+    import json
+    import os
+    import shutil
+    import subprocess
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from document_annotation.bare import (
+        INSTRUCTIONS,
+        bare_args,
+        config_toml,
+        settings_files,
+    )
+
+    codex = shutil.which("codex")
+    if codex is None:
+        pytest.skip("Codex is not installed")
+    requests = []
+
+    class Capture(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            self.send_error(404)
+
+        def do_POST(self):
+            requests.append(self.rfile.read(int(self.headers["content-length"])))
+            self.send_error(400)
+
+    server = HTTPServer(("127.0.0.1", 0), Capture)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    home, work = tmp_path / "home", tmp_path / "work"
+    home.mkdir()
+    work.mkdir()
+    for name, text in settings_files(codex).items():
+        (home / name).write_text(text)
+    options = bare_args(home)
+    if entry == "exec-config-file":
+        (home / "config.toml").write_text(config_toml(home))
+        options = []
+    provider = (
+        f'{{name="local",base_url="http://127.0.0.1:{server.server_port}/v1",'
+        'env_key="FIXTURE_KEY",wire_api="responses",'
+        "request_max_retries=0,stream_max_retries=0}"
+    )
+    subprocess.run(
+        [codex, "exec", "--ephemeral", "--strict-config", "--skip-git-repo-check"]
+        + options
+        + ["--config", 'model_provider="local"']
+        + ["--config", f"model_providers.local={provider}"]
+        + ["--cd", str(work), "--model", "gpt-6-luna", "-"],
+        input="the prompt",
+        text=True,
+        capture_output=True,
+        timeout=60,
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(home),
+            "CODEX_HOME": str(home),
+            "FIXTURE_KEY": "x",
+        },
+    )
+    server.shutdown()
+    assert requests, "Codex made no request"
+    body = json.loads(requests[0])
+    offered, *messages = body["input"]
+    assert [t["name"] for group in offered["tools"] for t in group["tools"]] == [
+        "view_image"
+    ]
+    assert [(m["role"], m["content"][0]["text"]) for m in messages] == [
+        ("developer", INSTRUCTIONS),
+        ("user", "the prompt"),
+    ]

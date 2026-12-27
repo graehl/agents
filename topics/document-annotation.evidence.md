@@ -109,3 +109,28 @@
   validation, context resets, incomplete outputs, cancellation, timeouts,
   malformed responses and no-replay failures. No live API request was made.
   The access, cache and quality/cost qualification remains a committed gap.
+
+## 2026-12-27: batch by default, and the clients' own prompts
+
+- **User direction:** "update ~/agents annotation advice to always attempt a
+  batch format (instructions once, several inputs w/ clearly defined separators
+  or more likely as turns, in a session) annotation for efficiency. max effective
+  session length needing to be verified once for an annotation type and model";
+  then "let's make sure our codex annotation flow suppresses these tool related
+  tokens", and the same audit for `claude` and `agy`.
+- **Why one call per item is dear:** the span-judging prompt of draft's
+  `judging-v2` is 809 instruction tokens for 60 to 120 tokens of item.
+- **What came through "bare" Codex:** `--disable` switches for code mode had no
+  effect, because Codex's model list marks these models `code_mode_only`. Each
+  request carried an `exec` tool (about 4,000 tokens, including a web search tool
+  with instructions to browse when unsure), `wait`, `request_user_input_async`,
+  a clock, and, unless replaced, 3,450 tokens of "You are Codex, an agent...".
+  Giving Codex a trimmed copy of its own model list removes them.
+- **Quirk:** with no tool at all, Codex 0.180 sends the base instructions twice,
+  so `view_image` stays on.
+- **Copilot adds nothing:** 439 saved gpt-6-luna judging calls through
+  copilot-api billed exactly the tokens that the same request bills at OpenAI
+  directly, and the answers agree as often as two direct runs do
+  (draft: `research/speech-recognition/transcript-scoring/judging-v2/README.md`).
+- **Limits of the quality check:** 30 items, one run per setup, two models.
+  Session length has not been measured under the new rule yet.
