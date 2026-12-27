@@ -480,6 +480,23 @@
     const next = family[family.indexOf(beat.id) + 1]; // a beat is before its first detour
     if (next) go(next);
   };
+  // Linear depth-first walk through every leaf (main beats + attached details + clicks).
+  const linearNext = () => {
+    const idx = slides.findIndex((s) => (s.beat?.id ?? "") === at.beat);
+    if (idx < 0) return;
+    const cur = slides[idx];
+    if (cur.beat && at.click < cur.beat.notes) return go(cur.beat.id, at.click + 1);
+    const next = slides[idx + 1];
+    if (next) go(next.beat?.id ?? "", 0);
+  };
+  const linearPrev = () => {
+    const idx = slides.findIndex((s) => (s.beat?.id ?? "") === at.beat);
+    if (idx < 0) return;
+    const cur = slides[idx];
+    if (at.click > 0) return go(cur.beat.id, at.click - 1);
+    const prev = slides[idx - 1];
+    if (prev) go(prev.beat?.id ?? "", prev.beat?.notes ?? 0);
+  };
   // Forward stays on the main talk: a detour is entered on purpose, and ends where it began.
   const following = () => {
     const { beat, h } = here();
@@ -614,7 +631,7 @@
   const moves = {
     32: (event) => (event.shiftKey ? back() : forward()), 34: forward,
     39: (event) => (event.shiftKey ? skip() : forward()),
-    33: back, 37: back, 40: down, 38: up,
+    33: back, 37: back, 40: linearNext, 38: linearPrev,
   };
   // The speaker's window has the keys that move, and B, but none that would change
   // what else the audience's window shows.

@@ -496,14 +496,14 @@ CHROME = """
 <nav id="ui-views" aria-label="Views">
 <span class="title">{title}</span>
 <button type="button" data-view="read" title="→ and ← step through the notes; Tab and Enter open a detail">Reading</button>
-<button type="button" data-view="slides">Slides + notes</button>
-<button type="button" data-view="clicks">Every click</button>
+<button type="button" data-view="slides" title="→ / ← follow top-level slides; ↓ / ↑ walk every slide and detail leaf in order">Slides</button>
+<button type="button" data-view="clicks" title="All frames across every click">Storyboard</button>
 <button type="button" data-view="evidence" title="Provenance, runs, caveats and open items by beat">Evidence</button>
-<button type="button" data-view="presenter" title="In-tab Presenter HUD (P); works even when popups are blocked">Presenter</button>
+<button type="button" data-view="presenter" title="In-tab Presenter HUD (P); works even when popups are blocked">Presenter HUD</button>
 <button type="button" id="ui-jump" title="Search slides, detours, and evidence (/ or Ctrl+K)">Jump (/)</button>
 <button type="button" id="ui-spotlight" data-mode="full" title="Cycle defocus/blur & dimming: Full → 50% (no blur) → Off">Spotlight: Full</button>
 <button type="button" id="ui-review" aria-pressed="false" title="Show provenance popovers on hover and click to jump to Evidence">Review</button>
-<button type="button" id="ui-present" title="Slides here, your notes and the pace in a second window (S in the slides)">Present</button>
+<button type="button" id="ui-present" title="Slides here, your notes and the pace in a second window (S in the slides)">Pop-out</button>
 <button type="button" class="dismiss" aria-label="Hide this bar" title="Hide this bar">×</button>
 </nav>
 <button type="button" id="ui-views-show" aria-label="Show the view bar" title="Show the view bar" hidden>☰</button>
