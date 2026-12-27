@@ -115,7 +115,9 @@ def diff_pair_html(before: str, after: str) -> tuple[str, str]:
 VALID_ROLES = frozenset({"", "focus", "rival", "good", "worse", "wrong", "context", "estimated"})
 
 
-def render_text_diff(ident: str, entries: list[tuple[str, str, str, str]]) -> DiffBlock:
+def render_text_diff(
+    ident: str, entries: list[tuple[str, str, str, str]], *, contrast: bool = False
+) -> DiffBlock:
     """Build a static annotated diff block from [(row_id, label, role, text), ...].
 
     Each entry after the first is diffed against the first entry (the reference/before).
@@ -162,7 +164,8 @@ def render_text_diff(ident: str, entries: list[tuple[str, str, str, str]]) -> Di
         make_card(row_id, label, eff_role, after_html, txt)
 
     outer_id = f' id="{escape(ident)}"' if ident else ""
-    html = f'<div class="diff-block"{outer_id}>{"".join(cards)}</div>'
+    outer_cls = "diff-block contrast" if contrast else "diff-block"
+    html = f'<div class="{outer_cls}"{outer_id}>{"".join(cards)}</div>'
     return DiffBlock(ident, html, " ".join(plain_parts), frozenset(parts))
 
 

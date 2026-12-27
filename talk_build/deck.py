@@ -387,7 +387,7 @@ def diff_block(block: dict, where: str) -> diff.DiffBlock | None:
                     inlines = inlines[1:]
                 entries.append((cid, label, role, plain(inlines).strip()))
         try:
-            return diff.render_text_diff(ident, entries)
+            return diff.render_text_diff(ident, entries, contrast="contrast" in classes)
         except diff.DiffError as error:
             raise DeckError(f"“{where}”: diff #{ident}: {error}") from error
     if "magic-move" in classes:

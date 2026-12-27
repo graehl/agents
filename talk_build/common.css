@@ -172,6 +172,7 @@ span.surprising::after {
 .diff-label { display: inline-block; min-width: 6.4em; color: var(--muted); font-size: 0.84em; font-weight: 600; margin-right: 0.35em; }
 .diff-del { text-decoration: line-through; text-decoration-thickness: 0.09em; padding: 0.02em 0.22em; border-radius: 0.2em; background: color-mix(in srgb, var(--wrong) 12%, #fff); }
 .diff-ins { padding: 0.02em 0.22em; border-radius: 0.2em; background: color-mix(in srgb, var(--good) 14%, #fff); }
+.diff-block.contrast .diff-del { text-decoration: none; color: var(--focus); background: color-mix(in srgb, var(--focus) 14%, #fff); }
 .magic-move { margin: 0.2em 0; }
 .mm-pre { margin: 0; padding: 0.85em 1.05em; border-radius: 0.35em; border: 1px solid var(--rule); background: #f8f9fb; font-family: var(--font-mono); font-size: 0.82em; line-height: 1.5; overflow-x: auto; }
 .mm-pre .tok { display: inline-block; }
