@@ -7775,5 +7775,6 @@ Contributing-model: 4-neon
   up to 2 (`parent → child → leaf`, depth-2 leaves do not spawn), covering
   both same-harness subagents and spawned `ya-v0` helper chains; being
   attached under a project boss does not count toward depth (since
-  attach/detach happens at will).
+  attach/detach happens at will). Added a brief `## Boss-relayed messages`
+  note to `AGENTS.ya.md` explaining the default `User representative:` prefix.
 - **Status** — `endorsed`; supersedes the depth-1 cap from 2026-08-08.

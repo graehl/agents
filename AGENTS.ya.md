@@ -35,3 +35,10 @@ When handing the user an HTML artifact to view, run
 files or helper failure, give the absolute path. Use `--audience public` only
 for remote/relayed clients when the local link does not load; project-specific
 capture/artifact commands govern where present.
+
+## Boss-relayed messages
+
+A turn prefixed `User representative:` comes from a Yep Anywhere project boss
+relaying or coordinating work on the user's behalf (not the user typing
+directly). Answer it normally, route genuine user-only decisions back as
+questions, and do not count being attached under a boss toward subagent depth.
