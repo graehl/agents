@@ -1,0 +1,34 @@
+<ns0:svg xmlns:html="http://www.w3.org/1999/xhtml" xmlns:ns0="http://www.w3.org/2000/svg" id="A1.SS2.p2.pic1" class="ltx_picture" height="225.93" overflow="visible" version="1.1" viewBox="0 0 650 225.93" width="650"><ns0:style>.arxiv-html-site-chrome .ds-site-header-tools svg{ display: block; width: 18px; height: 18px; flex-shrink: 0; fill: currentColor; }</ns0:style><ns0:g style="--ltx-stroke-color:#000000;--ltx-fill-color:#000000;" fill="#000000" stroke="#000000" stroke-width="0.4pt" transform="translate(0,225.93) matrix(1 0 0 -1 0 0)"><ns0:g style="--ltx-fill-color:#9F9F9F;" fill="#9F9F9F" fill-opacity="1.0"><ns0:path style="stroke:none" d="M 0 5.91 L 0 220.03 C 0 223.29 2.64 225.93 5.91 225.93 L 644.09 225.93 C 647.36 225.93 650 223.29 650 220.03 L 650 5.91 C 650 2.64 647.36 0 644.09 0 L 5.91 0 C 2.64 0 0 2.64 0 5.91 Z" /></ns0:g><ns0:g style="--ltx-fill-color:#F9F9F9;" fill="#F9F9F9" fill-opacity="1.0"><ns0:path style="stroke:none" d="M 1.97 5.91 L 1.97 203.05 L 648.03 203.05 L 648.03 5.91 C 648.03 3.73 646.27 1.97 644.09 1.97 L 5.91 1.97 C 3.73 1.97 1.97 3.73 1.97 5.91 Z" /></ns0:g><ns0:g fill-opacity="1.0" transform="matrix(1.0 0.0 0.0 1.0 21.65 211.38)"><ns0:foreignObject style="--ltx-fo-width:41.17em;--ltx-fo-height:0.68em;--ltx-fo-depth:0.19em;font-size:9.25pt;" height="11.07" overflow="visible" transform="matrix(1 0 0 -1 0 8.65)" width="526.95"><html:span class="ltx_foreignobject_container"><html:span class="ltx_foreignobject_content">
+<html:span id="A1.SS2.p2.pic1.1" class="ltx_inline-block ltx_minipage ltx_align_bottom" style="width:41.17em;">
+<html:span id="A1.SS2.p2.pic1.1.1" class="ltx_p"><html:span id="A1.SS2.p2.pic1.1.1.1" class="ltx_text ltx_font_bold" style="font-size:90%;--ltx-fg-color:#FFFFFF;">Few-Shot Example</html:span></html:span>
+</html:span></html:span></html:span></ns0:foreignObject></ns0:g><ns0:g fill-opacity="1.0" transform="matrix(1.0 0.0 0.0 1.0 21.65 16.55)"><ns0:foreignObject style="--ltx-fo-width:47.41em;--ltx-fo-height:13.65em;--ltx-fo-depth:0.22em;font-size:9.25pt;" height="177.46" overflow="visible" transform="matrix(1 0 0 -1 0 174.69)" width="606.81"><html:span class="ltx_foreignobject_container"><html:span class="ltx_foreignobject_content">
+<html:span id="A1.SS2.p2.pic1.2" class="ltx_inline-block ltx_minipage ltx_align_bottom" style="width:47.41em;">
+<html:span id="A1.SS2.p2.pic1.2.1" class="ltx_p"><html:span id="A1.SS2.p2.pic1.2.1.1" class="ltx_text" style="font-size:90%;--ltx-fg-color:#000000;">Q: Write python code to solve the following coding problem that obeys the constraints and passes the example test cases. The output code needs to read from and write to standard IO. Please wrap your code answer using ```:
+<html:br class="ltx_break" />Petya has equal…
+<html:br class="ltx_break" />…
+<html:br class="ltx_break" />(Rest of question and input/output examples)
+<html:br class="ltx_break" />…
+<html:br class="ltx_break" />A: ```</html:span></html:span><html:pre id="A1.SS2.p2.pic1.2.2" class="ltx_verbatim ltx_font_typewriter" style="font-size:90%;--ltx-fg-color:#000000;">
+n = int(input())
+a = int(input())
+b = int(input())
+ans = 6
+cnt = 0
+cur = 2
+cnt += 2 * ((n - b) // a)
+while cnt &lt; 4:
+    cur += 1
+    cnt += (n // a)
+ans = min(ans, cur)
+if b * 2 &lt;= n:
+    cur, cnt = 0, 0
+    cur = 1
+    cnt += ((n - 2 * b) // a)
+    while cnt &lt; 4:
+        cur += 1
+        cnt += (n // a)
+    ans = min(ans, cur)
+print(ans)
+</html:pre>
+<html:span id="A1.SS2.p2.pic1.2.3" class="ltx_p"><html:span id="A1.SS2.p2.pic1.2.3.1" class="ltx_text" style="font-size:90%;--ltx-fg-color:#000000;">```</html:span></html:span>
+</html:span></html:span></html:span></ns0:foreignObject></ns0:g></ns0:g></ns0:svg>

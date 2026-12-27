@@ -1,0 +1,184 @@
+# Metadata manifest for surveys/multi-try-work-organization.
+#
+# Grounded field survey of multiple-tries hard-problem work organization schemes
+# (serial vs. parallel, isolated vs. artifact-mediated vs. chat/debate communication).
+# Seed: https://www.paradigm.xyz/writing/swarm-scaling-laws
+
+meta:
+  field_slug: multi-try-work-organization
+  coverage_cutoff: 2026-12-27
+  grounding_mode: grounded
+
+papers:
+  # --- Seed & Multi-Agent Topology Scaling Laws ---
+  - key: robinson2026-swarm-scaling-laws
+    title: "Swarm Scaling Laws"
+    authors: ["Dan Robinson", "Josu San Martin"]
+    venue: "Paradigm"
+    year: 2026
+    url: "https://www.paradigm.xyz/writing/swarm-scaling-laws"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: swarm-scaling-laws
+    concept_page: concepts/artifact-relays-and-swarms.md
+    cluster: artifact-relays-and-swarms
+
+  - key: kim2025-scaling-agent-systems
+    title: "Towards a Science of Scaling Agent Systems"
+    authors: ["Yubin Kim", "Ken Gu", "Chanwoo Park", "Chunjong Park", "Samuel Schmidgall", "A. Ali Heydari", "Yao Yan", "Zhihan Zhang", "Yuchen Zhuang", "Yun Liu", "Mark Malhotra", "Paul Pu Liang", "Hae Won Park", "Yuzhe Yang", "Xuhai Xu", "Yilun Du", "Shwetak Patel", "Tim Althoff", "Daniel McDuff", "Xin Liu"]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2512.08296"
+    url: "https://arxiv.org/html/2512.08296"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: scaling-agent-systems
+    concept_page: concepts/artifact-relays-and-swarms.md
+    cluster: artifact-relays-and-swarms
+
+  # --- Parallel vs. Serial Test-Time Baselines ---
+  - key: brown2024-large-language-monkeys
+    title: "Large Language Monkeys: Scaling Inference Compute with Repeated Sampling"
+    authors: ["Bradley Brown", "Jordan Juravsky", "Ryan Ehrlich", "Ronald Clark", "Quoc V. Le", "Christopher Ré", "Azalia Mirhoseini"]
+    venue: "arXiv"
+    year: 2024
+    arxiv: "2407.21787"
+    url: "https://arxiv.org/html/2407.21787"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: large-language-monkeys
+    concept_page: concepts/parallel-vs-serial-baselines.md
+    cluster: parallel-vs-serial-baselines
+
+  - key: snell2024-test-time-compute
+    title: "Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters"
+    authors: ["Charlie Snell", "Jaehoon Lee", "Kelvin Xu", "Aviral Kumar"]
+    venue: "arXiv"
+    year: 2024
+    arxiv: "2408.03314"
+    url: "https://arxiv.org/html/2408.03314"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: test-time-compute-optimal
+    concept_page: concepts/parallel-vs-serial-baselines.md
+    cluster: parallel-vs-serial-baselines
+
+  # --- Hybrid Parallel + Serial Aggregation & Distillation ---
+  - key: venkatraman2025-rsa
+    title: "Recursive Self-Aggregation Unlocks Deep Thinking in Large Language Models"
+    authors: ["Siddarth Venkatraman", "Vineet Jain", "Sarthak Mittal", "Vedant Shah", "Johan Obando-Ceron", "Yoshua Bengio", "Brian Bartoldson", "Bhavya Kailkhura", "Guillaume Lajoie", "Glen Berseth", "Nikolay Malkin", "Moksh Jain"]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2509.26626"
+    url: "https://arxiv.org/html/2509.26626"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: recursive-self-aggregation
+    concept_page: concepts/hybrid-aggregation-and-distillation.md
+    cluster: hybrid-aggregation-and-distillation
+
+  - key: kim2026-pdr-rtv
+    title: "Scaling Test-Time Compute for Agentic Coding"
+    authors: ["Joongwon Kim", "Winnie Yang", "Kelvin Niu", "Hongming Zhang", "Yun Zhu", "Eryk Helenowski", "Ruan Silva", "Zhengxing Chen", "Srini Iyer", "Manzil Zaheer", "Daniel Fried", "Hannaneh Hajishirzi", "Sanjeev Arora", "Gabriel Synnaeve", "Ruslan Salakhutdinov", "Anirudh Goyal"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2604.16529"
+    url: "https://arxiv.org/html/2604.16529"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: pdr-rtv-agentic-coding
+    concept_page: concepts/hybrid-aggregation-and-distillation.md
+    cluster: hybrid-aggregation-and-distillation
+
+  - key: lee2026-aggagent
+    title: "Agentic Aggregation for Parallel Scaling of Long-Horizon Agentic Tasks"
+    authors: ["Yoonsang Lee", "Howard Yen", "Xi Ye", "Danqi Chen"]
+    venue: "arXiv"
+    year: 2026
+    arxiv: "2604.11753"
+    url: "https://arxiv.org/html/2604.11753"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: aggagent
+    concept_page: concepts/hybrid-aggregation-and-distillation.md
+    cluster: hybrid-aggregation-and-distillation
+
+  # --- Fitness-Gated Evolutionary / Archive-Mediated Search ---
+  - key: novikov2025-alphaevolve
+    title: "AlphaEvolve: A coding agent for scientific and algorithmic discovery"
+    authors: ["Alexander Novikov", "Ngân Vũ", "Marvin Eisenberger", "Emilien Dupont", "Po-Sen Huang", "Adam Zsolt Wagner", "Sergey Shirobokov", "Borislav Kozlovskii", "Francisco J. R. Ruiz", "Abbas Mehrabian", "M. Pawan Kumar", "Abigail See", "Swarat Chaudhuri", "George Holland", "Alex Davies", "Sebastian Nowozin", "Pushmeet Kohli", "Matej Balog"]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2506.13131"
+    url: "https://arxiv.org/html/2506.13131"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: alphaevolve
+    concept_page: concepts/fitness-gated-evolution.md
+    cluster: fitness-gated-evolution
+
+  - key: lange2025-shinkaevolve
+    title: "ShinkaEvolve: Towards Open-Ended And Sample-Efficient Program Evolution"
+    authors: ["Robert Tjarko Lange", "Yuki Imajuku", "Edoardo Cetin"]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2509.19349"
+    url: "https://arxiv.org/html/2509.19349"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: shinkaevolve
+    concept_page: concepts/fitness-gated-evolution.md
+    cluster: fitness-gated-evolution
+
+  # --- Disconfirming & Failure Studies: Free-Form Chat, Debate, MAS ---
+  - key: zhang2025-stop-overvaluing-mad
+    title: "Stop Overvaluing Multi-Agent Debate -- We Must Rethink Evaluation and Embrace Model Heterogeneity"
+    authors: ["Hangfan Zhang", "Zhiyao Cui", "Jianhao Chen", "Xinrun Wang", "Qiaosheng Zhang", "Zhen Wang", "Dinghao Wu", "Shuyue Hu"]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2502.08788"
+    url: "https://arxiv.org/html/2502.08788"
+    verified: true
+    grounded: true
+    read_depth: abstract-only
+    fetched: 2026-12-27
+    short: stop-overvaluing-mad
+    concept_page: concepts/chat-debate-and-mas-failures.md
+    cluster: chat-debate-and-mas-failures
+
+  - key: wynn2025-talk-isnt-cheap
+    title: "Talk Isn't Always Cheap: Understanding Failure Modes in Multi-Agent Debate"
+    authors: ["Andrea Wynn", "Harsh Satija", "Gillian K. Hadfield"]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2509.05396"
+    url: "https://arxiv.org/pdf/2509.05396"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: talk-isnt-cheap
+    concept_page: concepts/chat-debate-and-mas-failures.md
+    cluster: chat-debate-and-mas-failures
+
+  - key: cemri2025-mast
+    title: "Why Do Multi-Agent LLM Systems Fail?"
+    authors: ["Mert Cemri", "Melissa Z. Pan", "Shuyi Yang", "Lakshya A. Agrawal", "Bhavya Chopra", "Rishabh Tiwari", "Kurt Keutzer", "Aditya Parameswaran", "Dan Klein", "Kannan Ramchandran", "Matei Zaharia", "Joseph E. Gonzalez", "Ion Stoica"]
+    venue: "arXiv"
+    year: 2025
+    arxiv: "2503.13657"
+    url: "https://arxiv.org/html/2503.13657"
+    verified: true
+    grounded: true
+    fetched: 2026-12-27
+    short: mast-failure-taxonomy
+    concept_page: concepts/chat-debate-and-mas-failures.md
+    cluster: chat-debate-and-mas-failures

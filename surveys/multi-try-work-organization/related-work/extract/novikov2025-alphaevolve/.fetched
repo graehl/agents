@@ -1,0 +1,12 @@
+{
+  "at": "2026-12-27",
+  "derived_with": "related-work html-md-v5 + html2text 2025.4.15",
+  "etag": "\"CNvdm7OaupYDEAE=\"",
+  "fidelity": "visible-blocks-v2 blocks=176/177 min=0.824 total=0.998 math=312/312 visuals=22/22 tables=5/5 equations=17/17",
+  "last_modified": "Mon, 24 Aug 2026 21:27:15 GMT",
+  "markdown": "html/2506.13131.md",
+  "markdown_sha256": "579932bf32e7ef7400f89cb11cf3f5f518b2e8d0b98fbeb3986a8f2e1c0a8256",
+  "method": "arxiv-html",
+  "source": "https://arxiv.org/html/2506.13131",
+  "source_sha256": "0c7282f66a126957d263e4cee2df7b02cb289650160fdf45dc662bde90d3ac01"
+}
