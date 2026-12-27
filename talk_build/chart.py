@@ -1723,12 +1723,33 @@ def waterfall(
         marks = [
             f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{bar_w:.1f}" height="{bh:.1f}" '
             f'rx="5" stroke-width="{bar_sw}" stroke-dasharray="{bar_dash}" style="{bar_style}"/>',
-            conn,
-            HALO
-            + text(cx, ly, lbl, SMALL, weight=700, tone=tone, anchor="middle")
-            + "</g>",
-            *x_labels,
         ]
+        # Tasteful zigzag break across truncated total bars when the y-axis omits 0
+        if is_tot and not est and (low > 0 or high < 0) and bh >= 18.0:
+            x_l, x_r = x0 - 2.0, x0 + bar_w + 2.0
+            n_half = 8
+            step = (x_r - x_l) / n_half
+            amp = 3.6 if bh >= 34.0 else 2.4
+            gap = 5.5 if bh >= 34.0 else 3.8
+            yc = (
+                (y_bot - 18.0 if bh >= 40.0 else y_bot - bh * 0.35)
+                if low > 0
+                else (y_top + 18.0 if bh >= 40.0 else y_top + bh * 0.35)
+            )
+            xs = [x_l + k * step for k in range(n_half + 1)]
+            offs = [0.0 if k in (0, n_half) else (amp if k % 2 else -amp) for k in range(n_half + 1)]
+            top_pts = " ".join(f"{x:.1f} {yc - gap / 2 + o:.1f}" for x, o in zip(xs, offs, strict=True))
+            bot_pts = " ".join(f"{x:.1f} {yc + gap / 2 + o:.1f}" for x, o in zip(reversed(xs), reversed(offs), strict=True))
+            marks.append(f'<path d="M{top_pts} L{bot_pts} Z" style="fill:#fff;stroke:none"/>')
+        marks.extend(
+            [
+                conn,
+                HALO
+                + text(cx, ly, lbl, SMALL, weight=700, tone=tone, anchor="middle")
+                + "</g>",
+                *x_labels,
+            ]
+        )
         out.append(group(row, marks))
 
     if used_hatch_roles:
