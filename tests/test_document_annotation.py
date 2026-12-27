@@ -534,6 +534,26 @@ def test_profile_copies_only_subscription_auth_and_blocks_api_key(
         prepare_profile(auth, tmp_path / "other", {}, resume=False)
 
 
+def test_saved_codex_settings_are_valid_toml_and_restored_if_changed(
+    tmp_path, monkeypatch
+):
+    import tomllib
+
+    from document_annotation import bare
+
+    folder = tmp_path / "\N{FILE FOLDER}"
+    config = tomllib.loads(bare.config_toml(folder))
+    assert config["model_catalog_json"] == str(folder / "models.json")
+    monkeypatch.setattr(
+        bare, "settings_files", lambda command: {"instructions.txt": "ours"}
+    )
+    monkeypatch.setattr(bare.Path, "home", lambda: tmp_path)
+    saved = bare.settings_folder.__wrapped__("codex") / "instructions.txt"
+    saved.write_text("changed")
+    assert bare.settings_folder.__wrapped__("codex") == saved.parent
+    assert saved.read_text() == "ours"
+
+
 @pytest.mark.parametrize("entry", ["exec", "exec-config-file"])
 def test_installed_codex_sends_only_instructions_and_prompt(tmp_path, entry):
     """Reads the request the installed Codex makes, from a local server; no outside call."""

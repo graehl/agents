@@ -96,8 +96,13 @@ def settings_folder(command: str) -> Path:
     folder = Path.home() / ".cache/document-annotation" / f"codex-{name}"
     folder.mkdir(parents=True, exist_ok=True)
     for file, text in files.items():
-        if not (folder / file).exists():
-            with tempfile.NamedTemporaryFile("w", dir=folder, delete=False) as stream:
+        if (
+            not (folder / file).exists()
+            or (folder / file).read_text(encoding="utf-8") != text
+        ):
+            with tempfile.NamedTemporaryFile(
+                "w", dir=folder, delete=False, encoding="utf-8"
+            ) as stream:
                 stream.write(text)
             os.replace(stream.name, folder / file)
     return folder
@@ -111,11 +116,16 @@ def _options(folder: Path) -> dict[str, Any]:
     }
 
 
+def _toml(value: Any) -> str:
+    """A JSON value is also TOML, except that TOML has no surrogate pairs."""
+    return json.dumps(value, ensure_ascii=False)
+
+
 def bare_args(folder: Path) -> list[str]:
     """`codex exec` or `codex app-server` options; `folder` holds `settings_files`."""
     result = []
     for key, value in _options(folder).items():
-        result += ["--config", f"{key}={json.dumps(value)}"]
+        result += ["--config", f"{key}={_toml(value)}"]
     for feature in DISABLED_FEATURES:
         result += ["--disable", feature]
     return result
@@ -127,7 +137,7 @@ def config_toml(folder: Path) -> str:
         'approval_policy = "never"',
         'sandbox_mode = "read-only"',
         'model_provider = "openai"',
-        *(f"{key} = {json.dumps(value)}" for key, value in _options(folder).items()),
+        *(f"{key} = {_toml(value)}" for key, value in _options(folder).items()),
         *(f"features.{name} = false" for name in DISABLED_FEATURES),
     ]
     return "\n".join(lines) + "\n"
