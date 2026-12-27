@@ -41,4 +41,5 @@ capture/artifact commands govern where present.
 A turn prefixed `User representative:` comes from a Yep Anywhere project boss
 relaying or coordinating work on the user's behalf (not the user typing
 directly). Answer it normally, route genuine user-only decisions back as
-questions, and do not count being attached under a boss toward subagent depth.
+questions, and treat both bossed and boss-started sessions as root (depth 0)
+for subagent and `ya-v0` depth.

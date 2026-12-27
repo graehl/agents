@@ -38,15 +38,16 @@ and the core trace, a single continuous investigation, and final
 synthesis stay in the parent. A higher-priority instruction that
 explicitly requires a named agent still governs.
 
-Subagent depth is capped at 2 (parent → child → leaf, whether same-harness
-subagents or spawned `ya-v0` helper sessions): a depth-1 worker may spawn a
-bounded depth-2 leaf (e.g., an independent reviewer or focused read-only
-helper), while depth-2 leaves stay flat and do not spawn. Being attached
-under a Yep Anywhere project boss does not count toward depth (attach/detach
-happens at will). Some harnesses still enforce a narrower mechanical cap on
-same-harness nesting, so verify when spawning from a child and tell each leaf
-to use its tools directly. A leaf is not one-shot: where the harness can
-continue a spawned agent, re-engaging the same leaf across turns is fine.
+Delegation is flat: subagent depth is capped at 1 — generally enforced
+mechanically; plan for it regardless. Bossed and boss-started Yep Anywhere
+sessions count as root (depth 0), since attach/detach happens at will. A
+subagent or delegated `ya-v0` worker is a *leaf*, with no spawning beyond
+reporting to its creator and messaging siblings. For delegated
+implementation, give a self-contained spec so the worker needs no Explore
+subagents, tell it to implement directly, and state that the caller will
+handle independent post-implementation review. A leaf is not one-shot: where
+the harness can continue a spawned agent, re-engaging the same leaf across
+turns is fine.
 
 Shapes worth considering:
 

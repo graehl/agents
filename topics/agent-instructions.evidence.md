@@ -7761,20 +7761,24 @@ Contributing-model: opus-5.6
   in `topics/document-annotation.md`.
 - **Status** — `endorsed`; supersedes the 2027-01-25 revisit.
 
-## 2026-12-27 — raise subagent depth cap from 1 to 2
+## 2026-12-27 — bossed/boss-started sessions count as root; keep depth-1 flat leaves with self-contained impl specs
 
 Contributing-model: 4-neon
 
-- **Trigger (user-directed)** — graehl asked to lift the depth-1 flat-leaf
-  limit by one level so depth-2 delegation ("2 deep is not requiring
-  exceptional permission — whether same-harness subagent or `ya-v0`
-  relationships") works cleanly in boss/worker flows where a bossed worker
-  spawns an independent reviewer or focused leaf helper.
-- **Change** — updated `AGENTS.global.md` § Delegation and
-  `AGENTS/investigation.md` § Delegation from depth-1 flat leaves to depth
-  up to 2 (`parent → child → leaf`, depth-2 leaves do not spawn), covering
-  both same-harness subagents and spawned `ya-v0` helper chains; being
-  attached under a project boss does not count toward depth (since
-  attach/detach happens at will). Added a brief `## Boss-relayed messages`
-  note to `AGENTS.ya.md` explaining the default `User representative:` prefix.
-- **Status** — `endorsed`; supersedes the depth-1 cap from 2026-08-08.
+- **Trigger (user-directed)** — graehl initially considered raising subagent
+  depth to 2 so bossed workers could spawn leaves, then simplified the design:
+  since boss attach/detach happens at will, bossed and boss-started sessions
+  count as **root (depth 0)** for subagent and `ya-v0` depth. Once bossing
+  doesn't consume a depth level, depth > 1 is unneeded: delegated
+  implementation specs should be self-contained (no Explore subagents needed)
+  and tell the worker to implement directly while the caller handles
+  independent post-implementation review.
+- **Change** — updated `AGENTS.global.md` § Delegation,
+  `AGENTS/investigation.md` § Delegation, `AGENTS.ya.md` § Boss-relayed
+  messages, and `AGENTS.agy.md` § Cross-harness implementer and reviewer
+  subagents (`ya-v0`) to keep depth-1 flat leaves, treat bossed and
+  boss-started sessions as root (depth 0), and require self-contained
+  delegated implementation briefs stating direct implementation (no
+  subagents) and caller-owned review. Verified `~/ya` imposes no mechanical
+  `ya-v0` depth penalty on boss-started sessions.
+- **Status** — `endorsed`.
