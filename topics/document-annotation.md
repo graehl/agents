@@ -124,7 +124,8 @@ permission (graehl, 2026-12-27). These limits hold in every case:
   `agy` annotation. **In the last 24 hours before the weekly reset**, annotation
   may instead use everything down to the last 5%, since the rest would expire.
 - **Two sessions at once** per driver unless the user allows more; up to four in
-  those last 24 hours.
+  those last 24 hours. **Never more than 32 `agy` sessions in total**, over all
+  drivers and hosts.
 
 Read the weekly figure and its reset time before starting and during the run:
 
