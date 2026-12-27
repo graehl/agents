@@ -985,6 +985,23 @@
     const below = (node) => node.getBoundingClientRect().top >= top;
     return by > 0 ? shown.find(below) : shown.findLast((node) => !below(node));
   };
+  const frameInView = (block, focusEl) => {
+    if (!block) return;
+    const topPad = barBottom() + 12;
+    const br = block.getBoundingClientRect();
+    const pr = block.querySelector(":scope > .pair")?.getBoundingClientRect() || br;
+    const fr = focusEl?.getBoundingClientRect();
+    const bot = Math.max(pr.bottom, fr ? fr.bottom : pr.bottom) + 12;
+    if (br.top < topPad || bot > innerHeight) {
+      window.scrollTo({ top: Math.max(0, scrollY + br.top - topPad), behavior: "instant" });
+    }
+    if (focusEl) {
+      const fr2 = focusEl.getBoundingClientRect();
+      if (fr2.bottom > innerHeight || fr2.top < topPad) {
+        focusEl.scrollIntoView({ block: "nearest" });
+      }
+    }
+  };
   const stepNote = (by, { includeDetails = false } = {}) => {
     // By default (→ / ←), closed details are passed over; with includeDetails (↓ / ↑),
     // every note including closed details is visited in linear DFS order and opened.
@@ -1004,10 +1021,7 @@
     stepped = true;
     pointAt.get(to)(false);
     to.focus({ preventScroll: true });
-    const block = to.closest("details, section");
-    const pair = to.closest(".pair").getBoundingClientRect();
-    if (pair.bottom > innerHeight || block.getBoundingClientRect().top < barBottom()) block.scrollIntoView();
-    to.scrollIntoView({ block: "nearest" }); // where picture and notes do not fit at once
+    frameInView(to.closest("details, section"), to);
   };
   const mainSections = [...document.querySelectorAll("#ui-read > section.talk")];
   const stepBeat = (by) => {
@@ -1024,7 +1038,7 @@
       pointAt.get(firstNote)(false);
       firstNote.focus({ preventScroll: true });
     }
-    target.scrollIntoView();
+    frameInView(target, firstNote);
   };
   const readPopUp = () => {
     const inside = placeInView() && place.closest("section.talk details[open]");
@@ -1036,7 +1050,7 @@
         pointAt.get(note)(false);
         note.focus({ preventScroll: true });
       }
-      sec?.scrollIntoView();
+      frameInView(sec, note);
       return;
     }
     if (jumpStack.length) returnJump();
