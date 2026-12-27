@@ -7773,5 +7773,7 @@ Contributing-model: 4-neon
 - **Change** — updated `AGENTS.global.md` § Delegation and
   `AGENTS/investigation.md` § Delegation from depth-1 flat leaves to depth
   up to 2 (`parent → child → leaf`, depth-2 leaves do not spawn), covering
-  both same-harness subagents and `ya-v0` boss/worker chains.
+  both same-harness subagents and spawned `ya-v0` helper chains; being
+  attached under a project boss does not count toward depth (since
+  attach/detach happens at will).
 - **Status** — `endorsed`; supersedes the depth-1 cap from 2026-08-08.

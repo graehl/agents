@@ -29,7 +29,7 @@ State why when reversing a decision/plan. For work done in another session (a pe
 
 ## Delegation
 
-Keep planning, core investigation, and synthesis in parent; never delegate implementation to a lesser model unless a model supplement defaults to it. Subagent depth up to 2 (parent → child → leaf, whether same-harness subagents or `ya-v0` boss/worker sessions; depth-2 leaves do not spawn). Work journals stay untracked unless promoted.
+Keep planning, core investigation, and synthesis in parent; never delegate implementation to a lesser model unless a model supplement defaults to it. Subagent depth up to 2 (parent → child → leaf, whether same-harness subagents or spawned `ya-v0` helper sessions; depth-2 leaves do not spawn; being attached under a project boss does not count toward depth). Work journals stay untracked unless promoted.
 - **Unrelated bug report:** read `topics/handling-bug-reports.md` before editing; diagnose-only if asked.
 - **Hung/slow:** check host RAM first (`LC_ALL=C free | awk '/^Mem:/ {printf "%.1f\n", 100*$7/$2}'`), then `topics/debugging.md` § Resource pressure.
 - **Cross-harness subagents (Codex/Claude via subscription):** use `ya-v0` (`topics/helper-scripts.md` § `ya-v0`, never `~/keys.sh` API keys).
