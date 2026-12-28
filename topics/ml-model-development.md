@@ -60,6 +60,14 @@ references relevant to the task.
   acceptable — just recover cleanly). Start the worthy run speculatively in the
   background rather than idling while stopping to ask, and report what was
   launched so the user can redirect or cancel it.
+- **Optimizer compromises require consent (graehl, 2026-12-28):** Do not
+  downgrade a recommended optimizer (e.g., switching `AdamW` to `Adafactor` or
+  a lower-quality approximation) just to fit a currently free partial/shared
+  GPU share or when the result is expected to be worse than a prior run—wait
+  for a full GPU, acquire a 1–2× Blackwell Spot worker, or ask consent first.
+  Using a smaller-state optimizer without asking is acceptable only when the
+  model genuinely cannot fit efficiently (batch too small or `< 1`) on a full
+  96 GB (or 2×) GPU.
 - **Provenance, adaptation, and RL guardrails:** Keep run/config provenance
   through [RUNS](../RUNS.md) and comparisons through
   [research evidence](../_RESEARCH/evidence.md). Read
