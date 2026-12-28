@@ -64,9 +64,11 @@ NOT_DOCUMENTS = re.compile(
     r"|^(AGENTS|CLAUDE)(\.[\w-]+)*\.md$|\.log\.md$|\.appendix\.md$|\.repro\.md$|-handout\.md$"
 )
 # A `PROJECT-LINKS.md` bullet: one link to a plain relative path, without the
-# characters a URL would decode or split.
+# characters a browser would decode, split on, drop, or read as a scheme (`:`)
+# or a separator (`\`).
 PROJECT_LINK = re.compile(
-    r"[-*] \[([^\[\]]*\S[^\[\]]*)\]\(([^\s()%#?/][^\s()%#?]*)\)\s*"
+    r"[-*] \[([^\[\]]*\S[^\[\]]*)\]"
+    r"\((?!/)([^\s()%#?:\\\x00-\x1f\x7f]+)\)\s*"
 )
 DATED_NAME = re.compile(r"(\d{4}-\d{2}-\d{2})")
 

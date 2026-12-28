@@ -335,6 +335,25 @@ class ProgramViewTest(unittest.TestCase):
         )
         self.assertNotIn("PROJECT-LINKS.md", self.records()[""]["documents"])
 
+    def test_project_links_skip_existing_files_a_browser_would_misread(self) -> None:
+        # As an href, `tag:local.md` is a URI scheme, `a\b.md` is `a/b.md`, and
+        # browsers drop or encode control characters.
+        names = ("tag:local.md", "sub/tag:local.md", "a\\b.md", "\x01c.md", "d\x7f.md")
+        for name in names:
+            path = self.repo / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("# Here\n", encoding="utf-8")
+        (self.repo / "PROJECT-LINKS.md").write_text(
+            "".join(f"- [Skipped]({name})\n" for name in names)
+            + "- [Kept](notes.md)\n",
+            encoding="utf-8",
+        )
+        self.git("add", "PROJECT-LINKS.md")
+        self.assertEqual(
+            program_view.project_links(self.repo),
+            [("Kept", self.repo / "notes.md")],
+        )
+
     def test_config_turns_sections_off_and_rejects_unknown_ones(self) -> None:
         config = self.repo / ".project-template" / "program-view.json"
         config.parent.mkdir()

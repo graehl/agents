@@ -111,9 +111,10 @@ per bullet:
 ```
 
 The links appear as tiles beside the page title whatever the age, kind and
-search settings. Each path is relative to the repository root, without `%`, `?`, `#`,
-spaces or dot-directories. Other lines, missing files and paths outside the
-repository are skipped.
+search settings. Each path is relative to the repository root, without `%`,
+`?`, `#`, `:`, backslashes, parentheses, spaces, control characters or
+dot-directories. Other lines, missing files and paths outside the repository
+are skipped.
 
 ## Optional sections
 
