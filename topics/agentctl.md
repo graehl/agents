@@ -1307,7 +1307,9 @@ The plugin arms on launch-depth-0 launches carrying a pair (`--no-wake` opts
 out), and `on_finish` — called by detached `_run-child` finalization for both
 pre-payload failures and payload completion — POSTs a one-line completion
 summary (`[agentctl-wake] job <name> finished returncode=<rc> …`) back to the
-launching session. The wrapper survives agent teardown with the launch-time env.
+launching session, which also settles the run's
+[session wait](#ya-session-waits). The wrapper survives agent teardown with the
+launch-time env.
 The wake appends the last non-empty log line for a failed job, never follows HTTP
 redirects with the bearer credential, and persists no URL or token in run state.
 Best-effort:
@@ -1316,6 +1318,47 @@ YA heartbeat turns are the backstop. The name-by-name child behavior is in
 [`AGENT_ENV_VARS`](AGENT_ENV_VARS.md); the endpoint, token, delivery-time gate,
 resume-on-wake rules, and provider-CLI fallback contract live in YA's
 `topics/session-wake.md`.
+
+## YA session waits
+
+Under YA, agentctl registers what the session is waiting for through HTTP API
+v0 (`~/ya/topics/http-api-v0.md` § Session waits, revision `2026-12-28.1`), so
+the UI and supervisors can see it. `agentctl_ya_waits.py` owns the connection,
+field bounds and failure policy. The waits are display only: they deliver no
+wake and never change a command's result.
+
+| Source | Registered | Settled |
+|---|---|---|
+| `agentctl` (`agentctl:<job>:<run_id>:<random>`) | `start`, when a completion wake is armed; before launch, so an instant run still finds its wait | `on_finish`, by the wake itself: `completed` for 0, `cancelled` when the payload died of SIGHUP, SIGINT or SIGTERM, else `failed`. `on_terminated`: `cancelled` for `stop`, `failed` for a wrapper found dead. `on_launch_aborted`: `cancelled` for an interrupt, else `failed` |
+| `agentctl-wait` (`agentctl-wait:<jobs>:<pid>`) | `agentctl wait`, before its first sleep; never when already satisfied or inside a job | On exit: `completed` or `failed` by the returned code; `cancelled` on timeout, interrupt or error |
+
+`ya_wait_id` and `ya_wait_session_id` in run state name the registered wait;
+the credential and address are never persisted. `watch`, `wait-gpu` and
+`wait-work` register nothing.
+
+- **Settled by the wake.** YA revokes the v0 connection when the session's
+  provider process ends, which an idle session's does, but the wake credential
+  outlives it. So the wake POST also carries `resolvesWaitIds`, `waitStatus` and
+  `waitOutcome`, and YA settles the wait as it accepts the wake. Older servers
+  ignore those fields. The v0 `resolveWait` is the fallback for a wake that
+  failed or was not sent.
+- **Older YA.** A server without `sessionWaits`, or answering any of these
+  routes with 404, 405 or 501 and no missing-session or missing-wait code, gets
+  one stderr note per process suggesting an upgrade.
+- **Other failures.** One stderr note (the run log, once detached), no retry,
+  and after a transport failure no further attempt in that process. A note
+  repeats only error codes agentctl knows, since any other text could echo the
+  credential.
+- **Time.** Each request, answer included, gets 2.5 s in all. Registering for
+  `agentctl wait --timeout` also stops at that timeout; settling afterwards can
+  add up to 2.5 s.
+- **Interrupted registration.** The ids are recorded before the create request,
+  so a wait the server admitted is settled even if its reply never arrived.
+- **Stale waits.** A run that ends without a wake (stopped, or its wrapper
+  killed) after the v0 connection is revoked cannot settle its wait. YA orphans
+  a `process-session` run's wait once the wrapper pid is gone, but does not
+  probe `systemd-user-service` waits: those stay pending until `expiresAt`
+  (24 h, or twice a longer estimate; at most 30 days).
 
 ## Hook surface
 
@@ -1327,9 +1370,12 @@ All hooks are optional; the base calls them via `getattr` and a small
 | `register_args(parser)` | parser build | Add args to `start`/`smoke`. Called once per parser. |
 | `register_verbs(subparsers)` | parser build | Add top-level subcommands. |
 | `on_start(args, state, env)` | pre-launch | Mutate `state` and `env` before subprocess fork. |
+| `on_launch_aborted(state, env, error)` | `on_start` or the launch raised | Undo what `on_start` registered elsewhere: no wrapper owns the run, so nothing else will. |
+| `on_launched(state, env)` | post-launch | Read the recorded wrapper pid and unit. The wrapper owns `state` by now, so do not write it. |
 | `default_output_path(args, run_dir) -> Path \| None` | pre-launch | First non-None wins. Used when user did not pass `--output`. |
 | `on_meta_built(state, meta_text, *, output_path, log_path, build_meta) -> str \| None` | post-meta | Write sidecars; return updated meta text or `None`. `build_meta()` rebuilds with current state. |
 | `on_finish(state)` | post-child-exit | Update plugin-owned completion artifacts after outputs are stat'd. |
+| `on_terminated(state)` | stop, or a dead wrapper observed | The run ended before its wrapper could call `on_finish`. |
 | `on_status_print(state, lines)` | status print | Mutate the bits list appended to the one-line status. |
 | `on_note(state, note, stamp, *, meta_path, meta_text)` | `note` verb | React to post-run analysis note. |
 | `on_restart(state, args)` | restart | Refill plugin-specific args on the rebuilt namespace. |
@@ -1350,7 +1396,7 @@ The base writes a flat dict to `state.json`. Canonical keys (read freely):
 `project_env`, `global_env`, `git_branch`, `git_commit`, `source_snapshot`,
 `machine_snapshot`, `launch_gpu_stats`, `gpu_lease_specs`, `gpu_leases`,
 `gpu_lease_poll`, `gpu_lease_heartbeat`, `gpu_lease_timeout`,
-`vram_peak_mib`.
+`vram_peak_mib`, `ya_wait_id`, `ya_wait_session_id`.
 
 `gpu_lease_specs` holds the requested specs with explicit GPU indexes;
 `gpu_leases` holds what was granted (`lease_id`, `gpu`, `spec`, exact

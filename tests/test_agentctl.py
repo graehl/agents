@@ -41,11 +41,28 @@ AGENTCTL_FILES = (
     "agentctl_gpu.py",
     "agentctl_messages.py",
     "agentctl_source_deps.py",
+    "agentctl_ya_waits.py",
     "artifact_meta.py",
     "session_logs.py",
     "scripts/session-turn",
 )
 AGENTCTL_DIRS = ("agentctl_plugins", "acli")
+
+# What lets a launched job reach the runner's own YA session. Removed from this
+# process too, so a test that builds its environment by hand cannot wake that
+# session or register waits on it. BASH_ENV re-exports the wake pair.
+LIVE_SESSION_ENV = (
+    "BASH_ENV",
+    "AGENT_SESSION_WAKE_TOKEN",
+    "AGENT_SESSION_WAKE_URL",
+    "YEP_SESSION_WAKE_TOKEN",
+    "YEP_SESSION_WAKE_URL",
+    "AGENT_YA_V0_AUTHORIZATION",
+    "AGENT_YA_V0_SOCKET",
+    "AGENT_YA_V0_URL",
+)
+for _name in LIVE_SESSION_ENV:
+    os.environ.pop(_name, None)
 
 
 # ---- Workspace fixture ----------------------------------------------------
@@ -119,11 +136,7 @@ class Workspace:
             "CLAUDE_CODE_SESSION_ID",
             "CODEX_THREAD_ID",
             "AGENTCTL_LAUNCH_DEPTH",
-            "BASH_ENV",
-            "AGENT_SESSION_WAKE_TOKEN",
-            "AGENT_SESSION_WAKE_URL",
-            "YEP_SESSION_WAKE_TOKEN",
-            "YEP_SESSION_WAKE_URL",
+            *LIVE_SESSION_ENV,
             "YEP_DEV_INSTANCE_VERSION",
             "YEP_DEV_INSTANCE_ID",
             "YEP_DEV_BIND_KEY",

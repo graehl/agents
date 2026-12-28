@@ -20,6 +20,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 
 import acli
@@ -28,6 +29,7 @@ import agentctl_coordination as coordination
 import agentctl_gpu
 import agentctl_messages as messages
 import agentctl_source_deps
+import agentctl_ya_waits as ya_waits
 import session_logs
 
 CODE_ROOT = Path(__file__).resolve().parent
@@ -145,11 +147,17 @@ def nonnegative_duration_seconds(value: str) -> float:
 #   register_args(parser)                       — extend start/smoke parsers
 #   register_verbs(subparsers)                  — add top-level subcommands
 #   on_start(args, state, env)                  — mutate state/env before launch
+#   on_launch_aborted(state, env, error)        — on_start or the launch raised
+#                                                 before a wrapper owned the run
+#   on_launched(state, env)                     — wrapper pid/unit now recorded;
+#                                                 the wrapper owns state: read only
 #   default_output_path(args, run_dir) -> Path  — first non-None wins
 #   on_meta_built(state, meta_text, *,
 #                 output_path, log_path,
 #                 build_meta) -> str | None     — write sidecars; return new meta
 #   on_finish(state)                            — post-child completion artifacts
+#   on_terminated(state)                        — stopped, or found dead, before
+#                                                 its wrapper could run on_finish
 #   on_status_print(state, lines)               — append to status one-liner
 #   on_note(state, note, stamp, *,
 #           meta_path, meta_text)               — react to `agentctl note`
@@ -3163,6 +3171,7 @@ def refresh_state(state: dict) -> dict:
         state["finished_at"] = utc_now()
         state["returncode"] = "unknown"
         update_state_files(state)
+        _call_hook("on_terminated", state)
     return state
 
 
@@ -3431,6 +3440,7 @@ def terminate_state(state: dict, *, grace: float, reason: str | None = None) -> 
         state["stop_reason"] = reason
     write_json(Path(state["state_path"]), state)
     write_json(current_path(state["job"]), state)
+    _call_hook("on_terminated", state)
     return True
 
 
@@ -5107,6 +5117,14 @@ def wrapper_state_fields(pid: int) -> dict:
     }
 
 
+def wrapper_owns_run(state_path: Path) -> bool:
+    """Whether a wrapper recorded its pid, so it will record the run's end."""
+    try:
+        return bool(read_json(state_path).get("pid"))
+    except (OSError, ValueError):
+        return False
+
+
 def activate_wrapper_state(state: dict, *, pid: int) -> dict:
     state.update(wrapper_state_fields(pid))
     if state.get("wait_after") or state.get("gpu_lease_specs"):
@@ -5558,8 +5576,6 @@ def start(args: argparse.Namespace) -> int:
         state["gpu_lease_poll"] = args.wait_poll
         state["gpu_lease_heartbeat"] = args.wait_heartbeat
         state["gpu_lease_timeout"] = args.wait_timeout
-    _call_hook("on_start", args, state, env)
-
     log_path.parent.mkdir(parents=True, exist_ok=True)
     if args.context_note:
         write_headline(headline_path, args.context_note)
@@ -5582,24 +5598,34 @@ def start(args: argparse.Namespace) -> int:
         state["queued_at"] = utc_now()
     if launch_gpu_stats is not None:
         state["launch_gpu_stats"] = launch_gpu_stats
-    if use_user_service(args):
-        proc, launch_rc = launch_user_service(state=state, env=env, log_path=log_path)
-        if launch_rc != 0:
-            return launch_rc
-        state = read_json(state_path)
-    else:
-        state["launch_backend"] = "process-session"
-        log = log_path.open("ab")
-        proc = subprocess.Popen(
-            child_argv,
-            cwd=str(ROOT),
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-        log.close()
-        activate_wrapper_state(state, pid=proc.pid)
+    # Open the log first: `on_start` may register the run with an outside service,
+    # so what can fail without that should already have.
+    with log_path.open("ab") as log:
+        try:
+            _call_hook("on_start", args, state, env)
+            if use_user_service(args):
+                proc, launch_rc = launch_user_service(
+                    state=state, env=env, log_path=log_path
+                )
+                if launch_rc != 0:
+                    return launch_rc
+                state = read_json(state_path)
+            else:
+                state["launch_backend"] = "process-session"
+                proc = subprocess.Popen(
+                    child_argv,
+                    cwd=str(ROOT),
+                    env=env,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+                activate_wrapper_state(state, pid=proc.pid)
+        except BaseException as exc:
+            if not wrapper_owns_run(state_path):
+                _call_hook("on_launch_aborted", state, env, exc)
+            raise
+    _call_hook("on_launched", state, env)
     print(
         f"started {launch_name} job={job} serial={serial} run={rid} "
         f"pid={state['pid']} backend={state['launch_backend']}"
@@ -6326,13 +6352,51 @@ def wait_target_reached(status: str, target: str) -> bool:
     return status == target
 
 
+def ya_wait_fields(args: argparse.Namespace, states: list[dict]) -> dict:
+    """The YA session wait describing this process blocked on `states`."""
+    names = ", ".join(str(state["job"]) for state in states)
+    quantifier = f"{'any' if args.any else 'all'} of " if len(states) > 1 else ""
+    estimate = max(float(s.get("runtime_estimate_seconds") or 0) for s in states)
+    fields = {
+        "waitId": ya_waits.wait_id(
+            "agentctl-wait", names.replace(", ", "_"), os.getpid()
+        ),
+        "source": "agentctl-wait",
+        "label": ya_waits.one_line(f"wait {names}", ya_waits.MAX_LABEL_CHARS),
+        "summary": ya_waits.one_line(
+            f"agentctl wait for {quantifier}{names} to be {args.target}",
+            ya_waits.MAX_TEXT_CHARS,
+        ),
+        # An estimate counts from the job's start, not from this wait's.
+        "expiresAt": ya_waits.timing_fields(max(args.timeout, estimate))["expiresAt"],
+    }
+    if not process_visibility_limited():
+        fields["liveness"] = ya_waits.pid_liveness(os.getpid())
+    inspect = ya_waits.inspect_entries(states)
+    if inspect:
+        fields["inspect"] = inspect
+    return fields
+
+
 def wait_job(args: argparse.Namespace) -> int:
     """Wait for every named job (or with --any, the first) to reach the target.
 
     Each check reads persisted run state, so a job that already reached the
-    target before the wait began satisfies it at once.
+    target before the wait began satisfies it at once. A wait that blocks shows
+    as pending on the launching YA session; a job's own wait does not, since a
+    job is not the session.
     """
-    names = wait_job_names(args.job)
+    try:
+        depth = int(os.environ.get(LAUNCH_DEPTH_ENV, "0") or "0")
+    except ValueError:
+        depth = 0
+    with ya_waits.BlockingWait(os.environ if depth == 0 else {}) as tracked:
+        return wait_for_jobs(args, wait_job_names(args.job), tracked)
+
+
+def wait_for_jobs(
+    args: argparse.Namespace, names: list[str], tracked: ya_waits.BlockingWait
+) -> int:
     last: dict[str, dict] = {}
     failures: dict[str, int] = {}
 
@@ -6378,9 +6442,10 @@ def wait_job(args: argparse.Namespace) -> int:
             if args.tail > 0 and state.get("log_path"):
                 print_tail(Path(state["log_path"]), args.tail)
             rc = status_returncode_exit_code(state) if status == "finished" else 0
+            first_failure = first_failure or rc
+            tracked.settle("failed" if first_failure else "completed", " ".join(bits))
             if args.any:
                 return rc
-            first_failure = first_failure or rc
             pending.remove(name)
         if not pending:
             return first_failure
@@ -6422,7 +6487,12 @@ def wait_job(args: argparse.Namespace) -> int:
                     ),
                     file=sys.stderr,
                 )
+            tracked.settle("cancelled", f"timed out after {args.timeout:g}s")
             return 1
+        tracked.begin(
+            partial(ya_wait_fields, args, [states[n] for n in pending]),
+            budget=math.inf if deadline is None else deadline - time.time(),
+        )
         time.sleep(args.poll)
 
 
