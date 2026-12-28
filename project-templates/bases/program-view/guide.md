@@ -110,8 +110,8 @@ per bullet:
 - [Systems and Work](untracked/systems-work/index.html)
 ```
 
-The links appear beside the page title whatever the age, kind and search
-settings. Each path is relative to the repository root, without `%`, `?`, `#`,
+The links appear as tiles beside the page title whatever the age, kind and
+search settings. Each path is relative to the repository root, without `%`, `?`, `#`,
 spaces or dot-directories. Other lines, missing files and paths outside the
 repository are skipped.
 

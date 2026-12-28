@@ -363,12 +363,27 @@ table.files td.d {
   font-weight: 500;
   color: #637066;
 }
+/* App tiles: the row takes the banner's free width and wraps inside it. */
 .project-links {
   display: flex;
+  flex: 1 1 12rem;
   flex-wrap: wrap;
-  gap: 0.4rem 1rem;
-  font-size: 1.05rem;
+  gap: 0.5rem;
+  margin-inline: 0.8rem;
+}
+.project-links a {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #b9c7ba;
+  border-radius: 0.6rem;
+  background: #fff;
   font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.project-links a:hover {
+  border-color: #387c60;
+  background: #e8efe6;
 }
 .browser-header .fresh {
   font-size: 0.8rem;
@@ -675,6 +690,13 @@ nav.outline a {
     margin-top: 0.4rem;
     box-shadow: none;
   }
+  .project-links {
+    flex-basis: 100%;
+    margin-inline: 0;
+  }
+  .project-links a {
+    padding-block: 0.7rem;
+  }
   .browser-header .fresh {
     margin-left: 0;
     width: 100%;
@@ -687,6 +709,14 @@ nav.outline a {
   }
 }
 @media (prefers-color-scheme: dark) {
+  .project-links a {
+    background: #242b26;
+    border-color: #657764;
+  }
+  .project-links a:hover {
+    background: #2f3a32;
+    border-color: #8fcbab;
+  }
   .browser-header,
   .browser-controls,
   .older-programs {
