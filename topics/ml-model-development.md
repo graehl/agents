@@ -71,13 +71,13 @@ references relevant to the task.
 - **Architecture changes & additional-inputs model surgery (graehl,
   2026-12-28):** Changing attention masks (e.g., causal→bidirectional),
   wiring new conditioning inputs/heads, or altering model structure induces an
-  initial distribution shock that should not be brute-forced by simply training
-  longer under an imbalanced mix or coarse optimizer. Plan the transition
-  regime explicitly: use balanced sampling, appropriate optimizer state
-  (`AdamW`, not row/col-factored approximations on sparse embeddings),
-  decoupled param-group LRs (freeze or low-LR-anchor sparse/pretrained
-  embeddings during initial shock absorption), and preserve optimizer state
-  across continuations (see
+  initial distribution shock; continuing training past the expected initial
+  dip is normal, but do not rely on brute-force continuation alone under an
+  imbalanced mix or coarse optimizer. Plan the transition regime explicitly:
+  use balanced sampling, appropriate optimizer state (`AdamW`, not
+  row/col-factored approximations on sparse embeddings), decoupled param-group
+  LRs (freeze or low-LR-anchor sparse/pretrained embeddings during initial
+  shock absorption), and preserve optimizer state across continuations (see
   [ml-model-development.evidence.md](ml-model-development.evidence.md)).
 - **Provenance, adaptation, and RL guardrails:** Keep run/config provenance
   through [RUNS](../RUNS.md) and comparisons through
