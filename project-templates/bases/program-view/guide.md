@@ -100,6 +100,21 @@ in the outline or the project's section fragments, and recent sessions; then
 the field
 surveys it owns with their manifest sizes.
 
+## Project links
+
+To keep a page one click away, such as a dashboard in an ignored build
+directory, commit a `PROJECT-LINKS.md` at the repository root with one link
+per bullet:
+
+```markdown
+- [Systems and Work](untracked/systems-work/index.html)
+```
+
+The links appear beside the page title whatever the age, kind and search
+settings. Each path is relative to the repository root, without `%`, `?`, `#`,
+spaces or dot-directories. Other lines, missing files and paths outside the
+repository are skipped.
+
 ## Optional sections
 
 Papers, talks, surveys, handouts, documents and recent sessions appear only when the

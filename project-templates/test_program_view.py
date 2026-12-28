@@ -298,6 +298,43 @@ class ProgramViewTest(unittest.TestCase):
         self.assertEqual(len(records), 5)
         self.assertEqual(records[0]["status"], "Unfinished")
 
+    def test_tracked_project_links_head_the_page(self) -> None:
+        built = self.repo / "untracked/work/index.html"
+        built.parent.mkdir(parents=True)
+        built.write_text("<h1>Work</h1>", encoding="utf-8")
+        (self.repo / ".gitignore").write_text("handoffs/\nuntracked/\n")
+        outside = self.repo.parent / "outside.html"
+        outside.write_text("outside", encoding="utf-8")
+        (self.repo / "untracked/escape.html").symlink_to(outside)
+        (self.repo / "PROJECT-LINKS.md").write_text(
+            "# Links\n\n"
+            "- [Systems & <Work>](untracked/work/index.html)\n"
+            "* [Notes](notes.md)\n"
+            "- [Missing](untracked/gone.html)\n"
+            "- [Parent](../outside.html)\n"
+            "- [Symlink](untracked/escape.html)\n"
+            f"- [Absolute]({self.repo}/notes.md)\n"
+            "- [Web](https://example.com/)\n"
+            "- [Script](javascript:alert(1))\n"
+            "- [Git](.git/config)\n"
+            "- [Trailing](notes.md) text\n"
+            "- [Broken](notes.md\n",
+            encoding="utf-8",
+        )
+        self.assertNotIn(
+            '<nav class="project-links"', program_view.pages(self.repo)["index.html"]
+        )
+        self.git("add", "PROJECT-LINKS.md")
+        index = program_view.pages(self.repo)["index.html"]
+        header = index[index.index("<header") : index.index("</header>")]
+        self.assertIn(
+            '<nav class="project-links" aria-label="Project links">'
+            '<a href="untracked/work/index.html">Systems &amp; &lt;Work&gt;</a>'
+            '<a href="notes.md">Notes</a></nav>',
+            header,
+        )
+        self.assertNotIn("PROJECT-LINKS.md", self.records()[""]["documents"])
+
     def test_config_turns_sections_off_and_rejects_unknown_ones(self) -> None:
         config = self.repo / ".project-template" / "program-view.json"
         config.parent.mkdir()

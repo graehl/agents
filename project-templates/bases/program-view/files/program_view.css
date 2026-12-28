@@ -363,6 +363,13 @@ table.files td.d {
   font-weight: 500;
   color: #637066;
 }
+.project-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
 .browser-header .fresh {
   font-size: 0.8rem;
   margin-left: auto;
