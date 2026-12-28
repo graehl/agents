@@ -68,6 +68,17 @@ references relevant to the task.
   Using a smaller-state optimizer without asking is acceptable only when the
   model genuinely cannot fit efficiently (batch too small or `< 1`) on a full
   96 GB (or 2×) GPU.
+- **Architecture changes & additional-inputs model surgery (graehl,
+  2026-12-28):** Changing attention masks (e.g., causal→bidirectional),
+  wiring new conditioning inputs/heads, or altering model structure induces an
+  initial distribution shock that should not be brute-forced by simply training
+  longer under an imbalanced mix or coarse optimizer. Plan the transition
+  regime explicitly: use balanced sampling, appropriate optimizer state
+  (`AdamW`, not row/col-factored approximations on sparse embeddings),
+  decoupled param-group LRs (freeze or low-LR-anchor sparse/pretrained
+  embeddings during initial shock absorption), and preserve optimizer state
+  across continuations (see
+  [ml-model-development.evidence.md](ml-model-development.evidence.md)).
 - **Provenance, adaptation, and RL guardrails:** Keep run/config provenance
   through [RUNS](../RUNS.md) and comparisons through
   [research evidence](../_RESEARCH/evidence.md). Read
