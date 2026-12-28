@@ -28,3 +28,29 @@ Companion evidence ledger for [ml-model-development.md](ml-model-development.md)
   partial/shared GPU share, and always design an explicit transition regime
   (balanced mix, decoupled param-group LRs, frozen/anchored sparse embeddings
   during shock absorption) for architecture or additional-input model surgery.
+
+## 2026-12-28 — Physical batch before optimizer compromise
+
+- graehl asked to try a smaller physical batch first, allow demonstrated
+  cost-efficiency wins without consent, and encourage optional 2- or 4-GPU
+  Blackwell Spot. Waiting is acceptable. Compare total spend across GPUs.
+- The E2B AdamW failure already had a full GPU. At 1,536 padded tokens
+  backward needed 8.75 GiB with 8.46 free and 14.12 reserved but unused
+  (`/local/graehl/biattn-e2b-all40-ple/train_adamw.log`). The 1,600-step
+  recovery fit batch 16 in 768-token chunks with expandable segments.
+  Preserve the examples when splitting. A smaller length cutoff that silently
+  drops long examples changes the comparison.
+- Correction to the preceding entry. A matched mask contrast estimates the
+  mask effect at 6k. Causal CPT vs stock leaves all the other changes bundled.
+  The recovery changed data, mixture, LR, concatenation and optimizer together.
+  Neither comparison identifies damage from factored moments or proves that
+  freezing PLE helps. Stock was already worse on English into Latvian,
+  Lithuanian and Estonian than the 60k run (mean 15.37 vs 14.12 Large).
+  See `~/draft/research/mt/papers/madlad-400-generalist-mt/talk/talk.repro.md`
+  and `~/draft/untracked/ple-lid-1747/paired-stats.txt`.
+- Traces. OOM at one chunk size calls for a smaller chunk. Higher throughput
+  alone earns no exception. A matched cheaper run reaching the same quality
+  qualifies without asking. A full-device failure at batch one can establish
+  infeasibility without obligating a Spot purchase.
+
+Contributing-model: 6.3-Astra
