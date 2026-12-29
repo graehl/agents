@@ -57,7 +57,7 @@ markers before running it:
 
 ```bash
 git log --format='%H %B' @{u}..HEAD |
-  rg -i 'co-authored-by|generated with|noreply@|🤖'
+  rg -i 'co-authored-by|generated with|noreply@|🤖|✨'
 ```
 
 These shapes cover the trailers and banners agent harnesses inject

@@ -102,6 +102,16 @@ def test_generated_banner_needs_the_harness_link_or_a_named_assistant() -> None:
     _assert(_hook(root, "public", emoji).returncode == 1)
 
 
+def test_ai_emoji_are_refused_anywhere_in_a_message() -> None:
+    root = _repo()
+    plain = _commit(root, "plain\n\nContributing-model: opus-5.6\n")
+    _assert(_hook(root, "public", plain).returncode == 0)
+    for emoji in "🤖✨":
+        marked = _commit(root, f"tidy the parser {emoji}\n")
+        _assert(_hook(root, "public", marked).returncode == 1)
+        _git(root, "reset", "--soft", plain)
+
+
 def test_identity_passes_github_privacy_address_but_not_bots() -> None:
     root = _repo()
     _git(root, "config", "user.email", "12345+person@users.noreply.github.com")

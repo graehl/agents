@@ -62,7 +62,7 @@ while read -r _lref lsha _rref rsha; do
 		msg=$(git log -1 --format=%B "$c")
 		trailer=$(printf '%s\n' "$msg" | grep -iE '^[[:space:]]*co-authored-by:')
 		banner=$(printf '%s\n' "$msg" | grep -iE \
-			'^[[:space:]]*(🤖|generated with[[:space:]]+(\[|(claude|codex|copilot|gemini|chatgpt|openai|cursor|aider)\b))')
+			'🤖|✨|^[[:space:]]*generated with[[:space:]]+(\[|(claude|codex|copilot|gemini|chatgpt|openai|cursor|aider)\b)')
 		ids=$(git log -1 --format='%an <%ae>%n%cn <%ce>' "$c" | sort -u)
 		identity=$({
 			printf '%s\n' "$ids" | grep -iE '\[bot\]'

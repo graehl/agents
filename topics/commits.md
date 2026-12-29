@@ -353,7 +353,7 @@ old=$(git rev-parse refs/original/refs/heads/<branch>) &&
       git merge-base --is-ancestor "$r" HEAD || exit 1
   done &&
   ! git log --format=%B "$old"..HEAD | rg -iq \
-    'co-authored-by|generated with|noreply@|🤖'
+    'co-authored-by|generated with|noreply@|🤖|✨'
 } && echo STRIP-OK ||
   echo "STRIP-VERIFY FAILED: pre-rewrite HEAD was $old"
 ```

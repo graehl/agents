@@ -7785,3 +7785,19 @@ Contributing-model: 4-neon
   bossed sessions). Verified `~/ya` imposes no mechanical `ya-v0` depth
   penalty on boss-started sessions.
 - **Status** — `endorsed`.
+
+## 2026-12-29 — `[no-attrib]` also refuses the AI sparkle
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — graehl chose ✨ to mark unattended
+  `/check-ask` chat replies, then asked that it be barred from commits as 🤖
+  is: "it is fine for this symbol to never appear in my commits". He had seen
+  no such marker slip in; `Contributing-model:` already states how he wants
+  models credited.
+- **Change** — added ✨ to the scan in `AGENTS.global.md`,
+  `AGENTS/change-delivery.md` and `topics/commits.md`, and to
+  `scripts/pre-push-no-attrib` and `scripts/gate`. Both emoji now match
+  anywhere in a message, since they often end a subject; the scripts had
+  matched 🤖 only at the start of a line. File contents are not scanned.
+- **Status** — `endorsed`.

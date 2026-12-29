@@ -42,7 +42,7 @@ OUTPUT_TRUNCATE_BYTES = 4096
 
 CO_AUTHOR_RE = re.compile(r"^\s*co-authored-by:", re.IGNORECASE | re.MULTILINE)
 BANNER_RE = re.compile(
-    r"^\s*(?:🤖|generated with\s+(?:\[|(?:claude|codex|copilot|gemini|chatgpt|openai|cursor|aider)\b))",
+    r"🤖|✨|^\s*generated with\s+(?:\[|(?:claude|codex|copilot|gemini|chatgpt|openai|cursor|aider)\b)",
     re.IGNORECASE | re.MULTILINE,
 )
 BOT_ID_RE = re.compile(r"\[bot\]", re.IGNORECASE)
