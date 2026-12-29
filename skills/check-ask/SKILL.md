@@ -127,7 +127,8 @@ user to be present and nothing else: the table and the four steps still hold.
   an access token.
 - Send one reply per ask, never to an automated post. A follow-up question is
   a new ask.
-- Open the reply by saying it is an automated answer from the user's agent.
+- End the reply's first sentence with 🤖, which marks it as sent by the user's
+  agent. Add no other notice.
 
 ### Sending through the Microsoft 365 connector
 
