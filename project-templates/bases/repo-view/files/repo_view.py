@@ -738,9 +738,19 @@ def freshness_meta(fresh: Freshness | Mapping[str, object]) -> str:
     )
 
 
+# When a page was made, as program_view.py prints it. A rebuild that changes
+# only this is not an update.
+GENERATED_TIME = re.compile(
+    r"\b(generated|updated) \d{4}-\d\d-\d\d \d\d:\d\d \S+", re.IGNORECASE
+)
+
+
 def _page_stamps(pages: Mapping[str, str]) -> dict[str, str]:
     return {
-        rel: "page:" + hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+        rel: "page:"
+        + hashlib.sha256(GENERATED_TIME.sub(r"\1", body).encode("utf-8")).hexdigest()[
+            :16
+        ]
         for rel, body in pages.items()
     }
 

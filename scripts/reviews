@@ -1617,7 +1617,7 @@ def tracked_threads(roots: list[Path]) -> dict[str, ChangeFile]:
     for root in roots:
         try:
             cfg = load_config(root)
-        except Refused:
+        except (Refused, tomllib.TOMLDecodeError):
             continue
         if cfg.kind != "github":
             continue
@@ -1628,12 +1628,16 @@ def tracked_threads(roots: list[Path]) -> dict[str, ChangeFile]:
     return found
 
 
-def inbox_state(cf: ChangeFile | None, at: str, watching: list[Path]) -> str:
+def inbox_state(
+    cf: ChangeFile | None, at: str, watching: list[Path], kind: str = "message"
+) -> str:
     """Whether a tracked thread's own file or watcher already covers an event."""
     if cf is None:
         return "new"
     if epoch(at) <= epoch(cf.seen):
         return "seen"
+    if kind in {"opened", "requested"}:
+        return "new"  # a watch does not collect these (`request_events`)
     # A watch reads only the open files, and reports all they have not seen.
     watched = cf.bucket == "open" and cf.path.resolve().parent.parent in watching
     return "watched" if watched else "new"
@@ -1715,7 +1719,7 @@ def inbox_rows(
     return [
         {
             "key": inbox_key(thread[0].url, e),
-            "state": inbox_state(cf, e["at"], watching),
+            "state": inbox_state(cf, e["at"], watching, e["kind"]),
             **base,
             "link": e.get("link") or thread[0].url,
             **{k: e.get(k) for k in ("at", "by", "kind", "text")},

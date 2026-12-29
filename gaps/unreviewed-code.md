@@ -16,5 +16,5 @@ its last line.
 
 ## Skipped ranges
 
-- `.` `1da1c9e28b77b14a01c2e2f8f44a285dbfa53e82..4c1d990c5b20b361e73165cb653b18627fa26b85` 5528 lines, 18 commits; skipped 2026-12-24: graehl approved the cut on 2026-12-24; what follows (4c1d990c..ab585df2) gets an independent review
-- `.` `da70b3def1f2bf7648e487bd7d0b6df453b49ba1..dee1fc43374ed0292982c8d884b669e08bf33aea` 9551 lines, 47 commits; skipped 2026-12-27: user-approved oversized backlog cut (9551 lines since da70b3def1f2)
+- `.` `19f7d6e696c0df51b1500749a8a908640b9a6e2b..11a824608957c49474d70d171675649c196f6364` 5528 lines, 18 commits; skipped 2026-12-24: graehl approved the cut on 2026-12-24; what follows (4c1d990c..ab585df2) gets an independent review
+- `.` `c4882c529e5ed17e40526fb3f60fd6877b212e86..4798801acce1876d2e72dccd292e95ba7c797a96` 9551 lines, 47 commits; skipped 2026-12-27: user-approved oversized backlog cut (9551 lines since da70b3def1f2)

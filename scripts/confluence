@@ -133,7 +133,14 @@ def _token() -> str:
 # --- transport ------------------------------------------------------------
 
 
-def _request(args, method: str, path: str, payload: dict | None = None) -> dict:
+def _request(
+    args,
+    method: str,
+    path: str,
+    payload: dict | None = None,
+    missing: dict | None = None,
+) -> dict:
+    """The decoded reply; `missing`, when given, stands in for a 404."""
     site = args.site.rstrip("/")
     url = path if path.startswith("http") else f"{site}{path}"
     basic = b64encode(f"{args.email}:{_token()}".encode()).decode()
@@ -147,6 +154,8 @@ def _request(args, method: str, path: str, payload: dict | None = None) -> dict:
         with urllib.request.urlopen(request, timeout=args.timeout) as response:
             raw = response.read().decode("utf-8")
     except urllib.error.HTTPError as err:
+        if err.code == 404 and missing is not None:
+            return missing
         detail = err.read().decode("utf-8", "replace")[:600]
         code = {
             401: acli.ExitCode.UNAVAILABLE,
@@ -353,7 +362,9 @@ def cmd_activity(args) -> dict:
 
     @cache
     def user(account: str) -> dict:
-        return _request(args, "GET", f"/rest/api/user?accountId={account}")
+        # A removed account must not stop the listing; its id stands in.
+        path = f"/rest/api/user?accountId={account}"
+        return _request(args, "GET", path, missing={})
 
     def mention(account: str) -> str:
         return "you" if account == me else user(account).get("displayName") or account

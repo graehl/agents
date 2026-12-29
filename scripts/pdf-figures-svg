@@ -65,6 +65,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 import pymupdf
+from PIL import Image
 
 from acli import (
     ExitCode,
@@ -213,10 +214,11 @@ def to_page_rect(
 def crop_pixels(path: Path) -> tuple[int, int] | None:
     """Pixel size of marker's crop, or None when it is missing or unreadable."""
     try:
-        pixmap = pymupdf.Pixmap(path)
-    except (RuntimeError, FileNotFoundError, ValueError):
+        # Pillow, since a rerun finds WebP crops, which MuPDF cannot open.
+        with Image.open(path) as image:
+            return image.size
+    except (OSError, ValueError, Image.DecompressionBombError):
         return None
-    return pixmap.width, pixmap.height
 
 
 def aspect_agrees(pixels: tuple[int, int], rect: pymupdf.Rect) -> bool:
@@ -333,7 +335,9 @@ class Recutter:
             scale *= (RASTER_MAX_PIXELS / (w_px * h_px)) ** 0.5
         if max(width_pt * scale, height_pt * scale) > RASTER_MAX_EDGE:
             scale = min(scale, RASTER_MAX_EDGE / max(width_pt, height_pt))
-        pix = isolated_page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+        pix = isolated_page.get_pixmap(
+            matrix=pymupdf.Matrix(scale, scale), clip=rect, alpha=False
+        )
         webp_bytes, suffix = shrink_raster_bytes(
             pix.tobytes("png"),
             ".png",

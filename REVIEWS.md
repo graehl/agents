@@ -133,8 +133,9 @@ proposed to its upstream (a Gerrit change in a fork, a GitHub PR of the same
 work), each review has its own file, in the checkout whose `config.toml`
 backend can sync it. Every other checkout that cares gets a relative symlink
 to that file in its own `reviews/`, never a copy, so there is one status to
-keep. Name the counterpart's URL in both files. `sync` in the linking checkout
-reports the link as skipped. Exclude `/reviews/` from git in each checkout,
+keep. Name the counterpart's URL in both files. When the two backends
+differ, `sync` in the linking checkout reports the link as skipped; when both
+are GitHub, it updates the one file through the link. Exclude `/reviews/` from git in each checkout,
 and repoint the links when the file moves to `merged/` or `abandoned/`.
 
 Cross-branch: a change pushed to several branches is one file whose table

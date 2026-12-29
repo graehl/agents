@@ -499,6 +499,16 @@ class RepoViewTest(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "pages never regenerated")
             time.sleep(0.1)
 
+    def test_a_new_generation_time_alone_is_not_an_update(self) -> None:
+        def stamp(body: str) -> str:
+            return source_module()._page_stamps({"p": body})["p"]
+
+        page = "<span>Updated 2026-12-29 10:0{} UTC</span> generated 2026-12-29 10:0{} UTC {}"
+        self.assertEqual(stamp(page.format(1, 1, "a")), stamp(page.format(2, 2, "a")))
+        self.assertNotEqual(
+            stamp(page.format(1, 1, "a")), stamp(page.format(1, 1, "b"))
+        )
+
     def test_project_pages_report_freshness_and_refresh_completion(self) -> None:
         self.write(
             "scripts/dash.py",

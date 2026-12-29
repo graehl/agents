@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6"]
+# dependencies = ["pyyaml>=6", "pillow"]
 # ///
 # acli: 1 complete +toon
 """related-work — fetch, audit, and report a field survey's related-work tree.

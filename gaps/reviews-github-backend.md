@@ -26,4 +26,8 @@ correctly. `sync --mark` ran end to end on 2026-12-17 (Observed logs,
 Seen: advance, closed issue filed to `merged/`). Still unverified:
 team-shaped `reviewRequests`.
 
-Contributing-model: opus-5.5
+**Noticed 2026-12-29:** `reviews new --write` writes no `Seen:`, so a running
+watch reports the thread's whole history once. Setting it to now would hide
+comments nobody has read; the fix is to tell `watch_news` the file is new.
+
+Contributing-model: opus-5.5, opus-5.6

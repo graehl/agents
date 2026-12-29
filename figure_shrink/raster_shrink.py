@@ -139,6 +139,10 @@ def shrink_raster_file(
     if new_suffix == path.suffix.lower() and shrunk == raw:
         return path, len(raw), len(raw)
     target = path.with_suffix(new_suffix)
+    if target != path and target.exists() and target.read_bytes() != shrunk:
+        # Another image has that name, such as the WebP made from `a.jpg`
+        # when this is `a.png`.
+        target = path.with_name(path.name + new_suffix)
     if not dry_run:
         target.write_bytes(shrunk)
     return target, len(raw), len(shrunk)

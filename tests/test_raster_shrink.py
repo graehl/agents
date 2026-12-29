@@ -115,6 +115,21 @@ def test_shrink_raster_file_writes_sibling_webp_and_respects_dry_run() -> None:
         _assert(target.stat().st_size == new2 < orig2)
 
 
+def test_images_differing_only_in_extension_keep_separate_webps() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "a.png").write_bytes(_noisy_png(2400, 1200))
+        (root / "a.jpg").write_bytes(_noisy_png(1200, 2400))
+        first, _, _ = shrink_raster_file(root / "a.png")
+        content = first.read_bytes()
+        second, _, _ = shrink_raster_file(root / "a.jpg")
+        _assert(first != second, second)
+        _assert(first.read_bytes() == content, "first WebP was overwritten")
+        # A rerun finds its own output again.
+        again, _, _ = shrink_raster_file(root / "a.png")
+        _assert(again == first, again)
+
+
 def main() -> int:
     tests = [
         fn

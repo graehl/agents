@@ -497,6 +497,13 @@ def test_inbox_defers_to_the_tracking_file_and_its_watcher():
             ]
 
 
+def test_inbox_keeps_requests_new_though_a_watch_runs():
+    cf = reviews.ChangeFile(Path("/p/reviews/t-pr9.md"), "github", ["o/r#9"], None)
+    for kind, state in (("message", "watched"), ("requested", "new")):
+        at = "2026-12-13T00:00:00Z"
+        assert reviews.inbox_state(cf, at, [Path("/p")], kind) == state
+
+
 def test_inbox_reports_requests_that_no_comment_makes():
     def asked(who, at):
         actor = {"login": "ann"}

@@ -64,7 +64,7 @@ VERSIONS = [
 ]
 
 
-def fake_request(args, method, path, payload=None):
+def fake_request(args, method, path, payload=None, missing=None):
     if path.endswith("/user/current"):
         return {"accountId": "me"}
     if "/versions" in path:

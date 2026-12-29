@@ -354,6 +354,14 @@ def test_dense_vector_picks_smaller_webp_by_default():
         _assert(row["raster_bytes"] < row["svg_bytes"] // 5, row)
         _assert((markdown.parent / "_page_0_Figure_1.webp").exists())
         _assert("](_page_0_Figure_1.webp)" in markdown.read_text())
+        # A rerun can read the WebP, which shows the figure and not its page.
+        again = run(markdown)
+        _assert(again.returncode == 0, again.stderr)
+        rerun = rows(again)["_page_0_Figure_1.webp"]
+        width, height = map(int, rerun["crop"].split("x"))
+        x0, y0, x1, y1 = row["bbox"]
+        want = (x1 - x0) / (y1 - y0)
+        _assert(abs(width / height - want) < 0.05 * want, rerun)
 
 
 def test_figure_over_budget_rasterizes_only_its_dense_region():

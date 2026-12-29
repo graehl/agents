@@ -1,3 +1,9 @@
+---
+slug: raster-shrink-p0-p1-review-findings
+noticed: 2026-12-29
+where: figure_shrink/raster_shrink.py
+---
+
 # `figure_shrink/raster_shrink.py` & integration P0/P1 review findings
 
 - **Date:** 2026-12-29
@@ -6,10 +12,13 @@
 
 ## Verified P0 defects
 
-1. **`_render_pdf_webp()` renders the full PDF page instead of `rect` (`scripts/pdf-figures-svg:336`):**
-   `isolated_page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)` omits `clip=rect` after `figure_svg` restores `page.cropbox`, so every dense-vector `raster-smaller` WebP outputs the full page (body prose + page aspect ratio) and fails `aspect_agrees()` on reruns. Fix: pass `clip=rect` and assert output WebP pixel dimensions/aspect ratio in `tests/test_pdf_figures_svg.py:345-355`.
-2. **`scripts/related-work` silently no-ops raster compaction when run directly (`scripts/related-work:4`):**
-   The PEP-723 header specifies `# dependencies = ["pyyaml>=6"]` without `"pillow"`, so `_load_pil()` hits `ImportError` in the isolated `uv run --script` env and returns untouched bytes. (`verify.toml:29` masks this via `--with pillow`, and `tests/test_related_work.py` only passes 8-byte PNG stubs.) Similarly, `topics/pdf.md:57-59` documents `python3 -m figure_shrink.raster_shrink`, which fails outside `~/agents` and silently prints `compacted 0` when Pillow is absent. Fix: add `"pillow"` to `scripts/related-work:4`, make `raster_shrink.__main__` fail loudly when Pillow is missing, document a runnable `uv` invocation in `topics/pdf.md`, and add a real decodable-PNG test in `tests/test_related_work.py`.
+1. Fixed 2026-12-29: the full-page WebP render.
+2. **Compaction silently does nothing without Pillow.** `scripts/related-work`
+   now declares it. Still open: `topics/pdf.md` documents
+   `python3 -m figure_shrink.raster_shrink`, which fails outside `~/agents` and
+   prints `compacted 0` without Pillow. Make `raster_shrink`'s `__main__` fail
+   loudly, document a runnable `uv` command, and test `scripts/related-work`
+   with a real PNG.
 
 ## Verified P1 defects
 
@@ -27,4 +36,3 @@
 ## Minor follow-ups & periodic-review note
 
 - `tests/test_raster_shrink.py:34-42` uses pure-Python `rng.randrange(256)` over ~33M bytes instead of `rng.randbytes(...)`; `pdf-figures-svg` re-processes `.webp` links on reruns and does not explicitly close `pymupdf.Document`.
-- **Periodic review coverage gap:** `.harsh-review` was **not** advanced for the 59-commit backlog (`5c02345ac800..d907fe887250`) because the read-only review subagent sandbox did not mount `/home/graehl/agents/.git`. Run the periodic review from an environment with `git` access to `~/agents` before advancing `.harsh-review`.
