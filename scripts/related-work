@@ -62,6 +62,7 @@ from acli.args import (
     set_completer,
 )
 from figure_shrink import ASSET_CEILING_BYTES, BUDGET_BYTES
+from figure_shrink.raster_shrink import shrink_raster_bytes
 
 try:
     import yaml
@@ -1190,6 +1191,8 @@ class _RichContentParser(HTMLParser):
             suffix = ".tiff"
         else:
             raise HtmlDerivationError("visual asset is not a supported image")
+        if suffix in (".png", ".jpg", ".gif", ".webp", ".bmp", ".tiff"):
+            content, suffix = shrink_raster_bytes(content, suffix)
         target = self.source.parent / "figures" / (_sha256_bytes(content) + suffix)
         target.parent.mkdir(exist_ok=True)
         target.write_bytes(content)

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pymupdf>=1.24", "numpy"]
+# dependencies = ["pymupdf>=1.24", "numpy", "pillow"]
 # ///
 # acli: 1 complete
 """pdf-figures-svg — recut a marker extract's figure crops as vector SVG.
@@ -64,9 +64,9 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-import pymupdf  # noqa: E402
+import pymupdf
 
-from acli import (  # noqa: E402
+from acli import (
     ExitCode,
     add_standard_args,
     argument_parser,
@@ -75,8 +75,18 @@ from acli import (  # noqa: E402
     maybe_complete,
     resolve_format,
 )
-from figure_shrink import BUDGET_BYTES  # noqa: E402
-from figure_shrink.raster_windows import (  # noqa: E402
+from figure_shrink import (
+    BUDGET_BYTES,
+    RASTER_MAX_EDGE,
+    RASTER_MAX_PIXELS,
+    RASTER_WEBP_QUALITY,
+    VECTOR_PREFER_BYTES,
+)
+from figure_shrink.raster_shrink import (
+    shrink_raster_bytes,
+    shrink_raster_file,
+)
+from figure_shrink.raster_windows import (
     COORDINATE_PLACES,
     RASTER_DPI,
     ShrunkFigure,
@@ -278,12 +288,14 @@ class Recutter:
         *,
         dry_run: bool,
         budget_bytes: int,
+        vector_prefer_bytes: int = VECTOR_PREFER_BYTES,
     ):
         self.document = pymupdf.open(pdf)
         self.geometry = load_geometry(blocks)
         self.directory = directory
         self.dry_run = dry_run
         self.budget_bytes = budget_bytes
+        self.vector_prefer_bytes = vector_prefer_bytes
         self.drawings: dict[int, list] = {}
         self.rewrites: dict[str, str] = {}
         self.failed = False
@@ -293,19 +305,57 @@ class Recutter:
             self.drawings[number] = page.get_drawings()
         return self.drawings[number]
 
+    def _compact_raster(self, figure: Figure, row: dict) -> dict:
+        source = self.directory / figure.file
+        if not source.is_file():
+            return row
+        target, orig_bytes, new_bytes = shrink_raster_file(source, dry_run=self.dry_run)
+        if target.name != figure.file:
+            self.rewrites[figure.file] = target.name
+            row = {
+                **row,
+                "webp": target.name,
+                "orig_bytes": orig_bytes,
+                "raster_bytes": new_bytes,
+            }
+        return row
+
+    def _render_pdf_webp(
+        self, isolated_page: pymupdf.Page, rect: pymupdf.Rect
+    ) -> bytes | None:
+        """Render the isolated PDF figure rect directly to a crisp <=2 MP WebP."""
+        width_pt = max(rect.width, 1.0)
+        height_pt = max(rect.height, 1.0)
+        scale = RASTER_DPI / 72.0
+        w_px = width_pt * scale
+        h_px = height_pt * scale
+        if w_px * h_px > RASTER_MAX_PIXELS:
+            scale *= (RASTER_MAX_PIXELS / (w_px * h_px)) ** 0.5
+        if max(width_pt * scale, height_pt * scale) > RASTER_MAX_EDGE:
+            scale = min(scale, RASTER_MAX_EDGE / max(width_pt, height_pt))
+        pix = isolated_page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+        webp_bytes, suffix = shrink_raster_bytes(
+            pix.tobytes("png"),
+            ".png",
+            max_pixels=RASTER_MAX_PIXELS,
+            max_edge=RASTER_MAX_EDGE,
+            quality=RASTER_WEBP_QUALITY,
+        )
+        return webp_bytes if suffix == ".webp" else None
+
     def recut(self, figure: Figure) -> dict:
         row: dict = {"figure": figure.file, "page": figure.page}
         frame, blocks = self.geometry.get(figure.page, ([], {}))
         bbox = blocks.get(figure.block)
         if not frame or not bbox or figure.page >= self.document.page_count:
-            return {**row, "status": "no-geometry"}
+            return self._compact_raster(figure, {**row, "status": "no-geometry"})
 
         page = self.document[figure.page]
         if page.rotation:
             # set_cropbox takes unrotated coordinates while marker states the
             # bbox in the displayed frame. Rather than guess the mapping,
             # keep the crop that is already correct.
-            return {**row, "status": "rotated-page"}
+            return self._compact_raster(figure, {**row, "status": "rotated-page"})
 
         rect = to_page_rect(page, frame, bbox)
         row["bbox"] = [round(v, 1) for v in rect]
@@ -314,9 +364,12 @@ class Recutter:
             return {**row, "status": "no-crop"}
         row["crop"] = f"{pixels[0]}x{pixels[1]}"
         if not aspect_agrees(pixels, rect):
-            return {**row, "status": "geometry-mismatch"}
+            return self._compact_raster(figure, {**row, "status": "geometry-mismatch"})
         if not has_vector_content(page, rect, self.page_drawings(page, figure.page)):
-            return {**row, "status": "raster", **(placed_raster(page, rect) or {})}
+            return self._compact_raster(
+                figure,
+                {**row, "status": "raster", **(placed_raster(page, rect) or {})},
+            )
 
         status = "vector"
         try:
@@ -329,7 +382,7 @@ class Recutter:
                     isolated[0], rect, svg, budget_bytes=self.budget_bytes
                 )
                 if shrunk is None:
-                    return {**row, "status": "oversize"}
+                    return self._compact_raster(figure, {**row, "status": "oversize"})
                 svg = shrink_provenance(shrunk.svg, shrunk, full_bytes)
                 status = "windowed" if shrunk.windows else "rounded"
                 row["raster_fraction"] = round(shrunk.raster_fraction, 3)
@@ -338,7 +391,22 @@ class Recutter:
             self.failed = True
             return {**row, "status": "failed", "error": str(exc)}
 
-        row["svg_bytes"] = len(svg.encode())
+        svg_bytes = len(svg.encode())
+        row["svg_bytes"] = svg_bytes
+        if svg_bytes > self.vector_prefer_bytes:
+            webp_bytes = self._render_pdf_webp(isolated[0], rect)
+            if webp_bytes is not None and len(webp_bytes) < svg_bytes:
+                target = (self.directory / figure.file).with_suffix(".webp")
+                if not self.dry_run:
+                    target.write_bytes(webp_bytes)
+                self.rewrites[figure.file] = target.name
+                return {
+                    **row,
+                    "status": "raster-smaller",
+                    "webp": target.name,
+                    "raster_bytes": len(webp_bytes),
+                }
+
         target = (self.directory / figure.file).with_suffix(".svg")
         if not self.dry_run:
             target.write_text(svg)
@@ -365,6 +433,7 @@ def convert(args) -> int:
         markdown_path.parent,
         dry_run=args.dry_run,
         budget_bytes=args.budget_bytes,
+        vector_prefer_bytes=args.vector_prefer_bytes,
     )
     rows = [recutter.recut(figure) for figure in markdown_figures(text)]
     rows += [
@@ -408,6 +477,14 @@ def build_parser():
         help="Largest SVG kept fully vector; a larger figure has its densest regions "
         "rasterized to fit, or keeps its raster crop when no checked result fits "
         f"(default: {BUDGET_BYTES}).",
+    )
+    parser.add_argument(
+        "--vector-prefer-bytes",
+        type=positive_int,
+        default=VECTOR_PREFER_BYTES,
+        help="Largest SVG kept without comparing against a <=2048px WebP render; "
+        "above this, the smaller effective form wins "
+        f"(default: {VECTOR_PREFER_BYTES}).",
     )
     parser.add_argument(
         "--dry-run",

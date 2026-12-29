@@ -200,7 +200,12 @@ def test_empty_region_keeps_the_raster_crop():
         proc = run(markdown)
         _assert(proc.returncode == 0, proc.stderr)
         _assert(rows(proc)["_page_0_Figure_2.png"]["status"] == "raster", proc.stdout)
-        _assert("](_page_0_Figure_2.png)" in markdown.read_text())
+        md_text = markdown.read_text()
+        _assert(
+            "](_page_0_Figure_2.webp)" in md_text
+            or "](_page_0_Figure_2.png)" in md_text,
+            md_text,
+        )
         _assert(not (markdown.parent / "_page_0_Figure_2.svg").exists())
 
 
@@ -219,7 +224,13 @@ def test_crop_aspect_disagreeing_with_the_bbox_is_refused():
             rows(proc)["_page_0_Figure_1.png"]["status"] == "geometry-mismatch",
             proc.stdout,
         )
-        _assert("](_page_0_Figure_1.png)" in markdown.read_text())
+        md_text = markdown.read_text()
+        _assert(
+            "](_page_0_Figure_1.webp)" in md_text
+            or "](_page_0_Figure_1.png)" in md_text,
+            md_text,
+        )
+        _assert(not (markdown.parent / "_page_0_Figure_1.svg").exists())
 
 
 def test_short_edge_quantization_still_matches():
@@ -314,7 +325,13 @@ def test_recut_omits_drawings_outside_the_figure():
     figure must carry only its own."""
     with tempfile.TemporaryDirectory() as tmp:
         markdown = dense_extract(tmp)
-        proc = run(markdown)
+        proc = run(
+            markdown,
+            "--budget-bytes",
+            "1000000",
+            "--vector-prefer-bytes",
+            "1000000",
+        )
         _assert(proc.returncode == 0, proc.stderr)
         _assert(rows(proc)["_page_0_Figure_1.png"]["status"] == "vector", proc.stdout)
         svg = (markdown.parent / "_page_0_Figure_1.svg").read_text()
@@ -326,12 +343,40 @@ def test_recut_omits_drawings_outside_the_figure():
         _assert(clips <= 3001, f"{clips} clip paths in the figure SVG")
 
 
+def test_dense_vector_picks_smaller_webp_by_default():
+    """A dense scatter figure whose SVG is huge favors a compact WebP render."""
+    with tempfile.TemporaryDirectory() as tmp:
+        markdown = dense_extract(tmp)
+        proc = run(markdown)
+        _assert(proc.returncode == 0, proc.stderr)
+        row = rows(proc)["_page_0_Figure_1.png"]
+        _assert(row["status"] == "raster-smaller", row)
+        _assert(row["raster_bytes"] < row["svg_bytes"] // 5, row)
+        _assert((markdown.parent / "_page_0_Figure_1.webp").exists())
+        _assert("](_page_0_Figure_1.webp)" in markdown.read_text())
+
+
 def test_figure_over_budget_rasterizes_only_its_dense_region():
     with tempfile.TemporaryDirectory() as tmp:
         markdown = dense_extract(tmp)
-        full = rows(run(markdown, "--dry-run"))["_page_0_Figure_1.png"]["svg_bytes"]
+        full = rows(
+            run(
+                markdown,
+                "--dry-run",
+                "--budget-bytes",
+                "1000000",
+                "--vector-prefer-bytes",
+                "1000000",
+            )
+        )["_page_0_Figure_1.png"]["svg_bytes"]
         budget = full // 3
-        proc = run(markdown, "--budget-bytes", str(budget))
+        proc = run(
+            markdown,
+            "--budget-bytes",
+            str(budget),
+            "--vector-prefer-bytes",
+            str(budget),
+        )
         _assert(proc.returncode == 0, proc.stderr)
         row = rows(proc)["_page_0_Figure_1.png"]
         _assert(row["status"] == "windowed", row)
@@ -353,8 +398,23 @@ def test_figure_over_budget_rasterizes_only_its_dense_region():
 def test_figure_just_over_budget_fits_by_rounding_coordinates():
     with tempfile.TemporaryDirectory() as tmp:
         markdown = dense_extract(tmp)
-        full = rows(run(markdown, "--dry-run"))["_page_0_Figure_1.png"]["svg_bytes"]
-        proc = run(markdown, "--budget-bytes", str(full - 1))
+        full = rows(
+            run(
+                markdown,
+                "--dry-run",
+                "--budget-bytes",
+                "1000000",
+                "--vector-prefer-bytes",
+                "1000000",
+            )
+        )["_page_0_Figure_1.png"]["svg_bytes"]
+        proc = run(
+            markdown,
+            "--budget-bytes",
+            str(full - 1),
+            "--vector-prefer-bytes",
+            str(full),
+        )
         _assert(proc.returncode == 0, proc.stderr)
         row = rows(proc)["_page_0_Figure_1.png"]
         _assert(row["status"] == "rounded", row)
@@ -402,7 +462,12 @@ def test_figure_no_window_set_fits_keeps_its_raster_crop():
         _assert(proc.returncode == 0, proc.stderr)
         row = rows(proc)["_page_0_Figure_1.png"]
         _assert(row["status"] == "oversize", row)
-        _assert("](_page_0_Figure_1.png)" in markdown.read_text())
+        md_text = markdown.read_text()
+        _assert(
+            "](_page_0_Figure_1.webp)" in md_text
+            or "](_page_0_Figure_1.png)" in md_text,
+            md_text,
+        )
         _assert(not (markdown.parent / "_page_0_Figure_1.svg").exists())
 
 

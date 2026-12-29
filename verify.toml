@@ -18,6 +18,7 @@ exclude = [
   "tests/test_gate.py",
   "tests/test_latex_table_widths.py",
   "tests/test_people.py",
+  "tests/test_raster_shrink.py",
   "tests/test_session_index.py",
   "tests/test_talk.py",
 ]
@@ -26,7 +27,12 @@ exclude = [
 # test runs the tool with its own interpreter, so uv supplies it to both.
 [[check]]
 name = "test_related_work"
-run = "uv run --no-project --quiet --with pyyaml python tests/test_related_work.py"
+run = "uv run --no-project --quiet --with pyyaml --with pillow python tests/test_related_work.py"
+requires = ["uv"]
+
+[[check]]
+name = "test_raster_shrink"
+run = "uv run --no-project --quiet --with pillow python tests/test_raster_shrink.py"
 requires = ["uv"]
 
 # Tests written for pytest; the repo root must be importable.

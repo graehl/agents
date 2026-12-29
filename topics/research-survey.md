@@ -200,25 +200,34 @@ Governs: surveying a research field, mapping its frontier, fetching related work
   clip, so each recut first drops drawings lying wholly outside the figure
   (one 188 MB figure became 53 MB with no pixel changed), and every export
   drops the empty clip groups MuPDF leaves behind. A figure still over
-  `figure_shrink.BUDGET_BYTES` (10 MB) first has its path coordinates
-  rounded to three decimals (`rounded`, fully vector); failing that, its
-  regions of highest drawing cost per unit area become embedded 300-dpi
-  bitmap windows, leaving the sparse, zoomable rest vector (`windowed`).
-  The SVG opens with a `figure_shrink` comment naming the change and check
-  scores. A result is accepted only if its 300-dpi render matches the
-  source within a one-pixel shift tolerance on mean, visible-pixel and
-  worst-block error, with no new renderer warning; otherwise the raster
-  crop stays linked (`oversize`). An HTML visual over
-  the budget fails the HTML derivation, because fitting it needs the PDF
-  original, and an arXiv paper whose HTML derivation fails falls back to its
-  PDF on the same fetch (`html_failure` on the row). `stage` refuses, and
-  `audit` reports as `asset-size`, any linked asset over
-  `ASSET_CEILING_BYTES` (20 MB), so no fitting failure can reach a push.
+  `figure_shrink.BUDGET_BYTES` (500 KB, tightened from 10 MB on 2026-12-29)
+  first has its path coordinates rounded to three decimals (`rounded`, fully
+  vector); failing that, its regions of highest drawing cost per unit area
+  become embedded 300-dpi bitmap windows, leaving the sparse, zoomable rest
+  vector (`windowed`). The SVG opens with a `figure_shrink` comment naming
+  the change and check scores. A result is accepted only if its 300-dpi
+  render matches the source within a one-pixel shift tolerance on mean,
+  visible-pixel and worst-block error, with no new renderer warning;
+  otherwise the raster crop stays linked (`oversize`). Above
+  `figure_shrink.VECTOR_PREFER_BYTES` (150 KB), `scripts/pdf-figures-svg`
+  favors the smaller effective form between the SVG and a crisp WebP render
+  capped to `figure_shrink.RASTER_MAX_EDGE` (2048 px per side, matching
+  frontier vision models' ~2k × 2k px inspection ceiling; `raster-smaller`).
+  Kept raster crops and HTML-derived raster figures are compacted through
+  `figure_shrink.raster_shrink` to `≤ 2048 px` WebP (q=85, never bloating;
+  animated images untouched). An HTML visual over `BUDGET_BYTES` fails the
+  HTML derivation, because fitting it needs the PDF original, and an arXiv
+  paper whose HTML derivation fails falls back to its PDF on the same fetch
+  (`html_failure` on the row). `stage` refuses, and `audit` reports as
+  `asset-size`, any linked asset over `ASSET_CEILING_BYTES` (10 MB), so no
+  fitting failure can reach a push. Derived build artifacts (such as uniform
+  image indices) stay out of git and are rebuilt from scripts after fetch.
   Shape-preserving reduction is a sketch:
   [`gaps/sketches/svg-shape-compression.md`](../gaps/sketches/svg-shape-compression.md).
 - **HTML visuals are linked local assets.** The HTML derivation preserves
   inline SVG and image resources from `img`, `object`, and `embed`; vector
-  sources stay SVG and bitmaps retain their original format. Captions remain
+  sources under `BUDGET_BYTES` stay SVG and rasters are bounded to `≤ 2048 px`
+  WebP when smaller. Captions remain
   in the Markdown. Standalone SVG restores XHTML/MathML namespaces for
   `foreignObject` labels and preserves SVG attribute/tag case. Figures inside
   retained HTML tables use local `img` links,
