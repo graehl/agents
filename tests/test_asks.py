@@ -25,6 +25,7 @@ def message(key: str, *asks: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+LATER = "2999-01-01T00:00:00Z"
 REVIEW = {"what": "Review the page", "quote": "could you review?"}
 
 
@@ -92,9 +93,12 @@ class AsksTest(unittest.TestCase):
         self.run_asks("resolve", "1", "done", code=5)
         held = self.run_asks("show", "1")["claim"]
         takeover = ("claim", "1", "--takeover", str(held), "--why", "no reply sent")
-        self.run_asks(*takeover)
+        mine = str(self.run_asks(*takeover)["claim"])
         self.run_asks(*takeover, session="other", code=5)
-        self.assertEqual(self.run_asks("resolve", "1", "done")["status"], "done")
+        self.run_asks("note", "1", "sending", "--claim", str(held), code=5)
+        self.run_asks("note", "1", "sending", "--claim", mine)
+        done = self.run_asks("resolve", "1", "done", "--claim", mine)
+        self.assertEqual(done["status"], "done")
 
     def test_bad_batch_records_nothing(self) -> None:
         bad = message("b", {"what": "no quote"})
@@ -132,6 +136,9 @@ class AsksTest(unittest.TestCase):
         self.assertEqual(self.run_asks("list")["count"], 1)
         self.run_asks("resolve", "1", "reviewed")
         self.run_asks("ingest", "mail", stdin=[message("c", notice)])
+        self.assertEqual(self.run_asks("list")["count"], 0, "sent before closing")
+        later = {**message("d", notice), "sent": LATER}
+        self.run_asks("ingest", "mail", stdin=[later])
         self.assertEqual([a["id"] for a in self.run_asks("list")["asks"]], [2])
 
     def test_withdrawal_closes_even_an_ask_a_peer_holds(self) -> None:
@@ -141,22 +148,35 @@ class AsksTest(unittest.TestCase):
         self.run_asks("ingest", "mail", stdin=[message("b", withdrawal)])
         self.run_asks("resolve", "1", "done", session="peer", code=5)
 
+    def test_older_withdrawal_does_not_drop_a_renewed_ask(self) -> None:
+        self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
+        renewal = message("b", {"same_as": 1, "quote": "needed after all"})
+        self.run_asks("ingest", "mail", stdin=[{**renewal, "sent": LATER}])
+        withdrawal = {"same_as": 1, "quote": "never mind", "withdrawn": True}
+        self.run_asks("ingest", "mail", stdin=[message("c", withdrawal)])
+        self.assertEqual(self.run_asks("list")["count"], 1)
+        malformed = {**withdrawal, "withdrawn": "false"}
+        self.run_asks("ingest", "mail", stdin=[message("d", malformed)], code=3)
+
     def test_nudge_reopens_only_when_sent_after_closing(self) -> None:
         self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
         self.run_asks("resolve", "1", "done")
-        nudge = message("b", {"same_as": 1, "quote": "any news?"})
+        nudge = message("b", {"same_as": 1, "quote": "any news?", "link": "new"})
         self.run_asks("ingest", "mail", stdin=[nudge])
         self.assertEqual(self.run_asks("list")["count"], 0)
-        later = {**nudge, "key": "c", "sent": "2999-01-01T00:00:00Z"}
+        later = {**nudge, "key": "c", "sent": LATER}
         self.run_asks("ingest", "mail", stdin=[later])
-        self.assertEqual(self.run_asks("list")["count"], 1)
+        self.assertEqual([a["link"] for a in self.run_asks("list")["asks"]], ["new"])
 
     def test_first_sync_asks_stay_marked_backlog(self) -> None:
         self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
         self.run_asks("synced", "mail", "2026-12-28T12:00:00Z")
-        self.run_asks("ingest", "mail", stdin=[message("b", REVIEW)])
+        nudge = {"same_as": 1, "quote": "any news?"}
+        slow = [message("b", REVIEW), message("c", nudge)]
+        self.run_asks("ingest", "mail", stdin=slow)
+        self.run_asks("ingest", "mail", stdin=[{**message("d", REVIEW), "sent": LATER}])
         asks = self.run_asks("list")["asks"]
-        self.assertEqual([a["backlog"] for a in asks], [1, 0])
+        self.assertEqual([a["backlog"] for a in asks], [1, 1, 0])
 
     def test_unfinished_ingest_does_not_block_others(self) -> None:
         env = {**os.environ, "XDG_STATE_HOME": self._state.name}

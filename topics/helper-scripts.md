@@ -1443,8 +1443,10 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
 - `asks ingest SOURCE < batch.json` — record judged messages and their asks in
   one transaction. A message already recorded is skipped with all its asks. A
   message must carry `asks`, `[]` when it asks nothing. An ask whose `thread`
-  matches an open ask joins it. `same_as` joins a named ask, reopens it when
-  the message was sent after it closed, and with `withdrawn` drops it.
+  matches an open ask, or one closed after the message was sent, joins it.
+  `same_as` joins a named ask, and with `withdrawn` drops it. When messages
+  are ingested out of order, their sent times decide: only a message sent after
+  an ask closed reopens it, and a withdrawal older than a renewal is ignored.
 - `asks synced SOURCE THROUGH` — advance the source's mark; it never moves back.
 - `asks list [--all] [--project P]`, `asks show ID` — open asks, oldest first;
   one ask with its messages and history.
@@ -1455,12 +1457,13 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
 **Post-conditions**:
 - At most one worker obtains a claim. `claim` exits 5 while any claim stands,
   even this session's, since subagents share its id; `--takeover` succeeds only
-  against the claim number it names. `release`, `resolve` and `drop` exit 5
-  when another session holds the claim. The session is `AGENTCTL_SESSION_ID`,
+  against the claim number it names. On a claimed ask, `note`, `release`,
+  `resolve` and `drop` exit 5 unless `--claim` gives the number in force. The
+  recorded session is `AGENTCTL_SESSION_ID`,
   else `CLAUDE_CODE_SESSION_ID`.
 - Closed asks are kept and stay closed when their message is read again.
-- Asks from a source's first sync are marked `backlog` until a later message
-  repeats them, so an interrupted first sync keeps the mark.
+- Asks sent before a source's first sync completed are marked `backlog`,
+  whenever they are ingested, until a later message repeats them.
 - The database is `${XDG_STATE_HOME:-~/.local/state}/agents/asks/asks.db`,
   readable only by its owner. It quotes private mail; keep it out of git.
 

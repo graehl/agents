@@ -25,8 +25,8 @@ cannot place, whatever its arguments say.
 | `#id ...` | step 5 for those asks |
 
 Step 5 in an unattended run is limited to *Unattended* below. The one
-exception is a loop or schedule command the user typed with `act` in it, which
-counts as attended.
+exception is a `/loop` command the user typed with `act` in it, which counts as
+attended.
 
 Asks marked `(backlog)` came from a source's first sync and may have been
 settled in person. Act on one only in an attended run that names its `#id`.
@@ -119,9 +119,14 @@ For each ask you act on:
    session's own: leave it, unless this same run made that claim. To recover a
    dead run's claim, see `asks show <id>`. If its history has a `sending` note,
    look at the destination it names, not only the ask's thread. When it is
-   clear that nothing was sent, `claim <id> --takeover <claim> --why "<what you
-   checked>"`; when it is not clear, leave the claim and tell the user.
-2. Read the thread again. If it has been answered or withdrawn, close the ask.
+   clear whether it was sent, `claim <id> --takeover <claim> --why "<what you
+   checked>"`, then resolve it if it was, or continue if not. When it is not
+   clear, leave the claim and tell the user.
+
+   A claim prints its number. Pass `--claim <number>` to `note`, `resolve`,
+   `drop` and `release`; exit 5 from any of them means you lost it, so stop.
+2. The ask's `link` is its newest message; reply there. Read that thread again.
+   If it has been answered or withdrawn, close the ask.
 3. `asks note <id> "sending <what> to <where>"`, act, then at once
    `asks note <id> "sent <link>"`. If the call fails without a clear refusal,
    look at the destination. If the message is there, note it. If not, it may

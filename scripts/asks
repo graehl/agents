@@ -83,7 +83,11 @@ CREATE TABLE events (
   action TEXT NOT NULL,
   note TEXT
 );
-CREATE TABLE synced (source TEXT PRIMARY KEY, through TEXT NOT NULL);
+CREATE TABLE synced (
+  source TEXT PRIMARY KEY,
+  first_through TEXT NOT NULL,
+  through TEXT NOT NULL
+);
 """
 
 
@@ -239,17 +243,45 @@ def read_batch() -> list[Any]:
     return messages
 
 
+def latest_message_time(db: sqlite3.Connection, ask_id: int) -> str:
+    return db.execute(
+        "SELECT max(m.sent) FROM messages m JOIN ask_messages a USING (source, key)"
+        " WHERE a.ask_id = ?",
+        (ask_id,),
+    ).fetchone()[0]
+
+
 def repeat_ask(
-    db: sqlite3.Connection, ask_id: int, sent: str, note: str, *, fresh: bool
+    db: sqlite3.Connection,
+    ask_id: int,
+    sent: str,
+    note: str,
+    link: str | None,
+    *,
+    backlog: bool,
 ) -> None:
-    """A later message about a known ask; one sent after it closed reopens it."""
+    """A further message about a known ask. Its sent time, not when it is
+    ingested, decides whether it renews the ask or is already dealt with."""
     ask = get_ask(db, ask_id)
     log_event(db, ask_id, "repeated", note)
-    if fresh:
+    if not backlog:
         db.execute("UPDATE asks SET backlog = 0 WHERE id = ?", (ask_id,))
+    if link and sent > latest_message_time(db, ask_id):
+        db.execute("UPDATE asks SET link = ? WHERE id = ?", (link, ask_id))
     if ask["status"] != "open" and sent > ask["closed_at"]:
         set_open(db, ask_id)
         log_event(db, ask_id, "reopened", "by a later message")
+
+
+def ask_for_thread(db: sqlite3.Connection, thread: str | None, sent: str) -> int | None:
+    """The ask a notice about `thread` belongs to: the open one, else one closed
+    after the notice was sent."""
+    row = db.execute(
+        "SELECT id FROM asks WHERE thread = ? AND (status = 'open' OR closed_at >= ?)"
+        " ORDER BY status = 'open' DESC, closed_at LIMIT 1",
+        (thread, sent),
+    ).fetchone()
+    return row["id"] if row else None
 
 
 def set_open(db: sqlite3.Connection, ask_id: int) -> None:
@@ -271,8 +303,8 @@ def set_closed(db: sqlite3.Connection, ask_id: int, status: str, outcome: str) -
 
 def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
     """Record judged messages and the asks in them; known messages are skipped whole."""
-    first_sync = not db.execute(
-        "SELECT 1 FROM synced WHERE source = ?", (args.source,)
+    first = db.execute(
+        "SELECT first_through FROM synced WHERE source = ?", (args.source,)
     ).fetchone()
     recorded, skipped, new_asks, repeated, withdrawn = 0, 0, [], [], []
     for index, message in enumerate(args.batch):
@@ -292,6 +324,7 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
             skipped += 1
             continue
         recorded += 1
+        backlog = first is None or sent <= first["first_through"]
         for ask_index, ask in enumerate(message["asks"]):
             spot = f"{where} ask {ask_index}"
             repeats = isinstance(ask, dict) and ask.get("same_as") is not None
@@ -299,18 +332,20 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
             quote = required_text(ask, "quote", spot)
             link = optional_text(ask, "link", spot)
             thread = optional_text(ask, "thread", spot)
-            known = db.execute(
-                "SELECT id FROM asks WHERE thread = ? AND status = 'open'", (thread,)
-            ).fetchone()
-            if repeats or known:
-                ask_id = get_ask(db, ask["same_as"] if repeats else known["id"])["id"]
+            withdraws = ask.get("withdrawn", False)
+            if not isinstance(withdraws, bool):
+                die(f"{spot}: 'withdrawn' must be true or false", ExitCode.DATA)
+            known = ask["same_as"] if repeats else ask_for_thread(db, thread, sent)
+            if known is not None:
+                ask_id = get_ask(db, known)["id"]
                 note = " ".join(filter(None, (f"{sender}: {quote}", link)))
-                if ask.get("withdrawn"):
-                    if get_ask(db, ask_id)["status"] == "open":
+                if withdraws:
+                    renewed = latest_message_time(db, ask_id) > sent
+                    if get_ask(db, ask_id)["status"] == "open" and not renewed:
                         set_closed(db, ask_id, "dropped", f"withdrawn by {note}")
                     withdrawn.append(ask_id)
                 else:
-                    repeat_ask(db, ask_id, sent, note, fresh=not first_sync)
+                    repeat_ask(db, ask_id, sent, note, link, backlog=backlog)
                     repeated.append(ask_id)
             else:
                 ask_id = db.execute(
@@ -326,7 +361,7 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
                         link,
                         optional_text(ask, "project", spot),
                         thread,
-                        first_sync,
+                        backlog,
                     ),
                 ).lastrowid
                 new_asks.append(ask_id)
@@ -354,9 +389,9 @@ def verb_synced(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
     if through > utc_iso():
         die(f"synced time is in the future: {through}", ExitCode.DATA)
     db.execute(
-        "INSERT INTO synced VALUES (?, ?) ON CONFLICT (source)"
+        "INSERT INTO synced VALUES (?, ?, ?) ON CONFLICT (source)"
         " DO UPDATE SET through = max(through, excluded.through)",
-        (args.source, through),
+        (args.source, through, through),
     )
     mark = db.execute(
         "SELECT through FROM synced WHERE source = ?", (args.source,)
@@ -415,12 +450,13 @@ def verb_show(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, st
     return ask, "\n".join(lines)
 
 
-def refuse_peer_claim(ask: dict[str, Any]) -> None:
-    if ask["claimed_by"] and ask["claimed_by"] != session_id():
+def require_claim(ask: dict[str, Any], cited: int | None) -> None:
+    """A claimed ask changes only for whoever cites the claim now in force."""
+    if ask["claim"] != cited:
         die(
-            f"Ask #{ask['id']} is claimed by another session",
+            f"Ask #{ask['id']} is under claim {ask['claim']}, not {cited}",
             ExitCode.CONFLICT,
-            detail={"claimed_by": ask["claimed_by"], "claimed_at": ask["claimed_at"]},
+            detail={k: ask[k] for k in ("claim", "claimed_by", "claimed_at")},
         )
 
 
@@ -437,16 +473,7 @@ def updated(db: sqlite3.Connection, ask_id: int) -> tuple[Any, str]:
 def verb_claim(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
     ask = get_ask(db, args.id)
     require_open(ask)
-    # Held even by this session means held: its subagents share the session id.
-    if ask["claim"] != args.takeover:
-        die(
-            f"Ask #{ask['id']} is held under claim {ask['claim']}",
-            ExitCode.CONFLICT,
-            detail={
-                **{k: ask[k] for k in ("claim", "claimed_by", "claimed_at")},
-                "this_session": ask["claimed_by"] == session_id(),
-            },
-        )
+    require_claim(ask, args.takeover)
     if args.takeover and not args.why:
         die("--takeover needs --why", ExitCode.USAGE)
     claim = log_event(db, args.id, "claimed", args.why)
@@ -458,7 +485,7 @@ def verb_claim(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, s
 
 
 def verb_note(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
-    get_ask(db, args.id)
+    require_claim(get_ask(db, args.id), args.claim)
     log_event(db, args.id, "note", args.text_note)
     return updated(db, args.id)
 
@@ -479,7 +506,7 @@ def verb_edit(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, st
 
 
 def verb_release(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
-    refuse_peer_claim(get_ask(db, args.id))
+    require_claim(get_ask(db, args.id), args.claim)
     db.execute(
         "UPDATE asks SET claim = NULL, claimed_by = NULL, claimed_at = NULL"
         " WHERE id = ?",
@@ -492,7 +519,7 @@ def verb_release(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any,
 def verb_close(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
     ask = get_ask(db, args.id)
     require_open(ask)
-    refuse_peer_claim(ask)
+    require_claim(ask, args.claim)
     set_closed(db, args.id, args.status, args.outcome)
     return updated(db, args.id)
 
@@ -530,6 +557,11 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=summary, description=summary)
         p.set_defaults(func=func)
         return p
+
+    def add_claim(p: argparse.ArgumentParser) -> None:
+        p.add_argument(
+            "--claim", type=int, help="The claim you hold; required on a claimed ask"
+        )
 
     p = add("window", verb_window, "Show the span to fetch and messages already judged")
     p.add_argument("source", choices=SOURCES)
@@ -575,6 +607,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("id", type=int)
     p.add_argument("text_note", metavar="text", type=nonempty)
+    add_claim(p)
     p = add("edit", verb_edit, "Correct an ask's summary, ticket or project")
     p.add_argument("id", type=int)
     p.add_argument("--what", type=nonempty)
@@ -596,6 +629,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("id", type=int)
         p.add_argument("outcome", type=nonempty)
         p.set_defaults(status=status)
+        if func is not verb_reopen:
+            add_claim(p)
 
     for p in sub.choices.values():
         add_standard_args(p)
