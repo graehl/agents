@@ -34,6 +34,15 @@ class Workspace:
             **stdin,
         )
 
+    def run_range(self, revisions: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), revisions],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
     def git(self, *args: str) -> subprocess.CompletedProcess:
         env = {
             **os.environ,
@@ -77,7 +86,35 @@ def test_long_subject_warns_without_relaxing_attribution_ban():
         _assert("aim for <=65" in res.stderr, res.stderr)
         res = ws.run(message + "\nCo-Authored-By: Example\n")
         _assert(res.returncode == 1, "attribution must still fail")
-        _assert("Co-Authored-By disallowed" in res.stderr, res.stderr)
+        _assert("AI attribution disallowed" in res.stderr, res.stderr)
+    finally:
+        ws.cleanup()
+
+
+def test_ai_attribution_is_rejected_in_drafts_and_ranges():
+    ws = Workspace()
+    try:
+        _assert(ws.git("init").returncode == 0)
+        credit = "plain subject\n\nContributing-model: opus-5.6\n"
+        extract = "extract\n\nGenerated with marker-pdf 1.2\n"
+        for clean in (credit, extract):
+            _assert(ws.run(clean).returncode == 0, clean)
+            ws.git("commit", "--allow-empty", "-m", clean)
+        res = ws.run_range("HEAD~1..HEAD")
+        _assert(res.returncode == 0, res.stderr)
+        for marked in (
+            "tidy the parser ✨\n",
+            "🤖 tidy\n",
+            "tidy\n\nGenerated with [X](https://x.invalid)\n",
+            "tidy\n\nCo-Authored-By: X <x@example.invalid>\n",
+        ):
+            _assert(ws.run(marked).returncode == 1, marked)
+            _assert(ws.git("commit", "--allow-empty", "-m", marked).returncode == 0)
+            res = ws.run_range("HEAD~1..HEAD")
+            _assert(res.returncode == 1, marked)
+            sha = ws.git("rev-parse", "HEAD").stdout.strip()
+            _assert(sha in res.stderr, res.stderr)
+        _assert(ws.run_range("no-such-ref..HEAD").returncode == 2)
     finally:
         ws.cleanup()
 

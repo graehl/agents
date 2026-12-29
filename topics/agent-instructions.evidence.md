@@ -7801,3 +7801,24 @@ Contributing-model: opus-5.6
   anywhere in a message, since they often end a subject; the scripts had
   matched 🤖 only at the start of a line. File contents are not scanned.
 - **Status** — `endorsed`.
+
+## 2026-12-29 — hooks and the commit linter are governance
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — graehl: "those bans should be part of a commit
+  msg lint flow whose warnings are treated as authoritative i.e. do-comply",
+  to save the tokens of spelling them out; and on hooks, "if they're there i
+  intend them to be governance". The old text barred only `--no-verify`, not
+  editing, removing or loosening a hook.
+- **Finding** — of ten of his clones checked, five had no pre-push hook, so
+  the push check alone left gaps.
+- **Change** — `commit-msg-lint` rejects the attribution markers in drafts and,
+  given a range, in outgoing commits; that call replaces the pattern in
+  `AGENTS.global.md`, `AGENTS/change-delivery.md` and `topics/commits.md`. The
+  hook sentence now also bars disabling, removing or loosening, unless he asks.
+  It allows `--no-verify` on local progress commits ("i would not prohibit
+  that. just needs to stop pushing"), which the old text forbade.
+  The bare `noreply@` pattern is gone from the scan: the hook checks author
+  identity, and in message text it only ever marked a co-author trailer.
+- **Status** — `endorsed`.

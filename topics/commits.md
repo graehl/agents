@@ -317,7 +317,7 @@ move your work to a separate worktree.
 ## Attribution strip by SHA
 
 When the `[no-attrib]` scan (`AGENTS.global.md § Big-effect command gate`)
-flags commits, strip by the exact SHAs the scan's `%H` column names —
+flags commits, strip by the exact SHAs the scan names —
 never a pattern sweep over every message in the range, which edits
 messages nobody flagged. A marked tip alone is a plain message-only
 amend. Anything deeper takes one filter pass over the range,
@@ -352,8 +352,7 @@ old=$(git rev-parse refs/original/refs/heads/<branch>) &&
     ! git merge-base --is-ancestor "$r" "$old" ||
       git merge-base --is-ancestor "$r" HEAD || exit 1
   done &&
-  ! git log --format=%B "$old"..HEAD | rg -iq \
-    'co-authored-by|generated with|noreply@|🤖|✨'
+  commit-msg-lint "$old"..HEAD
 } && echo STRIP-OK ||
   echo "STRIP-VERIFY FAILED: pre-rewrite HEAD was $old"
 ```

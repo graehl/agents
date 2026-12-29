@@ -9,6 +9,9 @@ stdout on success (exit 0). On violation, lists issues on stderr (exit 1).
 An empty piped draft, or no draft and no readable HEAD, exits 2.
 Subjects over 65 characters produce an advisory warning, not a failure.
 Literal backslash-n sequences are rejected anywhere in the message.
+AI attribution (co-author trailers, "generated with" banners, robot or sparkle
+emoji) is rejected too. `commit-msg-lint RANGE` checks only that, over every
+commit message in a git revision range: exit 0 clean, 1 found, 2 bad range.
 """
 
 from __future__ import annotations
@@ -21,6 +24,40 @@ import sys
 
 SUBJECT_AIM = 65
 BODY_MAX = 71
+# Same markers as scripts/pre-push-no-attrib, which stays a plain shell hook.
+ATTRIBUTION_RE = re.compile(
+    r"\bco-authored-by:|🤖|✨|^\s*generated with\s+"
+    r"(?:\[|(?:claude|codex|copilot|gemini|chatgpt|openai|cursor|aider)\b)",
+    re.IGNORECASE,
+)
+
+
+def attribution_issues(lines: list[str]) -> list[str]:
+    return [
+        f"line {n}: AI attribution disallowed, remove it: {line.strip()}"
+        for n, line in enumerate(lines, start=1)
+        if ATTRIBUTION_RE.search(line)
+    ]
+
+
+def lint_range(revisions: str) -> int:
+    """Check outgoing commit messages for AI attribution."""
+    res = subprocess.run(
+        ["git", "log", "-z", "--format=%H%n%B", "--end-of-options", revisions],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        print(f"commit-msg-lint: {res.stderr.strip()}", file=sys.stderr)
+        return 2
+    found = False
+    for record in filter(None, res.stdout.split("\0")):
+        sha, _, message = record.partition("\n")
+        for issue in attribution_issues(message.split("\n")):
+            found = True
+            print(f"commit-msg-lint: {sha} {issue}", file=sys.stderr)
+    return 1 if found else 0
 
 
 def head_message() -> str | None:
@@ -64,9 +101,7 @@ def lint(text: str) -> list[str]:
                 longest = max((len(t) for t in tokens), default=0)
                 if longest <= BODY_MAX:
                     issues.append(f"line {n}: {len(line)} > {BODY_MAX} cols")
-            if re.search(r"\bCo-Authored-By:", line, re.IGNORECASE):
-                issues.append(f"line {n}: Co-Authored-By disallowed")
-    return issues
+    return issues + attribution_issues(lines)
 
 
 def stdin_carries_a_draft() -> bool:
@@ -85,6 +120,11 @@ def stdin_carries_a_draft() -> bool:
 
 
 def main() -> int:
+    if len(sys.argv) > 2 or sys.argv[1:2] and sys.argv[1].startswith("-"):
+        print("usage: commit-msg-lint [RANGE] [< draft]", file=sys.stderr)
+        return 2
+    if len(sys.argv) == 2:
+        return lint_range(sys.argv[1])
     text = sys.stdin.read() if stdin_carries_a_draft() else ""
     if not text.strip() and stdin_carries_a_draft():
         print(

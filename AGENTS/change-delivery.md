@@ -56,22 +56,19 @@ message argument the publish command takes — for AI-attribution
 markers before running it:
 
 ```bash
-git log --format='%H %B' @{u}..HEAD |
-  rg -i 'co-authored-by|generated with|noreply@|🤖|✨'
+commit-msg-lint @{u}..HEAD
 ```
 
 These shapes cover the trailers and banners agent harnesses inject
 (Claude, Copilot, Codex, Gemini, …) without matching vendor names in
 ordinary prose — and without matching the mandated
 `Contributing-model:` trailer (§ Commits), which is sanctioned
-provenance and is never stripped. No match (rg exits 1) satisfies
-the check. Inspect
-each hit — prose merely mentioning a marker passes. Every real
-marker is stripped before the push proceeds — every
+provenance and is never stripped. Exit 0 satisfies the
+check. Every hit is stripped before the push proceeds — every
 `Co-Authored-By:` trailer regardless of the author it names, and
 every generated-with banner. Stripping is mandatory, not a
 keep-or-strip decision to escalate. Strip by the exact SHA the
-scan's `%H` column names — amend a marked tip; for a deeper commit
+scan names — amend a marked tip; for a deeper commit
 use the SHA-targeted message filter in `topics/commits.md` — never a
 blind pattern sweep over the range, and run the whole chain under
 the rewrite lock (§ Amends). A marker discovered on already-pushed
