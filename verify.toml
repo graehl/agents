@@ -1,6 +1,7 @@
 # Checks run by `scripts/verify` (see topics/verify.md).
 
 # Standalone test scripts: each runs its own tests and exits nonzero on failure.
+# A file without a `__main__` runner tests nothing here; list it under pytest.
 [[check]]
 each = "tests/test_*.py"
 run = "python3 {path}"
@@ -11,6 +12,14 @@ exclude = [
   "tests/test_qmd_build.py",
   "tests/test_term_hints.py",
   "tests/test_related_work.py",
+  "tests/test_agentctl_ya_waits.py",
+  "tests/test_boot_telemetry.py",
+  "tests/test_corpus_watch.py",
+  "tests/test_gate.py",
+  "tests/test_latex_table_widths.py",
+  "tests/test_people.py",
+  "tests/test_session_index.py",
+  "tests/test_talk.py",
 ]
 
 # scripts/related-work requires PyYAML, which the system Python may lack; the
@@ -23,7 +32,20 @@ requires = ["uv"]
 # Tests written for pytest; the repo root must be importable.
 [[check]]
 name = "pytest"
-run = "PYTHONPATH=. pytest -q -p no:cacheprovider tests/test_document_annotation.py tests/test_document_annotation_chat.py tests/unit"
+run = "PYTHONPATH=. pytest -q -p no:cacheprovider tests/test_document_annotation.py tests/test_document_annotation_chat.py tests/test_boot_telemetry.py tests/test_corpus_watch.py tests/test_gate.py tests/test_latex_table_widths.py tests/test_people.py tests/test_session_index.py tests/unit"
+requires = ["pytest"]
+
+# About 40 seconds of real waits; its own check so it runs beside the others.
+[[check]]
+name = "test_agentctl_ya_waits"
+run = "PYTHONPATH=. pytest -q -p no:cacheprovider tests/test_agentctl_ya_waits.py"
+requires = ["pytest"]
+
+# About 100 seconds: drives rendered talks in a real browser.
+[[check]]
+name = "test_talk"
+run = "PYTHONPATH=. pytest -q -p no:cacheprovider tests/test_talk.py"
+tier = "deep"
 requires = ["pytest"]
 
 # About two minutes: real subprocesses, waits, and lock races.
