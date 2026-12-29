@@ -129,8 +129,8 @@ needed.
 
 - **Daily share:** at most 15% of a route's 7-day allowance in any 24 hours,
   summed over all annotation on it. **In the last 24 hours before the weekly
-  reset**, annotation may instead run up to the reserve, since the rest would
-  expire.
+  reset**, annotation may instead run up to the reserve (on Copilot, which has
+  none, to the full allowance), since the rest would expire.
 - **Reserve:** stop or wait when the 5-hour or the 7-day window reaches 90%
   used, leaving 10% for the user. **Copilot is exempt from the reserve.**
 - A limit applies to each window the route reports. Read usage and reset times
