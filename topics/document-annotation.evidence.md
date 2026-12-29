@@ -144,3 +144,16 @@
   and 25 seconds after start: the subscription row's flags without it,
   8 servers; with it, 0; `--bare`, 0. The `init` message said 0 in every case,
   because connectors attach later.
+
+## 2026-12-29: one usage limit for every subscription route
+
+Contributing-model: opus-5.6
+
+- **User direction:** promote the `agy` rule (15% of the week per day) to every
+  route, with the ceiling at 90% rather than 95% of the 5-hour and 7-day
+  windows, "reserving 10% remaining for us", and Copilot exempt from the reserve.
+- **Replaced in draft:** a ban on unrequested Luna annotation for PII with
+  50% weekly and 40% 5-hour caps, and an uncapped exception for speech judging.
+  PII work was inactive, so neither was needed.
+- **Agent's reading:** "no separate permission" was the `agy` wording; it now
+  covers every subscription route. API-key billing is outside this section.

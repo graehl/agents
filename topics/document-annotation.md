@@ -121,28 +121,37 @@ pointing the client at a local dummy server, as
 only documented settings and judge by billed tokens; never send a request that
 asks about its instructions.
 
-## `agy` annotation: allowed, with a daily share
+## Subscription annotation limits
 
-Annotation through `agy`, listening to audio included, needs no separate
-permission (graehl, 2026-12-27). These limits hold in every case:
+These cover annotation and judging on every subscription route, for all models
+and projects (graehl, 2026-12-29). Within them no separate permission is
+needed.
 
-- **At most 15% of the 7-day Gemini allowance in any 24 hours**, summed over all
-  `agy` annotation. **In the last 24 hours before the weekly reset**, annotation
-  may instead use everything down to the last 5%, since the rest would expire.
+- **Daily share:** at most 15% of a route's 7-day allowance in any 24 hours,
+  summed over all annotation on it. **In the last 24 hours before the weekly
+  reset**, annotation may instead run up to the reserve, since the rest would
+  expire.
+- **Reserve:** stop or wait when the 5-hour or the 7-day window reaches 90%
+  used, leaving 10% for the user. **Copilot is exempt from the reserve.**
+- A limit applies to each window the route reports. Read usage and reset times
+  before starting and during the run, with `ya-v0 usage --text` where it covers
+  the route. If a window can't be read, estimate from recorded token use; don't
+  assume there is room.
+- Note the figures at launch in the run record, estimate a large batch from its
+  first sessions, and have the driver stop or wait before a limit. Other work
+  moves the same figures, so a rise is an upper bound.
+
+### `agy` annotation
+
+Listening to audio through `agy` is included (graehl, 2026-12-27). The limits
+above apply to the Gemini allowance, and also:
+
 - **Two sessions at once** per driver unless the user allows more; up to four in
   those last 24 hours. **Never more than 32 `agy` sessions in total**, over all
   drivers and hosts.
 
-Read the weekly figure and its reset time before starting and during the run:
-
-```bash
-ya-v0 usage --provider antigravity --text   # the Gemini 168h line
-```
-
-YA renews the figure while `agy` sessions run in YA. Note it at launch in the
-run record, estimate a large batch from its first sessions, and have the driver
-stop or wait before the limit. Unrelated `agy` work moves the same figure, so a
-rise is an upper bound.
+Read the weekly figure with `ya-v0 usage --provider antigravity --text` (the
+Gemini 168h line). YA renews it while `agy` sessions run in YA.
 
 ## Rendered-prompt boundary convention
 
