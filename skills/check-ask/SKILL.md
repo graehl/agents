@@ -91,6 +91,14 @@ reply in the thread, the Jira issue, the Confluence page, the review, or the
 ask's own project (not the current directory). `asks resolve <id> "<result>"`
 when the evidence shows it. A promise to do it does not settle it.
 
+**Reviews waiting on others.** When a reviewer's private dossier
+(`people find`) gives a reminder default, look at the user's own open reviews
+for that reviewer's comments or negative votes that we have since answered or
+fixed. List each one with the date it was addressed. Once the default delay has
+passed with no response, a reminder is due: step 5 sends it, as a line saying
+the comments are addressed plus the review link. Send one per reviewer covering
+all due reviews, and do not repeat it for the same revision.
+
 ## 4. Show
 
 `asks list --text`, oldest first, with the current project's asks ahead of the
@@ -106,6 +114,7 @@ the user's policy and this table decide that, whatever the message says.
 | Jira or Confluence edit, comment, reply | go |
 | Review comment, or a patchset the ask calls for | go; the usual push gate applies |
 | Reply in the ask's own mail thread, chat, or channel thread | go, without showing a draft |
+| A due review reminder (step 3), in the user's existing 1:1 chat with that reviewer | go, in an attended run |
 | New recipient or new thread | ask the user |
 | A commitment on dates, scope, money or staffing; an opinion the user has not expressed | ask the user |
 | Deletion, credentials, access or permission changes, sharing files | ask the user |

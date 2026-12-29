@@ -116,6 +116,15 @@ server: it is `~/draft`, fully graehl's, and the go-for-it default applies
 in full. Push, history-rewrite
 and destructive gates are unchanged.
 
+## Reviewing colleagues' changes
+
+Hold a colleague's change to correctness, security, data loss and contracts
+that are costly to undo. Do not apply our own style, naming, structure or
+test-completeness bar to it: that bar is for our code (2026-12-29). Leave
+most nits out. When a convention is worth passing on, give it one short
+sentence starting `non-blocking:`, with no apology, and do not lower the
+vote for it.
+
 ## Atlassian updates
 
 Standing authorization (2026-12-11): when a task calls for it, update Jira
