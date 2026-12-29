@@ -7822,3 +7822,19 @@ Contributing-model: opus-5.6
   The bare `noreply@` pattern is gone from the scan: the hook checks author
   identity, and in message text it only ever marked a co-author trailer.
 - **Status** — `endorsed`.
+
+
+## 2026-12-29 — the end of the turn closes a `[YA-DONE]` block
+
+Contributing-model: opus-5.6
+
+- **Trigger (user-directed)** — graehl saw a worker end with a bare
+  `[YA-DONE scope=all]`, which YA neither showed as done nor told its boss.
+  "we can state that turn end closes the tag."
+- **Evidence** — of 351 markers in two weeks of Claude and Codex transcripts,
+  349 were complete blocks. The bare one followed a delegating prompt that
+  said only: End with `[YA-DONE scope=all]`.
+- **Change** — the format line says the end of the turn also closes the block.
+  YA accepts that form, with or without a summary, when the marker starts a
+  paragraph.
+- **Status** — `assumed`.
