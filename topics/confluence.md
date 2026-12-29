@@ -40,6 +40,12 @@ speaks Confluence Cloud XHTML storage format.
 
 ## Comments
 
+`~/bin/confluence activity --after <TIME>` lists what other people did on
+every page the account created or edited: each comment, and one row per person
+and page for edits. It leaves out edits saved as minor, made by an app, or whose
+version message says a tool made them (`automated`, `auto-sync`, `bot`, or a
+closing `sync)`). Give scheduled writers such a message.
+
 `~/bin/confluence comments <PAGE_ID>` lists a page's footer and inline
 comments with their reply threads (`id`, `kind`, `parent`, author account id,
 plain text). To answer one, post storage-format HTML under it:

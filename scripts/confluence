@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from base64 import b64encode
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import unescape
 from itertools import islice
 from pathlib import Path
@@ -50,6 +50,11 @@ SITE_VARS = ("CONFLUENCE_SITE",)
 EMAIL_VARS = ("CONFLUENCE_EMAIL",)
 BACKUP_ROOT = Path(
     os.environ.get("CONFLUENCE_BACKUP_DIR", Path.home() / ".cache/confluence-backups")
+)
+# Words in a version message that mark an edit as made by a tool, not a person.
+AUTOMATED_EDIT = re.compile(
+    r"\b(?:automated|automatic(?:ally)?|auto-?\w*(?:sync|update|publish)\w*|bot)\b|\bsync\)",
+    re.IGNORECASE,
 )
 CAPABILITIES = ("complete", "+toon")
 EXIT_CODES = {
@@ -293,6 +298,104 @@ def cmd_search(args) -> dict:
     }
 
 
+def _cql(args, cql: str, expand: str = "") -> Iterator[dict]:
+    """Every result of a CQL search."""
+    query = urllib.parse.urlencode({"cql": cql, "limit": 100, "expand": expand})
+    path = f"/rest/api/search?{query}"
+    while path:
+        page = _request(args, "GET", path)
+        yield from page.get("results", [])
+        path = (page.get("_links") or {}).get("next") or ""
+
+
+def _when(stamp: str) -> datetime:
+    """An API or command-line time; one without a zone is UTC."""
+    moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _others_edits(args, page: dict, after: datetime, me: str) -> Iterator[dict]:
+    """One row per other person who edited a page, however often they saved.
+
+    An edit is left out when its author marked it minor ("don't notify
+    watchers") or its message says a tool made it.
+    """
+    by_author: dict[str, list[dict]] = {}
+    for version in _paged(args, f"/api/v2/pages/{page['id']}/versions?limit=50", 1000):
+        if _when(version["createdAt"]) <= after:
+            break  # newest first
+        automated = AUTOMATED_EDIT.search(version.get("message") or "")
+        if version["authorId"] != me and not version.get("minorEdit") and not automated:
+            by_author.setdefault(version["authorId"], []).append(version)
+    for author, versions in by_author.items():
+        person = _request(args, "GET", f"/rest/api/user?accountId={author}")
+        if person.get("accountType") == "app":
+            continue
+        last = versions[0]
+        messages = dict.fromkeys(filter(None, (v.get("message") for v in versions)))
+        yield {
+            "key": f"page/{page['id']}/v{last['number']}",
+            "kind": "edits",
+            "at": last["createdAt"],
+            "by": person.get("displayName") or author,
+            "page": page["title"],
+            "count": len(versions),
+            "text": "; ".join(messages),
+            "link": f"{args.site.rstrip('/')}/pages/viewpage.action?pageId={page['id']}",
+        }
+
+
+def cmd_activity(args) -> dict:
+    """What others did on every page the account created or edited."""
+    try:
+        after = _when(args.after)
+    except ValueError:
+        acli.die(f"not an ISO-8601 time: {args.after!r}", acli.ExitCode.USAGE)
+    me = _request(args, "GET", "/rest/api/user/current")["accountId"]
+    # CQL reads a date in the account's time zone, so ask for a day more and
+    # compare exact times here.
+    day = (after - timedelta(days=1)).strftime("%Y-%m-%d")
+    pages = {
+        hit["content"]["id"]: hit["content"]
+        for hit in _cql(
+            args, "type in (page, blogpost) and contributor = currentUser()"
+        )
+    }
+    changed = _cql(
+        args,
+        f'type = page and contributor = currentUser() and lastmodified >= "{day}"',
+    )
+    rows = [
+        row for hit in changed for row in _others_edits(args, hit["content"], after, me)
+    ]
+    for hit in _cql(
+        args,
+        f'type = comment and created >= "{day}" and creator != currentUser()',
+        "content.history,content.container,content.body.storage",
+    ):
+        comment = hit["content"]
+        page, history = comment.get("container") or {}, comment["history"]
+        if page.get("id") not in pages or _when(history["createdDate"]) <= after:
+            continue
+        rows.append(
+            {
+                "key": f"comment/{comment['id']}",
+                "kind": "comment",
+                "at": history["createdDate"],
+                "by": history["createdBy"].get("displayName") or "",
+                "page": page["title"],
+                "count": 1,
+                "text": _plain(comment["body"]["storage"]["value"]),
+                "link": args.site.rstrip("/") + comment["_links"]["webui"],
+            }
+        )
+    return {
+        "name": "activity",
+        "columns": ["key", "kind", "at", "by", "page", "count", "text", "link"],
+        "rows": sorted(rows, key=lambda row: _when(row["at"])),
+    }
+
+
 def cmd_put(args) -> dict:
     new_body = (
         sys.stdin.read()
@@ -362,7 +465,10 @@ def cmd_create(args) -> dict:
                 f"child page {args.title!r} already exists under {args.parent} "
                 f"(id {child.get('id')})",
                 acli.ExitCode.CONFLICT,
-                detail={"existing_id": str(child.get("id")), "title": child.get("title")},
+                detail={
+                    "existing_id": str(child.get("id")),
+                    "title": child.get("title"),
+                },
             )
 
     result = {
@@ -477,7 +583,7 @@ def cmd_restore(args) -> dict:
 
 # --- wiring ---------------------------------------------------------------
 
-TABLE_VERBS = {"children", "versions", "search", "comments"}
+TABLE_VERBS = {"children", "versions", "search", "comments", "activity"}
 
 
 def build_parser():
@@ -530,6 +636,14 @@ def build_parser():
         sub = subs.add_parser(verb, help=help_text)
         sub.add_argument("page_id")
         sub.add_argument("--limit", type=int, default=100)
+
+    activity = subs.add_parser(
+        "activity",
+        help="List others' comments and edits on every page you created or edited, "
+        "oldest first; one row per person and page for edits, without minor or "
+        "automated ones.",
+    )
+    activity.add_argument("--after", required=True, help="ISO-8601 time to list from.")
 
     comments = subs.add_parser(
         "comments",
@@ -623,6 +737,7 @@ def build_parser():
         create,
         restore,
         search,
+        activity,
         comments,
         reply,
         *[subs.choices[v] for v in ("children", "versions", "whoami")],

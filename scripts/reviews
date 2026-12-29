@@ -1564,6 +1564,118 @@ def cmd_watch(cfg: Config, args) -> tuple[Any, str]:
     return value, "\n".join([f"{unit}: {active}", *tail])
 
 
+# ----------------------------------------------------------------- inbox ---
+
+NOTIFIED_TYPES = {"Issue", "PullRequest"}  # the ones whose events can be read
+
+
+def running_watch_roots() -> list[Path]:
+    """Projects whose `watch` unit is running now: its session hears of new
+    activity there without anyone else reporting it."""
+    try:
+        shown = run(
+            [
+                *("systemctl", "--user", "show", "--state=running"),
+                *("-p", "ExecStart", "reviews-watch-*.service"),
+            ]
+        )
+    except Refused:
+        return []  # no user manager here, so nothing is watching
+    return sorted({Path(m) for m in re.findall(r"--root (\S+) watch run", shown)})
+
+
+def tracked_threads(roots: list[Path]) -> dict[str, ChangeFile]:
+    """`owner/repo#N` -> its file, over the watched GitHub projects."""
+    found: dict[str, ChangeFile] = {}
+    for root in roots:
+        try:
+            cfg = load_config(root)
+        except Refused:
+            continue
+        if cfg.kind != "github":
+            continue
+        for cf in tracked_files(cfg):
+            for cid in cf.ids if supported(cfg, cf.backend) else []:
+                repo, _, num = cid.rpartition("#")
+                found[f"{repo or cfg.backend['repo']}#{num}".lower()] = cf
+    return found
+
+
+def inbox_state(cf: ChangeFile | None, at: str) -> str:
+    """Whether a tracked thread's own file or watcher already covers an event."""
+    if cf is None:
+        return "new"
+    return "seen" if epoch(at) <= epoch(cf.seen) else "watched"
+
+
+def is_directed(event: dict[str, Any]) -> bool:
+    """Whether an event says something to the thread. A pushed commit, a mention
+    from elsewhere and the empty review GitHub wraps around inline comments do
+    not."""
+    if event["kind"] == "vote":
+        return event.get("text") != "COMMENTED"
+    if event["kind"] == "state":
+        return event.get("text") in {"closed", "reopened"}
+    return event["kind"] in {"message", "inline", "edit"}
+
+
+def inbox_rows(
+    note: dict[str, Any], after: str, me: str | None, tracked: dict[str, ChangeFile]
+) -> list[dict[str, Any]]:
+    """What other people did, after a time, in one notified thread."""
+    repo, subject = note["repository"]["full_name"], note["subject"]
+    base = {"thread": note["repository"]["html_url"], "subject": subject["title"]}
+    base["reason"] = note["reason"]
+    if subject["type"] not in NOTIFIED_TYPES or not subject.get("url"):
+        at = note["updated_at"]
+        what = {"at": at, "by": repo, "kind": subject["type"], "text": subject["title"]}
+        return [{"key": f"{note['id']}@{at}", "state": "new", **base, **what}]
+    num = subject["url"].rpartition("/")[2]
+    cfg = Config(Path(), "github", {"repo": repo}, None, None)
+    read = github_reviews if subject["type"] == "PullRequest" else github_issues
+    thread = read(cfg, [num])
+    shown, _ = split_quiet(new_events(thread, after))
+    base["thread"] = thread[0].url
+    cf = tracked.get(f"{repo}#{num}".lower())
+    return [
+        {
+            "key": f"{thread[0].url}#{e['kind']}@{e['at']}",
+            "state": inbox_state(cf, e["at"]),
+            **base,
+            **{k: e.get(k) for k in ("at", "by", "kind", "text")},
+            **({"tracked_in": str(cf.path)} if cf else {}),
+        }
+        for e in shown
+        if e.get("by") and e["by"] != me and is_directed(e)
+    ]
+
+
+def cmd_inbox(args) -> tuple[Any, str]:
+    """GitHub activity directed at the gh user, in every repository."""
+    try:
+        after = iso(parse_iso(args.after))
+    except ValueError as exc:
+        raise Refused(
+            f"not an ISO-8601 time: {args.after!r}", acli.ExitCode.USAGE
+        ) from exc
+    me = gh_login()
+    if me is None:
+        # Without it the user's own comments would be reported as someone else's.
+        raise Refused("cannot tell who the gh user is", acli.ExitCode.UNAVAILABLE)
+    notes = gh_pages(
+        f"notifications?all=true&participating=true&per_page=50&since={after}"
+    )
+    tracked = tracked_threads(running_watch_roots())
+    rows = [r for n in notes for r in inbox_rows(n, after, me, tracked)]
+    rows.sort(key=lambda r: r["at"])
+    lines = [
+        f"{r['state']:7} {r['at']} {r['by']} {r['kind']} {r['thread']} "
+        f"{_short(r['subject'], 70)}: {_short(str(r['text'] or ''), 300)}"
+        for r in rows
+    ]
+    return {"after": after, "events": rows}, "\n".join(lines) or "nothing new"
+
+
 def cmd_show(cfg: Config, args) -> tuple[Any, str]:
     try:
         cf = locate(cfg, args.change, ("open", "merged", "abandoned"))
@@ -1729,6 +1841,14 @@ def build_parser() -> acli.ArgumentParser:
     )
 
     p = sub.add_parser(
+        "inbox",
+        help="GitHub mentions, review requests and replies to you in every repository, "
+        "needing no project: `new`, `seen` (before a tracking file's Seen:) or "
+        "`watched` (a running watch reports it)",
+    )
+    p.add_argument("--after", required=True, help="ISO-8601 time to report from")
+
+    p = sub.add_parser(
         "show",
         help="live full state for a change, tracked or not (all reviews, all events)",
     )
@@ -1767,6 +1887,10 @@ def main() -> None:
     except ValueError as exc:
         acli.die(str(exc), acli.ExitCode.USAGE)
     try:
+        if args.verb == "inbox":
+            value, text = cmd_inbox(args)
+            acli.emit(value, fmt, text=text)
+            return
         cfg = load_config(project_root(args.root))
         handler = {
             "status": cmd_status,

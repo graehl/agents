@@ -34,7 +34,7 @@ from acli.args import (
     maybe_complete,
 )
 
-SOURCES = ("mail", "teams")
+SOURCES = ("mail", "teams", "github", "confluence")
 FIRST_SYNC = timedelta(days=7)
 DEFAULT_OVERLAP_SECONDS = 2 * 3600.0
 MAX_OVERLAP_SECONDS = 90 * 86400.0

@@ -410,6 +410,85 @@ def test_watch_skips_own_events_and_retries_undelivered_news():
     assert "bob message: why?" in sent[1] and "alice" not in sent[1]
 
 
+def _inbox_events():
+    def event(at, by, kind, text="hi"):
+        return {"at": at, "by": by, "kind": kind, "text": text}
+
+    return [
+        event("2026-12-01T00:00:00Z", "ann", "message", "too old"),
+        event("2026-12-11T00:00:00Z", "ann", "message", "handled"),
+        event("2026-12-13T00:00:00Z", "me", "message", "own"),
+        event("2026-12-13T00:00:00Z", "ann", "vote", "COMMENTED"),
+        event("2026-12-13T00:00:00Z", "ann", "vote", "CHANGES_REQUESTED: fix"),
+        event("2026-12-13T00:00:00Z", "ann", "revision", "commit abc"),
+        event("2026-12-13T00:00:00Z", "ann", "state", "referenced from issue #1"),
+        event("2026-12-14T00:00:00Z", "ann", "state", "closed"),
+        event("2026-12-14T00:00:00Z", "robot[bot]", "bot", "noise"),
+    ]
+
+
+def _inbox(tracked):
+    note = {
+        "id": "5",
+        "reason": "mention",
+        "updated_at": "2026-12-14T00:00:00Z",
+        "repository": {"full_name": "O/r", "html_url": "https://github.com/O/r"},
+        "subject": {
+            "type": "Issue",
+            "title": "T",
+            "url": "https://api.github.com/repos/O/r/issues/9",
+        },
+    }
+    thread = reviews.Review(
+        number="9",
+        branch="issue",
+        status="NEW",
+        url="https://github.com/O/r/issues/9",
+        subject="T",
+        created=None,
+        updated=None,
+        revision={},
+        ci=[],
+        human=[],
+        submittable={},
+        reviewers=[],
+        events=_inbox_events(),
+    )
+    original = reviews.github_issues
+    reviews.github_issues = lambda cfg, ids: [thread]
+    try:
+        rows = reviews.inbox_rows(note, "2026-12-10T00:00:00Z", "me", tracked)
+    finally:
+        reviews.github_issues = original
+    return [(r["state"], r["text"]) for r in rows]
+
+
+def test_inbox_keeps_only_what_others_said_since():
+    assert _inbox({}) == [
+        ("new", "handled"),
+        ("new", "CHANGES_REQUESTED: fix"),
+        ("new", "closed"),
+    ]
+
+
+def test_inbox_defers_to_the_tracking_file_and_its_watcher():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "reviews").mkdir()
+        (root / "reviews" / "config.toml").write_text(
+            '[backend]\nkind = "github"\nrepo = "o/r"\n'
+        )
+        (root / "reviews" / "t-issue9.md").write_text(
+            "# T\n\nChange: issue 9\nSeen: 2026-12-12T00:00:00Z\n"
+        )
+        tracked = reviews.tracked_threads([root, root / "no-config"])
+    assert _inbox(tracked) == [
+        ("seen", "handled"),
+        ("watched", "CHANGES_REQUESTED: fix"),
+        ("watched", "closed"),
+    ]
+
+
 def main() -> int:
     tests = [
         (name, function)

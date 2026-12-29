@@ -36,15 +36,28 @@ you.
 
 ## 1. Fetch
 
-For each source run `asks window mail` and `asks window teams`. Fetch
-everything after its `after` time and follow every page to the end. Needs
-Microsoft 365 tools (Claude: the claude.ai connector). Without them, say
-"mail and Teams not checked" and continue from step 3.
+The sources are `mail`, `teams`, `github` and `confluence`. For each, run
+`asks window <source>` and fetch everything after its `after` time, following
+every page to the end. Mail and Teams need Microsoft 365 tools (Claude: the
+claude.ai connector); without them, say "mail and Teams not checked" and do the
+other two.
 
 - **Mail:** search by date with no folder, so filed mail is included. Open a
   message when its preview is cut off and could hold an ask.
 - **Teams:** search `*` by date with no recipient filter, which would leave
   out channel posts. A blank or cut-off summary needs the full message.
+- **GitHub:** `reviews inbox --after <after>` lists mentions, review requests
+  and replies in every repository. Its own `state` prevents double handling:
+  judge only `new` events. `seen` ones were already handled in the project that
+  tracks the thread. `watched` ones will be reported to that project's session
+  by its running watcher, so give them one line in step 4 and open no ask.
+- **Confluence:** `confluence activity --after <after>` lists others' comments
+  and edits on every page the user created or edited, one row per person and
+  page for edits, without minor or automated ones. Skip this source when it was
+  last synced less than a day ago: comments also arrive by mail, and the daily
+  limit keeps edits from becoming noise.
+- **Gerrit** notices in mail can also be tracked: before raising one, check for
+  a file in that project's `reviews/` whose `Seen:` time covers it.
 - If a search reaches its paging limit (offset 1000), split the date range.
 - The user's own messages are not asks. Use them in step 3 as evidence of
   what is already answered.
@@ -56,10 +69,16 @@ batch to `asks ingest <source>`. Include messages that ask nothing, with
 `"asks": []`, so no later sync judges them again.
 
 - **Key:** mail uses `internetMessageId` (Outlook's `id` changes when a message
-  is moved). Teams uses `<chatId>/<id>`.
+  is moved). Teams uses `<chatId>/<id>`. GitHub and Confluence rows carry
+  their `key`.
 - **An ask** wants this user to do, answer, decide or review something. Leave
   out announcements, build results, and requests to someone else. In a group,
   include it when the user is named or is clearly the one expected to act.
+- **Confluence** edits are never asks. A comment may be, but if its mail notice
+  was already judged, record it with `"asks": []`: a closed ask would
+  otherwise open again.
+- **GitHub:** a public thread with many participants asks the user only when it
+  addresses them or replies to them.
 - **Notices sent for a person** (Gerrit, Jira, Confluence) come from a no-reply
   address. A review request or comment in one is an ask when it waits on the
   user: set `who` to the person, `ref` to the review or ticket, and `thread` to
@@ -103,6 +122,11 @@ all due reviews, and do not repeat it for the same revision.
 
 `asks list --text`, oldest first, with the current project's asks ahead of the
 rest. Give each a suggested next step. State what was not checked.
+
+Then, when Confluence was fetched, list its new activity: each comment, and one
+line per page for edits with who, how many and the link. Finish with `watched`
+GitHub events. These are for reading; the user has said that anything that
+matters will be raised with them directly.
 
 ## 5. Act
 
