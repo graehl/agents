@@ -1447,7 +1447,10 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
   one transaction. A message already recorded is skipped with all its asks. A
   message must carry `asks`, `[]` when it asks nothing. An ask whose `thread`
   matches an open ask joins it. `same_as` joins a named open ask. When the
-  named one is closed it joins that ask's open renewal, or opens one. With
+  named one is closed it joins that ask's open renewal or the open ask on its
+  thread, or opens one. An ask whose `link` has the `focusedCommentId` of a
+  recorded Confluence comment joins that comment's ask, even a closed one,
+  because it is the same comment arriving by another route. With
   `withdrawn` it drops the ask it reaches that way, or only marks it while a
   worker holds the claim.
 - `asks synced SOURCE THROUGH` — advance the source's mark; it never moves back.

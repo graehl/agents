@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
 from contextlib import closing
@@ -260,7 +261,8 @@ def open_ask_for_thread(
 
 
 def latest_renewal(db: sqlite3.Connection, ask: dict[str, Any]) -> dict[str, Any]:
-    """The ask that now stands for a closed one: itself, or its newest renewal.
+    """The ask that now stands for a closed one: itself, its newest renewal, or
+    the open ask on its thread.
 
     A sync may name the ask it first saw, not knowing that another message
     already renewed it; opening a second renewal would get it answered twice.
@@ -271,9 +273,38 @@ def latest_renewal(db: sqlite3.Connection, ask: dict[str, Any]) -> dict[str, Any
             (f"#{ask['id']}",),
         ).fetchone()[0]
         if renewal is None:
-            break
+            return open_ask_for_thread(db, ask["thread"]) or ask
         ask = get_ask(db, renewal)
     return ask
+
+
+CONFLUENCE_COMMENT = re.compile(r"focused(?:Comment)?Id=(\d+)")
+
+
+def ask_from_same_comment(
+    db: sqlite3.Connection, link: str | None, source: str, key: str
+) -> dict[str, Any] | None:
+    """The ask, open or closed, that another copy of a Confluence comment made.
+
+    A comment arrives both directly and as a mail notice, in either order, and
+    the second copy must not reopen what was answered through the first.
+    """
+    comment = CONFLUENCE_COMMENT.search(link or "")
+    if not comment:
+        return None
+    rows = db.execute(
+        "SELECT a.id, a.link, e.note FROM asks a LEFT JOIN events e"
+        " ON e.ask_id = a.id AND e.action = 'repeated'"
+        " WHERE (a.link LIKE ?1 OR e.note LIKE ?1) AND a.id NOT IN"
+        " (SELECT ask_id FROM ask_messages WHERE source = ?2 AND key = ?3)"
+        " ORDER BY a.id DESC",
+        (f"%Id={comment[1]}%", source, key),
+    )
+    for row in rows:
+        for text in (row["link"], row["note"]):
+            if comment[1] in CONFLUENCE_COMMENT.findall(text or ""):
+                return get_ask(db, row["id"])
+    return None
 
 
 def withdraw_ask(
@@ -349,12 +380,13 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
             else:
                 known = open_ask_for_thread(db, optional_text(ask, "thread", spot))
             note = " ".join(filter(None, (f"{sender}: {quote}", link)))
+            copied = ask_from_same_comment(db, link, args.source, key)
             if withdraws:
                 ask_id = known["id"]
                 withdraw_ask(db, known, sent, note)
                 withdrawn.append(ask_id)
-            elif known and known["status"] == "open":
-                ask_id = known["id"]
+            elif copied or (known and known["status"] == "open"):
+                ask_id = (copied or known)["id"]
                 log_event(db, ask_id, "repeated", note)
                 repeated.append(ask_id)
             else:

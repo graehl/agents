@@ -41,8 +41,9 @@ speaks Confluence Cloud XHTML storage format.
 ## Comments
 
 `~/bin/confluence activity --after <TIME>` lists what other people did on
-every page the account created or edited: each comment, and one row per person
-and page for edits. It leaves out edits saved as minor, made by an app, or whose
+every page the account created or edited: each comment, with
+people's names where it mentions them (`@you` for the account), and each edited
+version. It leaves out edits saved as minor, made by an app, or whose
 version message says a tool made them (`automated`, `auto-sync`, `bot`, or a
 closing `sync)`). Give scheduled writers such a message.
 

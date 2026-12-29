@@ -159,6 +159,8 @@ def load_config(root: Path) -> Config:
         )
     data = tomllib.loads(path.read_text())
     backend = data.get("backend") or {}
+    if not isinstance(backend, dict):
+        raise Refused(f"{path}: backend must be a table")
     kind = str(backend.get("kind", ""))
     if kind not in {"gerrit", "github"}:
         raise Refused(f"{path}: backend.kind must be gerrit or github, got {kind!r}")
@@ -626,11 +628,19 @@ def _plain(text: str) -> str:
 
 
 def comment_events(
-    items: list[dict[str, Any]], num: str, bots: set[str], *, inline: bool = False
+    items: list[dict[str, Any]],
+    num: str,
+    bots: set[str],
+    *,
+    inline: bool = False,
+    full: bool = False,
 ) -> list[dict[str, Any]]:
     """Events for REST comments (issue conversation or PR inline): one per
     comment, plus an `edit` event when it was changed after posting — a
-    reviewer who amends an answer an hour later moves nothing else."""
+    reviewer who amends an answer an hour later moves nothing else.
+
+    `full` keeps the whole text and adds the comment's own `link`. It is off for
+    tracked reviews, whose saved watch state is compared event by event."""
     out: list[dict[str, Any]] = []
     for c in items:
         by = (c.get("user") or c.get("actor") or {}).get("login")
@@ -645,13 +655,16 @@ def comment_events(
                 "revision": (c.get("commit_id") or "")[:9],
             }
         kind = "bot" if is_bot(by, bots) else ("inline" if inline else "message")
-        width = 160 if inline else MESSAGE_CHARS
+        if full:
+            base["link"] = c.get("html_url")
+        else:
+            text = _short(text, 160 if inline else MESSAGE_CHARS)
         out.append(
             {
                 **base,
                 "at": c.get("created_at"),
                 "kind": kind,
-                "text": _short(text, width),
+                "text": text,
             }
         )
         created, updated = c.get("created_at"), c.get("updated_at")
@@ -661,13 +674,13 @@ def comment_events(
                     **base,
                     "at": updated,
                     "kind": "bot" if kind == "bot" else "edit",
-                    "text": f"edited {created}: " + _short(text, width),
+                    "text": f"edited {created}: {text}",
                 }
             )
     return out
 
 
-def github_issues(cfg: Config, ids: list[str]) -> list[Review]:
+def github_issues(cfg: Config, ids: list[str], *, full: bool = False) -> list[Review]:
     """Issues tracked like reviews: conversation, edits, cross-references,
     and close/reopen, from the issue timeline. A closed issue reads `CLOSED`
     (completed) or `ABANDONED` (not planned)."""
@@ -680,7 +693,10 @@ def github_issues(cfg: Config, ids: list[str]) -> list[Review]:
         d = gh_json(["api", f"repos/{r}/issues/{num}"])
         timeline = gh_pages(f"repos/{r}/issues/{num}/timeline?per_page=100")
         events = comment_events(
-            [t for t in timeline if t.get("event") == "commented"], num, bots
+            [t for t in timeline if t.get("event") == "commented"],
+            num,
+            bots,
+            full=full,
         )
         for t in timeline:
             kind = t.get("event")
@@ -732,7 +748,7 @@ def github_issues(cfg: Config, ids: list[str]) -> list[Review]:
     return out
 
 
-def github_reviews(cfg: Config, ids: list[str]) -> list[Review]:
+def github_reviews(cfg: Config, ids: list[str], *, full: bool = False) -> list[Review]:
     repo = str(cfg.backend["repo"])
     bots = github_bots(cfg)
     out: list[Review] = []
@@ -756,8 +772,8 @@ def github_reviews(cfg: Config, ids: list[str]) -> list[Review]:
                     "text": f"commit {c['oid'][:9]} {_short(c.get('messageHeadline', ''), 80)}",
                 }
             )
-        events += comment_events(convo, num, bots)
-        events += comment_events(inline, num, bots, inline=True)
+        events += comment_events(convo, num, bots, full=full)
+        events += comment_events(inline, num, bots, inline=True, full=full)
         for rv in d.get("reviews", []):
             # GitHub returns `"author": null` for a deleted (ghost) user.
             by = (rv.get("author") or {}).get("login")
@@ -770,7 +786,7 @@ def github_reviews(cfg: Config, ids: list[str]) -> list[Review]:
                     "kind": "bot" if is_bot(by, bots) else "vote",
                     "by": by,
                     "text": rv.get("state", "")
-                    + (": " + _short(body, 200) if body else ""),
+                    + (": " + (body if full else _short(body, 200)) if body else ""),
                 }
             )
         ci = []
@@ -1443,6 +1459,7 @@ def watch_snapshot(cfg: Config, me: str | None) -> dict[str, Any]:
                 "number": r.number,
                 "status": r.status,
                 "subject": r.subject,
+                "seen": cf.seen,
                 "events": shown,
             }
     return snap
@@ -1450,12 +1467,14 @@ def watch_snapshot(cfg: Config, me: str | None) -> dict[str, Any]:
 
 def watch_news(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     """One line for each thing in `new` that `old` lacks. A review `old` does
-    not have was just added to the watch, so its history is not news."""
+    not have was just added to the watch, so what its file has seen is not news."""
     lines = []
     for url, now in new.items():
         was = old.get(url)
         if was is None:
-            continue
+            seen = epoch(now["seen"])
+            past = [e for e in now["events"] if epoch(e.get("at")) <= seen]
+            was = {"status": now["status"], "events": past}
         if now["status"] != was["status"]:
             lines.append(f"{url} {was['status']} -> {now['status']}: {now['subject']}")
         for e in now["events"]:
@@ -1581,11 +1600,19 @@ def running_watch_roots() -> list[Path]:
         )
     except Refused:
         return []  # no user manager here, so nothing is watching
-    return sorted({Path(m) for m in re.findall(r"--root (\S+) watch run", shown)})
+    return sorted(
+        {Path(m).resolve() for m in re.findall(r"--root (\S+) watch run", shown)}
+    )
+
+
+def review_roots() -> list[Path]:
+    """Projects in the home directory that track reviews, each once."""
+    found = Path.home().glob("*/reviews/config.toml")
+    return sorted({path.resolve().parent.parent for path in found})
 
 
 def tracked_threads(roots: list[Path]) -> dict[str, ChangeFile]:
-    """`owner/repo#N` -> its file, over the watched GitHub projects."""
+    """`owner/repo#N` -> its file, open or closed, over those GitHub projects."""
     found: dict[str, ChangeFile] = {}
     for root in roots:
         try:
@@ -1594,18 +1621,22 @@ def tracked_threads(roots: list[Path]) -> dict[str, ChangeFile]:
             continue
         if cfg.kind != "github":
             continue
-        for cf in tracked_files(cfg):
+        for cf in tracked_files(cfg, ("merged", "abandoned", "open")):
             for cid in cf.ids if supported(cfg, cf.backend) else []:
                 repo, _, num = cid.rpartition("#")
                 found[f"{repo or cfg.backend['repo']}#{num}".lower()] = cf
     return found
 
 
-def inbox_state(cf: ChangeFile | None, at: str) -> str:
+def inbox_state(cf: ChangeFile | None, at: str, watching: list[Path]) -> str:
     """Whether a tracked thread's own file or watcher already covers an event."""
     if cf is None:
         return "new"
-    return "seen" if epoch(at) <= epoch(cf.seen) else "watched"
+    if epoch(at) <= epoch(cf.seen):
+        return "seen"
+    # A watch reads only the open files, and reports all they have not seen.
+    watched = cf.bucket == "open" and cf.path.resolve().parent.parent in watching
+    return "watched" if watched else "new"
 
 
 def is_directed(event: dict[str, Any]) -> bool:
@@ -1616,11 +1647,54 @@ def is_directed(event: dict[str, Any]) -> bool:
         return event.get("text") != "COMMENTED"
     if event["kind"] == "state":
         return event.get("text") in {"closed", "reopened"}
-    return event["kind"] in {"message", "inline", "edit"}
+    return event["kind"] in {"message", "inline", "edit", "opened", "requested"}
+
+
+def request_events(repo: str, num: str, me: str, reason: str) -> list[dict[str, Any]]:
+    """A thread's opening post, and each time it was given to `me` to review or
+    work on. Tracked reviews leave these out: their sessions know them."""
+    post = gh_json(["api", f"repos/{repo}/issues/{num}"])
+    events = [
+        {
+            "at": post["created_at"],
+            "kind": "opened",
+            "by": (post.get("user") or {}).get("login"),
+            "text": post.get("body") or "",
+        }
+    ]
+    for t in gh_pages(f"repos/{repo}/issues/{num}/timeline?per_page=100"):
+        if t.get("event") == "review_requested":
+            # GitHub notifies a team's members with this same reason.
+            team = "requested_team" in t and reason == "review_requested"
+            mine = team or (t.get("requested_reviewer") or {}).get("login") == me
+            text = "review requested"
+        elif t.get("event") == "assigned":
+            mine = (t.get("assignee") or {}).get("login") == me
+            text = "assigned"
+        else:
+            continue
+        if mine:
+            by = (t.get("actor") or {}).get("login")
+            events.append(
+                {"at": t["created_at"], "kind": "requested", "by": by, "text": text}
+            )
+    return events
+
+
+def inbox_key(thread: str, event: dict[str, Any]) -> str:
+    """A comment's own link identifies it; an edit is the comment again, later."""
+    if not event.get("link"):
+        return f"{thread}#{event['kind']}@{event['at']}/{event['by']}"
+    edited = f"@{event['at']}" if event["kind"] == "edit" else ""
+    return event["link"] + edited
 
 
 def inbox_rows(
-    note: dict[str, Any], after: str, me: str | None, tracked: dict[str, ChangeFile]
+    note: dict[str, Any],
+    after: str,
+    me: str,
+    tracked: dict[str, ChangeFile],
+    watching: list[Path],
 ) -> list[dict[str, Any]]:
     """What other people did, after a time, in one notified thread."""
     repo, subject = note["repository"]["full_name"], note["subject"]
@@ -1633,15 +1707,17 @@ def inbox_rows(
     num = subject["url"].rpartition("/")[2]
     cfg = Config(Path(), "github", {"repo": repo}, None, None)
     read = github_reviews if subject["type"] == "PullRequest" else github_issues
-    thread = read(cfg, [num])
+    thread = read(cfg, [num], full=True)
+    thread[0].events += request_events(repo, num, me, note["reason"])
     shown, _ = split_quiet(new_events(thread, after))
     base["thread"] = thread[0].url
     cf = tracked.get(f"{repo}#{num}".lower())
     return [
         {
-            "key": f"{thread[0].url}#{e['kind']}@{e['at']}",
-            "state": inbox_state(cf, e["at"]),
+            "key": inbox_key(thread[0].url, e),
+            "state": inbox_state(cf, e["at"], watching),
             **base,
+            "link": e.get("link") or thread[0].url,
             **{k: e.get(k) for k in ("at", "by", "kind", "text")},
             **({"tracked_in": str(cf.path)} if cf else {}),
         }
@@ -1665,11 +1741,12 @@ def cmd_inbox(args) -> tuple[Any, str]:
     notes = gh_pages(
         f"notifications?all=true&participating=true&per_page=50&since={after}"
     )
-    tracked = tracked_threads(running_watch_roots())
-    rows = [r for n in notes for r in inbox_rows(n, after, me, tracked)]
+    watching = running_watch_roots()
+    tracked = tracked_threads(sorted({*review_roots(), *watching}))
+    rows = [r for n in notes for r in inbox_rows(n, after, me, tracked, watching)]
     rows.sort(key=lambda r: r["at"])
     lines = [
-        f"{r['state']:7} {r['at']} {r['by']} {r['kind']} {r['thread']} "
+        f"{r['state']:7} {r['at']} {r['by']} {r['kind']} {r.get('link') or r['thread']} "
         f"{_short(r['subject'], 70)}: {_short(str(r['text'] or ''), 300)}"
         for r in rows
     ]

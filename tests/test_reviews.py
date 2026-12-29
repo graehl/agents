@@ -350,15 +350,18 @@ def test_watch_reports_only_what_changed():
     ev = {"at": "2026-12-24T03:40:32Z", "kind": "inline", "by": "bob", "text": "rm"}
     ev |= {"file": "a.cc", "line": 12}
     was = {"number": "1", "status": "NEW", "subject": "S", "events": []}
+    was["seen"] = "2026-12-24T03:50:00Z"
     old = {"u/1": was, "u/2": was}
     new = {
         "u/1": was | {"events": [ev]},
         "u/2": was | {"status": "MERGED"},
-        "u/3": was | {"events": [ev]},  # newly tracked: its history is not news
+        "u/3": was | {"events": [ev]},  # newly tracked: what it has seen is not news
+        "u/4": was | {"events": [ev], "seen": "2026-12-24T03:00:00Z"},
     }
     assert reviews.watch_news(old, new) == [
         "u/1 bob inline a.cc:12: rm",
         "u/2 NEW -> MERGED: S",
+        "u/4 bob inline a.cc:12: rm",
     ]
     assert reviews.watch_news(new, new) == []
 
@@ -381,7 +384,7 @@ def test_watch_skips_own_events_and_retries_undelivered_news():
         }
 
         class File:
-            error, backend = None, "gerrit"
+            error, backend, seen = None, "gerrit", None
 
         def fetch(_cfg, _cf):
             polls.append(1)
@@ -427,7 +430,7 @@ def _inbox_events():
     ]
 
 
-def _inbox(tracked):
+def _inbox(tracked, watching=()):
     note = {
         "id": "5",
         "reason": "mention",
@@ -454,12 +457,15 @@ def _inbox(tracked):
         reviewers=[],
         events=_inbox_events(),
     )
-    original = reviews.github_issues
-    reviews.github_issues = lambda cfg, ids: [thread]
+    saved = reviews.github_issues, reviews.request_events
+    reviews.github_issues = lambda cfg, ids, full: [thread]
+    reviews.request_events = lambda *_: []
     try:
-        rows = reviews.inbox_rows(note, "2026-12-10T00:00:00Z", "me", tracked)
+        rows = reviews.inbox_rows(
+            note, "2026-12-10T00:00:00Z", "me", tracked, list(watching)
+        )
     finally:
-        reviews.github_issues = original
+        reviews.github_issues, reviews.request_events = saved
     return [(r["state"], r["text"]) for r in rows]
 
 
@@ -482,11 +488,60 @@ def test_inbox_defers_to_the_tracking_file_and_its_watcher():
             "# T\n\nChange: issue 9\nSeen: 2026-12-12T00:00:00Z\n"
         )
         tracked = reviews.tracked_threads([root, root / "no-config"])
-    assert _inbox(tracked) == [
-        ("seen", "handled"),
-        ("watched", "CHANGES_REQUESTED: fix"),
-        ("watched", "closed"),
+        later = ["CHANGES_REQUESTED: fix", "closed"]
+        # What the file has seen stays seen when no watch is running.
+        for watching, state in (([root.resolve()], "watched"), ([], "new")):
+            assert _inbox(tracked, watching) == [
+                ("seen", "handled"),
+                *((state, text) for text in later),
+            ]
+
+
+def test_inbox_reports_requests_that_no_comment_makes():
+    def asked(who, at):
+        actor = {"login": "ann"}
+        return {
+            "event": "review_requested",
+            "created_at": at,
+            "actor": actor,
+            "requested_reviewer": {"login": who},
+        }
+
+    post = {
+        "created_at": "2026-12-11T00:00:00Z",
+        "user": {"login": "ann"},
+        "body": "@me can you review?",
+    }
+    timeline = [
+        asked("me", "2026-12-12T00:00:00Z"),
+        asked("bob", "2026-12-12T00:00:01Z"),
     ]
+    saved = reviews.gh_json, reviews.gh_pages
+    reviews.gh_json, reviews.gh_pages = lambda _: post, lambda _: timeline
+    try:
+        events = reviews.request_events("o/r", "9", "me", "review_requested")
+    finally:
+        reviews.gh_json, reviews.gh_pages = saved
+    assert [(e["kind"], e["text"]) for e in events] == [
+        ("opened", "@me can you review?"),
+        ("requested", "review requested"),
+    ]
+    assert all(reviews.is_directed(e) for e in events)
+
+
+def test_full_comments_keep_their_text_and_differ_within_one_second():
+    at = "2026-12-28T09:00:00Z"
+    long = "context " * 40 + "@me please confirm"
+    items = [
+        {"user": {"login": "ann"}, "body": long, "created_at": at, "html_url": f"u#{n}"}
+        for n in (11, 12)
+    ]
+    events = reviews.comment_events(items, "9", set(), inline=True, full=True)
+    assert events[0]["text"] == long
+    assert [reviews.inbox_key("u", e) for e in events] == ["u#11", "u#12"]
+    # Tracked reviews keep their event shape, which running watches compare.
+    short = reviews.comment_events(items, "9", set(), inline=True)[0]
+    assert "link" not in short and len(short["text"]) <= 160
 
 
 def main() -> int:

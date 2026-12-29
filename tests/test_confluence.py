@@ -23,6 +23,7 @@ def _load():
 
 confluence = _load()
 PAGE = {"id": "7", "title": "Lao ASR"}
+TAG = '<ac:link><ri:user ri:account-id="me" /></ac:link>'
 
 
 def version(number: int, author: str, day: int, message: str = "", minor: bool = False):
@@ -45,7 +46,7 @@ def comment(ident: str, page: dict, day: int):
             "id": ident,
             "container": page,
             "history": history,
-            "body": {"storage": {"value": "<p>why?</p>"}},
+            "body": {"storage": {"value": f"<p>why, {TAG}?</p>"}},
             "_links": {"webui": f"/c/{ident}"},
         }
     }
@@ -82,13 +83,14 @@ def test_activity():
     confluence._request = fake_request
     args = argparse.Namespace(after="2026-12-25T00:00:00Z", site="https://x/wiki")
     rows = confluence.cmd_activity(args)["rows"]
-    # Own, minor, automated, app and older edits are gone; Will's two are one row.
+    # Own, minor, automated, app and older edits are gone; Each of Will's two has its own key.
     # The comment on a page the user never edited and the older one are gone.
-    assert [(r["key"], r["by"], r["count"]) for r in rows] == [
-        ("comment/1", "Will", 1),
-        ("page/7/v9", "will", 2),
+    assert [(r["key"], r["by"]) for r in rows] == [
+        ("page/7/v6", "will"),
+        ("comment/1", "Will"),
+        ("page/7/v9", "will"),
     ], rows
-    assert rows[0]["text"] == "why?"
+    assert rows[1]["text"] == "why, @you ?"
 
 
 def test_a_person_writing_about_syncing_is_not_automation():

@@ -82,6 +82,32 @@ class AsksTest(unittest.TestCase):
         self.assertEqual(result["withdrawn_asks"], [3])
         self.assertEqual(self.run_asks("list")["count"], 0)
 
+    def test_a_nudge_joins_the_open_ask_on_the_closed_ones_thread(self) -> None:
+        ask = {**REVIEW, "thread": "t"}
+        self.run_asks("ingest", "mail", stdin=[message("m", ask)])
+        self.run_asks("resolve", "1", "reviewed")
+        self.run_asks("ingest", "mail", stdin=[message("again", ask)])
+        result = self.run_asks("ingest", "mail", stdin=[message("n", NUDGE)])
+        self.assertEqual((result["new_asks"], result["repeated_asks"]), ([], [2]))
+
+    def test_a_late_mail_copy_of_a_comment_does_not_reopen_its_ask(self) -> None:
+        def copy(link: str) -> dict[str, Any]:
+            return {**REVIEW, "thread": "page", "link": f"https://x/{link}"}
+
+        # One comment may ask two things.
+        first = copy("p?focusedCommentId=42")
+        direct = message("comment/42", first, {**first, "thread": None})
+        self.run_asks("ingest", "confluence", stdin=[direct])
+        for ask in ("1", "2"):
+            self.run_asks("resolve", ask, "answered")
+        mail = [message("m1", copy("q?pageId=7&focusedCommentId=42#c"))]
+        result = self.run_asks("ingest", "mail", stdin=mail)
+        self.assertEqual((result["new_asks"], result["repeated_asks"]), ([], [2]))
+        self.assertEqual(self.run_asks("list")["count"], 0)
+        # Another comment on the page is a new request.
+        mail = [message("m2", copy("p?focusedCommentId=421"))]
+        self.assertEqual(self.run_asks("ingest", "mail", stdin=mail)["new_asks"], [3])
+
     def test_same_as_must_be_an_ask_number(self) -> None:
         self.run_asks("ingest", "mail", stdin=[message("m", REVIEW)])
         for bad in ([1], "1", True, 1.0):

@@ -46,14 +46,14 @@ other two.
   message when its preview is cut off and could hold an ask.
 - **Teams:** search `*` by date with no recipient filter, which would leave
   out channel posts. A blank or cut-off summary needs the full message.
-- **GitHub:** `reviews inbox --after <after>` lists mentions, review requests
-  and replies in every repository. Its own `state` prevents double handling:
+- **GitHub:** `reviews --json inbox --after <after>` lists new threads, review
+  requests, assignments and replies in every repository, with their full text. Its own `state` prevents double handling:
   judge only `new` events. `seen` ones were already handled in the project that
   tracks the thread. `watched` ones will be reported to that project's session
   by its running watcher, so give them one line in step 4 and open no ask.
 - **Confluence:** `confluence activity --after <after>` lists others' comments
-  and edits on every page the user created or edited, one row per person and
-  page for edits, without minor or automated ones. Skip this source when it was
+  and edits on every page the user created or edited, without minor or
+  automated edits. In a comment, `@you` is a mention of the user. Skip this source when it was
   last synced less than a day ago: comments also arrive by mail, and the daily
   limit keeps edits from becoming noise.
 - **Gerrit** notices in mail can also be tracked: before raising one, check for
@@ -74,9 +74,10 @@ batch to `asks ingest <source>`. Include messages that ask nothing, with
 - **An ask** wants this user to do, answer, decide or review something. Leave
   out announcements, build results, and requests to someone else. In a group,
   include it when the user is named or is clearly the one expected to act.
-- **Confluence** edits are never asks. A comment may be, but if its mail notice
-  was already judged, record it with `"asks": []`: a closed ask would
-  otherwise open again.
+- **Confluence** edits are never asks. A comment may be. Whether it came
+  directly or as a mail notice, set `link` to the comment's own URL, the one
+  with `focusedCommentId=`: by it the ledger joins the two copies, even when
+  the ask is already closed.
 - **GitHub:** a public thread with many participants asks the user only when it
   addresses them or replies to them.
 - **Notices sent for a person** (Gerrit, Jira, Confluence) come from a no-reply
@@ -116,7 +117,12 @@ for that reviewer's comments or negative votes that we have since answered or
 fixed. List each one with the date it was addressed. Once the default delay has
 passed with no response, a reminder is due: step 5 sends it, as a line saying
 the comments are addressed plus the review link. Send one per reviewer covering
-all due reviews, and do not repeat it for the same revision.
+all due reviews, and do not repeat it for the same revision. Another run may be
+sending the same one, so first record it, one review at a time, with
+`asks ingest teams`: `key` is `reminder/<review URL>/<revision>`, `sent` is now,
+`sender` is the user, `asks` is `[]`. Remind only about reviews that reply
+`1 messages recorded`; `already judged` means it was sent. If sending then
+fails, tell the user, since no later run will retry it.
 
 ## 4. Show
 
