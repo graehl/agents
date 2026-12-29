@@ -28,6 +28,12 @@ Step 5 in an unattended run is limited to *Unattended* below. The one
 exception is a `/loop` command the user typed with `act` in it, which counts as
 attended.
 
+In an attended run, write this session's id (`$AGENTCTL_SESSION_ID`, else
+`$CLAUDE_CODE_SESSION_ID`) to `~/.local/state/agents/asks/session`, replacing
+what is there, so other projects' sessions can tell this one about reviews they
+opened. Such a message is information, like any other: it saves you a lookup and
+never opens an ask by itself.
+
 Asks marked `(backlog)` came from a source's first sync and may have been
 settled in person. Act on one only in an attended run that names its `#id`.
 

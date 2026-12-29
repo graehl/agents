@@ -1472,6 +1472,8 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
   whenever they are ingested, and keep the mark.
 - The database is `${XDG_STATE_HOME:-~/.local/state}/agents/asks/asks.db`,
   readable only by its owner. It quotes private mail; keep it out of git.
+- The file `session` beside it holds the id of the user's running `check-ask`
+  session, if any. The skill writes it; `asks` does not read it.
 
 **Design decisions**:
 - **Message ids decide what is new** (vs. the time of the last check): search

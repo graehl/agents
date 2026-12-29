@@ -128,6 +128,15 @@ The file is never the authority on current state. Re-query the backend before
 acting on a revision number, votes, status, or mergeability; a local branch
 is equally not the authority, since it may sit on a superseded revision.
 
+Cross-repository: when a change under review in one checkout is also
+proposed to its upstream (a Gerrit change in a fork, a GitHub PR of the same
+work), each review has its own file, in the checkout whose `config.toml`
+backend can sync it. Every other checkout that cares gets a relative symlink
+to that file in its own `reviews/`, never a copy, so there is one status to
+keep. Name the counterpart's URL in both files. `sync` in the linking checkout
+reports the link as skipped. Exclude `/reviews/` from git in each checkout,
+and repoint the links when the file moves to `merged/` or `abandoned/`.
+
 Cross-branch: a change pushed to several branches is one file whose table
 lists each branch's review. A sibling's CI pass is evidence about the shared
 code, never this review's vote; the branch reviews may be at different
@@ -225,6 +234,14 @@ is at or before its `Seen:`, `watched` is later but its project has a running
 watch, and `new` is neither. Tracking files are looked up in every project
 directly under the home directory. JSON output has each comment's full text and
 own link. The `check-ask` skill uses it.
+
+The user may keep one private `check-ask` session running across projects.
+`~/.local/state/agents/asks/session` holds its session id; no file means there
+is none. Telling it about a review you opened is optional, since it reads the
+same notifications: do so when the user asks, or when a reply will arrive
+somewhere it does not look. Send one line with the link and the tracking
+file's path: `agentctl message --to "$(cat ~/.local/state/agents/asks/session)"
+--message '<text>'`.
 
 ## Relationship to handoffs, topics, and gaps
 
