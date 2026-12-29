@@ -665,6 +665,9 @@ links:
     ):
         private = [ln for ln in run(*argv, "--text").splitlines() if "Ann Ex" in ln]
         assert private and all("[private]" in line for line in private), argv
+    # The note is private although the person it is about is not.
+    outgoing = run("show", "ann-example", "--text").splitlines()
+    assert all("[private]" in ln for ln in outgoing if "Met at a review" in ln)
     graph = json.loads(run("graph", "carl-shulman", "--json"))
     scopes = {n["slug"]: n["scope"] for n in graph["nodes"]}
     assert (scopes["ann-example"], scopes["carl-shulman"]) == ("private", "global")

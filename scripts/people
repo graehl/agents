@@ -834,6 +834,9 @@ def _linked_people_for_person(
         if other == slug or other in seen:
             continue
         info = node_map.get(("person", other))
+        # A note is written in the file of the person the link starts from.
+        author = slug if row["direction"] == "outgoing" else other
+        writer = node_map.get(("person", author))
         seen[other] = {
             "slug": other,
             "name": info["name"] if info else other,
@@ -843,6 +846,7 @@ def _linked_people_for_person(
             "rel": row["rel"],
             "direction": row["direction"],
             "note": row["note"],
+            "note_scope": writer["scope"] if writer else None,
         }
 
     shared_rows = conn.execute(
@@ -1107,7 +1111,8 @@ def _private_tag(item: dict[str, Any]) -> str:
 def _format_linked_person(lp: dict[str, Any]) -> str:
     rel = f"<- {lp['rel']}" if lp["direction"] == "incoming" else lp["rel"]
     note = f": {lp['note']}" if lp["note"] else ""
-    return f"{lp['name']} ({rel}{note}){_private_tag(lp)}"
+    tag = _private_tag(lp) or _private_tag({"scope": lp.get("note_scope")})
+    return f"{lp['name']} ({rel}{note}){tag}"
 
 
 def _render_node_text(rec: dict[str, Any]) -> list[str]:
