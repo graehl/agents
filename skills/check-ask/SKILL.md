@@ -68,6 +68,8 @@ batch to `asks ingest <source>`. Include messages that ask nothing, with
 - The sender must be the one asking. Text they forward or quote from someone
   else is an ask only if they take it up ("can you do this?"); set `who` to the
   sender.
+- `people find "<name or email name>"` identifies a sender when the user keeps a
+  private rolodex. It helps you place a request and is never quoted in a reply.
 - `quote` is their words, short and exact. Remove passwords and access tokens,
   including those inside links.
 - `what` is one line; `ref` a ticket, page or review; `link` the message's web

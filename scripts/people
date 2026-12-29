@@ -2,7 +2,8 @@
 """Auto-synced SQLite fuzzy, alias, and graph query tool for people/ and fields/.
 
 Committed Markdown files in project-local and global `~/agents/{people,fields}/`
-directories are the sole source of truth. This tool builds and incrementally
+directories, plus an optional private rolodex outside every repository, are the
+sole source of truth. This tool builds and incrementally
 syncs a disposable SQLite index (FTS5 + normalized fuzzy/typo matching +
 recursive graph traversal) under `${XDG_CACHE_HOME:-~/.cache}/agents/people/`
 before every query so callers never maintain an index manually.
@@ -55,12 +56,16 @@ _YAML_KV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*\s*:(?:\s|$)")
 _PAREN_ANNOTATION_RE = re.compile(r"\s*\([^)]*\)\s*$")
 
 
+Scope = Literal["global", "project", "private"]
+
+
 @dataclass(frozen=True)
 class SourceRoots:
-    """Resolved project-local and global directories holding people/ and fields/."""
+    """Resolved directories that may hold people/ and fields/."""
 
     global_root: Path
     project_root: Path | None
+    private_root: Path | None
     db_path: Path
 
 
@@ -70,7 +75,7 @@ class ParsedDoc:
 
     kind: Literal["person", "field"]
     slug: str
-    scope: Literal["project", "global"]
+    scope: Scope
     path: Path
     mtime_ns: int
     size: int
@@ -348,8 +353,17 @@ def _detect_git_root(start: Path) -> Path | None:
     return None
 
 
+def rolodex_root() -> Path:
+    """The private rolodex: colleagues and contacts never committed anywhere."""
+    if override := os.environ.get("AGENTS_ROLODEX"):
+        return Path(override).expanduser().resolve()
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(state).expanduser() / "agents" / "rolodex"
+
+
 def resolve_roots(
     *,
+    public_only: bool = False,
     global_dir: str | None = None,
     project_dir: str | None = None,
     db_override: str | None = None,
@@ -371,17 +385,25 @@ def resolve_roots(
     if p_root == g_root:
         p_root = None
 
+    rolodex = rolodex_root()
+    private_root = rolodex if rolodex.is_dir() and not public_only else None
+
     if db_override:
         db_path = Path(db_override).expanduser().resolve()
     else:
         cache_base = Path(
             os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
         ).expanduser()
-        key_src = f"{g_root}\0{p_root or ''}".encode()
+        key_src = f"{g_root}\0{p_root or ''}\0{private_root or ''}".encode()
         digest = hashlib.sha256(key_src).hexdigest()[:16]
         db_path = cache_base / "agents" / "people" / f"{digest}.sqlite"
 
-    return SourceRoots(global_root=g_root, project_root=p_root, db_path=db_path)
+    return SourceRoots(
+        global_root=g_root,
+        project_root=p_root,
+        private_root=private_root,
+        db_path=db_path,
+    )
 
 
 def _iter_markdown_files(directory: Path) -> list[Path]:
@@ -404,13 +426,13 @@ def _iter_markdown_files(directory: Path) -> list[Path]:
 
 
 def scan_source_files(roots: SourceRoots) -> list[tuple[str, str, str, Path, int, int]]:
-    """Collect (kind, slug, scope, path, mtime_ns, size) with project overriding global."""
+    """Collect (kind, slug, scope, path, mtime_ns, size) with private over project over global."""
     chosen: dict[tuple[str, str], tuple[str, str, str, Path, int, int]] = {}
-    layers: list[tuple[Literal["global", "project"], Path]] = [
-        ("global", roots.global_root)
-    ]
+    layers: list[tuple[Scope, Path]] = [("global", roots.global_root)]
     if roots.project_root is not None:
         layers.append(("project", roots.project_root))
+    if roots.private_root is not None:
+        layers.append(("private", roots.private_root))
 
     for scope, base in layers:
         for kind, subdir in (("person", "people"), ("field", "fields")):
@@ -441,7 +463,7 @@ def _as_str_list(value: Any) -> list[str]:
 def _parse_doc_file(
     kind: Literal["person", "field"],
     slug: str,
-    scope: Literal["project", "global"],
+    scope: Scope,
     path: Path,
     mtime_ns: int,
     size: int,
@@ -1336,11 +1358,14 @@ def _cmd_floorplan(args: Any, conn: sqlite3.Connection, fmt: Format) -> int:
 def _cmd_lint(args: Any, conn: sqlite3.Connection, fmt: Format) -> int:
     issues: list[dict[str, Any]] = []
     node_paths: dict[tuple[str, str], str] = {}
+    private_nodes: set[tuple[str, str]] = set()
     alias_owners: dict[tuple[str, str], list[str]] = {}
 
     for row in conn.execute("SELECT * FROM nodes ORDER BY kind, slug").fetchall():
         key = (row["kind"], row["slug"])
         node_paths[key] = row["path"]
+        if row["scope"] == "private":
+            private_nodes.add(key)
         for warn in json.loads(row["warnings_json"]):
             issues.append(
                 {
@@ -1405,6 +1430,17 @@ def _cmd_lint(args: Any, conn: sqlite3.Connection, fmt: Format) -> int:
                     "node": f"{e['src_kind']}:{e['src_slug']}",
                     "path": node_paths.get((e["src_kind"], e["src_slug"]), ""),
                     "message": f"dangling {e['rel']} reference to {e['dst_kind']}:{e['dst_slug']}",
+                }
+            )
+        source = (e["src_kind"], e["src_slug"])
+        target = (e["dst_kind"], e["dst_slug"])
+        if target in private_nodes and source not in private_nodes:
+            issues.append(
+                {
+                    "severity": "error",
+                    "node": f"{e['src_kind']}:{e['src_slug']}",
+                    "path": node_paths[source],
+                    "message": f"tracked {e['rel']} link names private {e['dst_kind']}:{e['dst_slug']}",
                 }
             )
 
@@ -1650,6 +1686,11 @@ def build_parser() -> Any:
         help="Override global root (default: ~/agents).",
     )
     parser.add_argument(
+        "--public",
+        action="store_true",
+        help="Leave out the private rolodex, e.g. when writing for others.",
+    )
+    parser.add_argument(
         "--db",
         default=None,
         help="Override derived SQLite cache path.",
@@ -1730,8 +1771,11 @@ def main(argv: list[str] | None = None) -> int:
     roots = resolve_roots(
         global_dir=args.global_dir,
         project_dir=args.project_dir,
+        public_only=args.public,
         db_override=args.db,
     )
+    # The index copies rolodex text, so it must be as private as its source.
+    os.umask(0o077)
     try:
         conn = open_synced_db(roots)
     except FileNotFoundError as exc:

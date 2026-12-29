@@ -20,6 +20,7 @@ def _run_people(
     global_dir: Path,
     project_dir: Path | None = None,
     db_path: Path,
+    rolodex: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     cmd = [
         sys.executable,
@@ -33,6 +34,7 @@ def _run_people(
     cmd.extend(args)
     env = os.environ.copy()
     env["ACLI_QUIET"] = "1"
+    env["AGENTS_ROLODEX"] = str(rolodex or global_dir / "no-rolodex")
     return subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)
 
 
@@ -570,6 +572,7 @@ def test_survey_match_parenthetical_acli_errors_xdg_and_corrupt_db(
     env = os.environ.copy()
     env["ACLI_QUIET"] = "1"
     env["XDG_CACHE_HOME"] = ""
+    env["AGENTS_ROLODEX"] = str(tmp_path / "no-rolodex")
     env["HOME"] = str(fake_home)
     proc_xdg = subprocess.run(
         [sys.executable, str(SCRIPT), "--global-dir", str(g), "lint", "--json"],
@@ -582,3 +585,46 @@ def test_survey_match_parenthetical_acli_errors_xdg_and_corrupt_db(
     assert proc_xdg.returncode == 0, proc_xdg.stderr
     assert not (cwd_dir / "agents").exists()
     assert list((fake_home / ".cache" / "agents" / "people").glob("*.sqlite"))
+
+
+def test_private_rolodex_is_searched_but_kept_out_of_public_use(
+    tmp_path: Path,
+) -> None:
+    g, rolodex = tmp_path / "global", tmp_path / "rolodex"
+    db = tmp_path / "cache.sqlite"
+    _seed_tree(g)
+    (rolodex / "people").mkdir(parents=True)
+    (rolodex / "people" / "ann-example.md").write_text(
+        """---
+name: Ann Example
+anchor: "Works on the release tooling"
+aliases: [aexample]
+---
+""",
+        encoding="utf-8",
+    )
+
+    def find(*flags: str) -> list[dict[str, Any]]:
+        proc = _run_people(
+            *flags,
+            "find",
+            "aexample",
+            "--json",
+            global_dir=g,
+            db_path=db,
+            rolodex=rolodex,
+        )
+        assert proc.returncode == 0, proc.stderr
+        return json.loads(proc.stdout)["matches"]
+
+    assert (find()[0]["slug"], find()[0]["scope"]) == ("ann-example", "private")
+    assert db.stat().st_mode & 0o077 == 0
+    assert all(m["slug"] != "ann-example" for m in find("--public"))
+
+    tracked = g / "people" / "carl-shulman.md"
+    text = tracked.read_text(encoding="utf-8")
+    link = "links:\n  - target: ann-example\n    rel: colleague\ntraits:"
+    tracked.write_text(text.replace("traits:", link, 1), encoding="utf-8")
+    proc = _run_people("lint", "--text", global_dir=g, db_path=db, rolodex=rolodex)
+    assert proc.returncode == 3
+    assert "tracked colleague link names private person:ann-example" in proc.stdout

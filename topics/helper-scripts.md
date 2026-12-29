@@ -1558,13 +1558,16 @@ what was shipped or changed and what it means (commits/paths/effects).
 Auto-synced pure-stdlib SQLite fuzzy/typo, alias, FTS5, and recursive graph
 query helper (`acli: 1 complete`) over committed `people/<slug>.md` and
 `fields/<slug>.md` Markdown files across project-local and global `~/agents/`
-directories (project-local overrides global on slug collision). Only Markdown
-files are committed; the disposable SQLite index under
+directories (project-local overrides global on slug collision) and, when it
+exists, the private rolodex (`topics/people.md` § Contracts), whose hits carry
+`scope: private` and win over both. The index is readable only by its owner.
+Only Markdown files are committed; the disposable SQLite index under
 `${XDG_CACHE_HOME:-~/.cache}/agents/people/<hash>.sqlite` increments from file
 mtimes on every call.
 
 **CLI** (optional global flags `--project-dir DIR`, `--global-dir DIR`,
-`--db FILE` precede the subcommand; standard `acli` output flags follow it):
+`--db FILE`, and `--public` to leave out the rolodex, precede the subcommand;
+standard `acli` output flags follow it):
 - `people find <query...> [--kind all|person|field] [--limit N]` — fuzzy/typo
   (token + trigram + consonant-skeleton) + alias + FTS5 clue search across both
   people and fields; each person hit includes `traits`, `fields`, and
@@ -1579,8 +1582,8 @@ mtimes on every call.
 - `people floorplan` — intellectual-field rooms with anchored people and
   unfielded direct-link hubs.
 - `people lint` — validate frontmatter syntax, required `anchor`/`gloss`,
-  dangling `links`/`fields` targets, and colliding folded aliases (`exit 3` on
-  issues).
+  dangling `links`/`fields` targets, tracked links to private entries, and
+  colliding folded aliases (`exit 3` on issues).
 - `people survey-match <papers.yaml-or-survey-dir>` — fuzzy/alias match paper
   authors against `people/` and surface top linked neighbors. Each hit carries
   `match: exact|near`; a near hit may be a different person with a similar

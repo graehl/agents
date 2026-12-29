@@ -134,3 +134,13 @@
   (draft: `research/speech-recognition/transcript-scoring/judging-v2/README.md`).
 - **Limits of the quality check:** 30 items, one run per setup, two models.
   Session length has not been measured under the new rule yet.
+
+## 2026-12-29: `claude` calls need `--strict-mcp-config`
+
+- **User direction:** with claude.ai connectors now enabled in his settings,
+  disable them "for every session not hand-created", and annotation through
+  `claude` "must if not already using a bare home specify this".
+- **Measured on 2.1.358** by asking running processes for their MCP status 3
+  and 25 seconds after start: the subscription row's flags without it,
+  8 servers; with it, 0; `--bare`, 0. The `init` message said 0 in every case,
+  because connectors attach later.

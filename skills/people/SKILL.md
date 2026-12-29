@@ -7,7 +7,9 @@ description: Look up, near-match, or create a participant dossier across project
 
 Resolve `<query>` across both project-local `people/` + `fields/` and global
 `~/agents/people/` + `~/agents/fields/` (project-local overrides global on slug
-collision).
+collision), plus the user's private rolodex of colleagues and contacts when
+`~/.local/state/agents/rolodex/` exists. Hits marked `private` are for the
+user's eyes: never repeat them in tracked files or anything sent or published.
 
 ## Workflow
 
@@ -28,7 +30,12 @@ collision).
    - **Ambiguous near-matches:** list the top candidates with their 1-line
      `anchor`s and top links, and ask which one applies (or whether to create a
      new entry).
-   - **No match (or explicit request to add/seed):** create a new dossier at
+   - **No match, and the person is a colleague or private contact:** create
+     `people/<slug>.md` in the rolodex, never in a repository, under the rules in
+     `~/agents/topics/people.md` § Private rolodex: sourced facts only, and no
+     traits unless the user states them. If you cannot tell whether someone is
+     a public figure, use the rolodex.
+   - **No other match (or explicit request to add/seed):** create a new dossier at
      `~/agents/people/<slug>.md` by default (use project-local `people/` only
      when explicitly requested), plus `~/agents/fields/<slug>.md` if adding a
      new field node, following `~/agents/topics/people.md`:

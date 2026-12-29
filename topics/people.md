@@ -20,9 +20,26 @@ Governs: evaluating sources by participant track record, maintaining people/ dos
   `~/agents/fields/` are committed Markdown files; `people/README.md` disclaims
   that dossiers are agent-generated working assessments rather than verified
   biographies or endorsements. Keep genuinely private colleague notes or
-  sensitive referrals out of tracked files (use git-excluded `<slug>.local.md`
-  riders per `topics/topic-doc-format.md` § Private riders, never linked from
-  tracked dossiers).
+  sensitive referrals out of tracked files: a person who should not be public
+  at all goes in the private rolodex below; a private note about someone who has
+  a tracked dossier goes in a git-excluded `<slug>.local.md` rider
+  (`topics/topic-doc-format.md` § Private riders), never linked from it.
+- **Private rolodex (optional).** `${AGENTS_ROLODEX:-~/.local/state/agents/rolodex}`
+  holds the user's colleagues and contacts in the same `people/<slug>.md`
+  format, outside every repository, readable only by the user. When it exists,
+  `people` searches it with the other directories, it wins on slug collision,
+  and its hits carry `scope: private`.
+  - Use private entries to help the user: who someone is, what they work on, how
+    to reach them. Never copy their content into a tracked file, commit message,
+    public document, web query, or message to someone else. `people --public`
+    leaves the rolodex out.
+  - Tracked dossiers never link to a private one; `people lint` reports it.
+  - An agent records only facts with a source and date: role, contact, current
+    work, stated preferences. Traits and other judgments of a colleague come
+    from the user, in their words, never inferred from messages or work.
+  - The conversational memory cue below is for public figures; skip it for
+    colleagues the user works with.
+  - Add someone when the user asks. Nothing backs the directory up.
 - **Source prior governs investigation budget and prior weight.** Even when a
   claim looks formally scientific and checks out on surface inspection (plausible
   math, clean tables, reasonable ablations), surface checks miss selection bias,
