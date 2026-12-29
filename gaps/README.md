@@ -19,12 +19,29 @@ existing reasonable topic contracts belongs in `gaps/sketches/<slug>.md` in
 the owning scope. “Open a gap” does not require inventing a defect: use judgment
 to choose a gap or sketch from the user's intent. A sketch records the desired
 outcome, proposed approach, and unresolved decisions without asserting that
-current behavior is broken. Remove it when implemented or abandoned, promoting
+current behavior is broken; its approach is a suggestion unless it says why
+not (§ Sketches suggest). Remove it when implemented or abandoned, promoting
 durable contracts into the owning topic. Topic-specific design alternatives
 may remain in a `.sketches.md` companion; link rather than duplicate them.
 Private resume state belongs in a program-scoped handoff. The
 top-level gap files record unresolved project incompleteness; the `sketches/`
 subdirectory distinguishes intended future implementation from those defects.
+
+## Sketches suggest
+
+This covers `gaps/sketches/` and `.sketches.md` alike (graehl, 2026-12-29).
+
+- **Reading:** a sketch's approach, stage order, parameters and gates are
+  ideas to start from. Depart from them freely when evidence or judgment
+  favors another way; no approval is needed and a departure is not a
+  deviation to report. Only a reason stated in the sketch makes an approach
+  the required or first one, and it holds only while that reason does.
+  Binding rules and user decisions that a sketch cites keep their own force.
+- **Writing:** when you conclude that an approach is the only one, or should
+  come first, say so and say why: the measurement, constraint or dependency
+  that led there, so a reader can tell when it no longer applies. Without
+  such a reason, don't write "must", "mandatory" or a fixed stage order;
+  offer the approach as one option.
 
 ## Why committed, and why its own directory
 
