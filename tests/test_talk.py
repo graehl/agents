@@ -2533,7 +2533,7 @@ async def main():
         await page.wait_for_selector(".tip:not([hidden])")
         assert "Detour about Arctic station drift" in await page.locator(".tip").inner_text()
         panel_text = await page.locator("#ui-panel-body").inner_text()
-        assert "Lao — Detour about Arctic station drift" in panel_text, panel_text
+        assert "Arctic — Detour about Arctic station drift" in panel_text, panel_text
 
         # 2. Natural-language query via setSearchQuery("what about arctic") hits Arctic detour first
         hits = await page.evaluate("window.talk.setSearchQuery('what about arctic').map(d => d.id)")
