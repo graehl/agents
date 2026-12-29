@@ -595,14 +595,14 @@ rows:
     assert seen["third_note"] == ["slides", "?view=slides#fades.3"]
     # Forward ends a detour where the talk left off.
     assert seen["down"] == ["slides", "?view=slides#how"]
-    assert seen["after_detour"] == ["slides", "?view=slides#fades.3"]
+    assert seen["after_detour"] == ["slides", "?view=slides#fades.4"]
     # Following a link is one step to go back over.
     assert seen["followed"] == ["slides", "?view=slides#fades"]
     assert seen["entries"] == 1
     assert seen["went_back"] == ["slides", "?view=slides#how"]
     # Paper cannot be opened, so it has the details that the screen keeps closed.
     assert seen["printed"] and seen["closed"]
-    assert seen["clicks"] == ["clicks", "?view=clicks#fades.3"]
+    assert seen["clicks"] == ["clicks", "?view=clicks#fades.4"]
     assert (
         seen["frames"] == 1 + 5 + 2 + 3 + 3 * 2 + 2
     )  # the title, then each beat before and at its notes
@@ -648,7 +648,7 @@ rows:
     assert seen["cut"] == ["Beat two", "Beat three"]
     assert seen["skipped_to"] == ["four.0", "two.0"]
     assert seen["cut_after_going_back"] == []
-    assert seen["restarted_at"] == "fades.3"
+    assert seen["restarted_at"] == "fades.4"
     everything, said, pace, said_in_detail, pace_in_detail = seen["said"]
     assert everything == "100%"
     assert said == said_in_detail != "0%"

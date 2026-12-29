@@ -362,9 +362,9 @@ the place, so one link can open any of them:
 | Presenter | `talk.html?view=presenter` | sandbox-safe in-tab Presenter HUD (`P` key) with 16:9 scaled current/next slides, full detour tray, and script |
 
 Add `&nav=off` to hide the bar and `&notes=off` to hide the notes. In the
-slides, → or Space goes on, ← goes back, ↓ opens a detour, Shift → goes to the
-next slide, `n` toggles the notes. Going on from the last note of a detour
-returns to where the talk was. Scrolling the right-side notes column in
+slides, → or Space goes on, ← goes back, ↓ and ↑ step through every note and
+detour in order, Shift → goes to the next slide, `n` toggles the notes. Going
+on from the last note of a detour returns to where the talk was. Scrolling the right-side notes column in
 `Slides + notes` advances the active slide/step to the bottommost visible note
 for fast proofreading, while keyboard `→`/`←` and direct note clicks remain
 authoritative.

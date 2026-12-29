@@ -71,7 +71,8 @@ async def views(context, address: str, seen: dict) -> None:
     for _ in range(4):  # the first beat, then three notes
         await page.keyboard.press("ArrowRight")
     await look("third_note")
-    await page.keyboard.press("ArrowDown")
+    for _ in range(2):  # the last note, then the detour after it
+        await page.keyboard.press("ArrowDown")
     await look("down")
     entries = await page.evaluate("history.length")
     await page.evaluate(
@@ -275,7 +276,7 @@ async def presenting(context, address: str, seen: dict) -> None:
         await speaker.evaluate("document.querySelector('#said').style.width")
     ]
     # Starting again counts from this note, and a detail outside the plan adds nothing.
-    await page.evaluate("talk.go('fades', 3)")
+    await page.evaluate("talk.go('fades', 4)")
     await speaker.focus("#restart")
     await speaker.keyboard.press("Space")
     seen["restarted_at"] = await page.evaluate(PLACE)
