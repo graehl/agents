@@ -1,0 +1,4 @@
+interface:
+  display_name: "Check asks"
+  short_description: "Sync and answer what colleagues have asked for"
+  default_prompt: "Use $check-ask to sync new mail and Teams asks, close finished ones, and handle or list the rest."

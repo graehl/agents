@@ -1422,6 +1422,52 @@ $33.86 exported: STALE UP TO A DAY (daily billing export, written 2026-12-05T09:
 `tests/test_gcp_credit.py`.
 **Install target**: `~/bin/gcp-credit` (symlink by default).
 
+### asks
+
+Remembers what colleagues have asked the user to do, in one SQLite database
+shared by every project and session. It reads no mail itself: an agent running
+the [`check-ask` skill](../skills/check-ask/SKILL.md) fetches and judges
+messages, and this tool makes repeated, overlapping and concurrent runs safe.
+
+**CLI** (`acli: 1`); `SOURCE` is `mail` or `teams`:
+- `asks window SOURCE [--overlap 2h]` — the time to fetch after, the `through`
+  time to pass to `synced`, and messages already judged in that span. The
+  first sync reaches back 7 days.
+- `asks ingest SOURCE < batch.json` — record judged messages and their asks in
+  one transaction. A message already recorded is skipped with all its asks. A
+  message must carry `asks`, `[]` when it asks nothing.
+- `asks synced SOURCE THROUGH` — advance the source's mark; it never moves back.
+- `asks list [--all] [--project P]`, `asks show ID` — open asks, oldest first;
+  one ask with its messages and history.
+- `asks claim ID [--takeover WHY]`, `release ID WHY`, `note ID TEXT`,
+  `edit ID [--what] [--ref] [--project]`, `resolve ID RESULT`,
+  `drop ID WHY`, `reopen ID WHY`.
+
+**Post-conditions**:
+- At most one session holds a claim. `claim`, `release`, `resolve` and `drop`
+  exit 5 when another session holds it. The session is `AGENTCTL_SESSION_ID`,
+  else `CLAUDE_CODE_SESSION_ID`.
+- Closed asks are kept and stay closed when their message is read again.
+- The database is `${XDG_STATE_HOME:-~/.local/state}/agents/asks/asks.db`,
+  readable only by its owner. It quotes private mail; keep it out of git.
+
+**Design decisions**:
+- **Message ids decide what is new** (vs. the time of the last check): search
+  indexes lag and syncs fail partway. The time only bounds the fetch. The
+  overlap covers index lag alone, since a failed sync leaves the mark where it
+  was; each re-read message costs an agent several hundred tokens.
+- **SQLite** (vs. DuckDB, Markdown or a directory): several processes write
+  briefly, and DuckDB locks out other processes while one has the file open
+  for writing.
+- **Claims never expire** (vs. a timeout): a session can die after sending but
+  before resolving, so a person or agent must check before a retry.
+
+**Limitation**: a message edited after it was judged is not judged again.
+
+**Canonical source**: `scripts/asks` (in this repo); tests in
+`tests/test_asks.py`.
+**Install target**: `~/bin/asks` (symlink by default).
+
 ### corpus-watch
 
 Lock-free multi-session watcher and pull-query for new rows appended to
