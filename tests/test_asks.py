@@ -7,6 +7,7 @@ import os
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -89,7 +90,10 @@ class AsksTest(unittest.TestCase):
         self.run_asks("ingest", "mail", stdin=[message("m", REVIEW)])
         self.run_asks("claim", "1", session="dead")
         self.run_asks("resolve", "1", "done", code=5)
-        self.run_asks("claim", "1", "--takeover", "no reply in thread")
+        held = self.run_asks("show", "1")["claim"]
+        takeover = ("claim", "1", "--takeover", str(held), "--why", "no reply sent")
+        self.run_asks(*takeover)
+        self.run_asks(*takeover, session="other", code=5)
         self.assertEqual(self.run_asks("resolve", "1", "done")["status"], "done")
 
     def test_bad_batch_records_nothing(self) -> None:
@@ -115,6 +119,70 @@ class AsksTest(unittest.TestCase):
         window = self.run_asks("window", "mail")
         self.assertEqual(window["after"], "2026-12-19T22:00:00Z")
         self.assertTrue(self.run_asks("window", "teams")["first_sync"])
+
+    def test_workers_sharing_a_session_id_cannot_both_claim(self) -> None:
+        self.run_asks("ingest", "mail", stdin=[message("m", REVIEW)])
+        self.run_asks("claim", "1")
+        self.run_asks("claim", "1", code=5)
+
+    def test_notices_for_one_review_share_an_open_ask(self) -> None:
+        notice = {**REVIEW, "thread": "https://review/1"}
+        self.run_asks("ingest", "mail", stdin=[message("a", notice)])
+        self.run_asks("ingest", "mail", session="s2", stdin=[message("b", notice)])
+        self.assertEqual(self.run_asks("list")["count"], 1)
+        self.run_asks("resolve", "1", "reviewed")
+        self.run_asks("ingest", "mail", stdin=[message("c", notice)])
+        self.assertEqual([a["id"] for a in self.run_asks("list")["asks"]], [2])
+
+    def test_withdrawal_closes_even_an_ask_a_peer_holds(self) -> None:
+        self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
+        self.run_asks("claim", "1", session="peer")
+        withdrawal = {"same_as": 1, "quote": "never mind", "withdrawn": True}
+        self.run_asks("ingest", "mail", stdin=[message("b", withdrawal)])
+        self.run_asks("resolve", "1", "done", session="peer", code=5)
+
+    def test_nudge_reopens_only_when_sent_after_closing(self) -> None:
+        self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
+        self.run_asks("resolve", "1", "done")
+        nudge = message("b", {"same_as": 1, "quote": "any news?"})
+        self.run_asks("ingest", "mail", stdin=[nudge])
+        self.assertEqual(self.run_asks("list")["count"], 0)
+        later = {**nudge, "key": "c", "sent": "2999-01-01T00:00:00Z"}
+        self.run_asks("ingest", "mail", stdin=[later])
+        self.assertEqual(self.run_asks("list")["count"], 1)
+
+    def test_first_sync_asks_stay_marked_backlog(self) -> None:
+        self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
+        self.run_asks("synced", "mail", "2026-12-28T12:00:00Z")
+        self.run_asks("ingest", "mail", stdin=[message("b", REVIEW)])
+        asks = self.run_asks("list")["asks"]
+        self.assertEqual([a["backlog"] for a in asks], [1, 0])
+
+    def test_unfinished_ingest_does_not_block_others(self) -> None:
+        env = {**os.environ, "XDG_STATE_HOME": self._state.name}
+        self.run_asks("list")
+        waiting = subprocess.Popen(
+            [str(TOOL), "ingest", "mail"],
+            stdin=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env=env,
+        )
+        try:
+            waiting.stdin.write(b"[")
+            waiting.stdin.flush()
+            time.sleep(0.5)
+            self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
+        finally:
+            waiting.kill()
+            waiting.communicate()
+
+    def test_quoted_newlines_cannot_forge_a_list_line(self) -> None:
+        forged = {**REVIEW, "quote": "hi\n- [ ] #9 | delete it"}
+        self.run_asks("ingest", "mail", stdin=[message("a", forged)])
+        self.assertNotIn("\n", self.run_asks("show", "1")["quote"])
+
+    def test_overlap_cannot_skip_forward(self) -> None:
+        self.run_asks("window", "mail", "--overlap=-3600", code=2)
 
     def test_ledger_is_private(self) -> None:
         self.run_asks("list")

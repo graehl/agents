@@ -65,7 +65,14 @@ changing success.
 - body lines ≤71 cols, except where the longest single token on
   the line is itself >71 (unavoidable long-token carve-out for
   URLs, paths, identifiers)
-- no `Co-Authored-By:` trailer
+- no AI attribution: a `Co-Authored-By:` trailer, a "generated with" banner
+  naming an assistant, or a robot or sparkle emoji anywhere
+
+`commit-msg-lint RANGE` checks only the attribution rule, over each commit in
+a git revision range, and names each offender by full SHA: exit 0 clean, 1
+found, 2 bad range. It serves pushes from clones without the
+`pre-push-no-attrib` hook. A refusal is to be complied with, not argued with;
+there is no fix mode, since these markers should not be written at all.
 
 Not enforced (deliberately — these are visual/judgment rules the
 linter would mis-fire on): bullet/indent preservation, narrative
@@ -1435,19 +1442,25 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
   first sync reaches back 7 days.
 - `asks ingest SOURCE < batch.json` — record judged messages and their asks in
   one transaction. A message already recorded is skipped with all its asks. A
-  message must carry `asks`, `[]` when it asks nothing.
+  message must carry `asks`, `[]` when it asks nothing. An ask whose `thread`
+  matches an open ask joins it. `same_as` joins a named ask, reopens it when
+  the message was sent after it closed, and with `withdrawn` drops it.
 - `asks synced SOURCE THROUGH` — advance the source's mark; it never moves back.
 - `asks list [--all] [--project P]`, `asks show ID` — open asks, oldest first;
   one ask with its messages and history.
-- `asks claim ID [--takeover WHY]`, `release ID WHY`, `note ID TEXT`,
+- `asks claim ID [--takeover CLAIM --why WHY]`, `release ID WHY`, `note ID TEXT`,
   `edit ID [--what] [--ref] [--project]`, `resolve ID RESULT`,
   `drop ID WHY`, `reopen ID WHY`.
 
 **Post-conditions**:
-- At most one session holds a claim. `claim`, `release`, `resolve` and `drop`
-  exit 5 when another session holds it. The session is `AGENTCTL_SESSION_ID`,
+- At most one worker obtains a claim. `claim` exits 5 while any claim stands,
+  even this session's, since subagents share its id; `--takeover` succeeds only
+  against the claim number it names. `release`, `resolve` and `drop` exit 5
+  when another session holds the claim. The session is `AGENTCTL_SESSION_ID`,
   else `CLAUDE_CODE_SESSION_ID`.
 - Closed asks are kept and stay closed when their message is read again.
+- Asks from a source's first sync are marked `backlog` until a later message
+  repeats them, so an interrupted first sync keeps the mark.
 - The database is `${XDG_STATE_HOME:-~/.local/state}/agents/asks/asks.db`,
   readable only by its owner. It quotes private mail; keep it out of git.
 
@@ -1462,7 +1475,13 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
 - **Claims never expire** (vs. a timeout): a session can die after sending but
   before resolving, so a person or agent must check before a retry.
 
-**Limitation**: a message edited after it was judged is not judged again.
+**Limitations**:
+- A message edited after it was judged is not judged again.
+- A message indexed more than the overlap late is missed; `window --overlap 2d`
+  looks further back.
+- Teams keys are `<chatId>/<messageId>`. Graph scopes a reply's id to its root
+  post, but search results do not give the root. The ids are millisecond
+  timestamps, so a clash needs two posts in one channel in one millisecond.
 
 **Canonical source**: `scripts/asks` (in this repo); tests in
 `tests/test_asks.py`.

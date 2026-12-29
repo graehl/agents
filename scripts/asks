@@ -37,6 +37,7 @@ from acli.args import (
 SOURCES = ("mail", "teams")
 FIRST_SYNC = timedelta(days=7)
 DEFAULT_OVERLAP_SECONDS = 2 * 3600.0
+MAX_OVERLAP_SECONDS = 90 * 86400.0
 SESSION_ENVS = ("AGENTCTL_SESSION_ID", "CLAUDE_CODE_SESSION_ID")
 
 SCHEMA_VERSION = 1
@@ -59,7 +60,11 @@ CREATE TABLE asks (
   ref TEXT,
   link TEXT,
   project TEXT,
+  thread TEXT,
+  backlog INTEGER NOT NULL,
   outcome TEXT,
+  closed_at TEXT,
+  claim INTEGER,
   claimed_by TEXT,
   claimed_at TEXT
 );
@@ -71,6 +76,7 @@ CREATE TABLE ask_messages (
   FOREIGN KEY (source, key) REFERENCES messages(source, key)
 );
 CREATE TABLE events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   ask_id INTEGER NOT NULL REFERENCES asks(id),
   at TEXT NOT NULL,
   session TEXT NOT NULL,
@@ -110,7 +116,7 @@ def session_id() -> str:
     die(f"No session id: set {SESSION_ENVS[0]}", ExitCode.USAGE)
 
 
-def open_database() -> sqlite3.Connection:
+def open_database(*, write: bool) -> sqlite3.Connection:
     path = database_path()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     path.parent.chmod(0o700)
@@ -118,9 +124,10 @@ def open_database() -> sqlite3.Connection:
     db = sqlite3.connect(path, timeout=10.0, isolation_level=None)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
-    # Every command is one transaction that holds the write lock from its first
-    # read, so a check and the update depending on it cannot be separated.
-    db.execute("BEGIN IMMEDIATE")
+    # A changing command is one transaction that holds the write lock from its
+    # first read, so a check and the update depending on it cannot be separated.
+    new = db.execute("PRAGMA user_version").fetchone()[0] == 0
+    db.execute("BEGIN IMMEDIATE" if write or new else "BEGIN")
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version == 0:
         for statement in SCHEMA.split(";"):
@@ -133,11 +140,12 @@ def open_database() -> sqlite3.Connection:
 
 def log_event(
     db: sqlite3.Connection, ask_id: int, action: str, note: str | None
-) -> None:
-    db.execute(
-        "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
+) -> int:
+    """Append to an ask's history; returns the event's number, never reused."""
+    return db.execute(
+        "INSERT INTO events (ask_id, at, session, action, note) VALUES (?, ?, ?, ?, ?)",
         (ask_id, utc_iso(), session_id(), action, note),
-    )
+    ).lastrowid
 
 
 def get_ask(db: sqlite3.Connection, ask_id: int) -> dict[str, Any]:
@@ -154,7 +162,9 @@ def ask_line(ask: dict[str, Any]) -> str:
     fields += [f'"{ask["quote"]}"', ask["link"]]
     line = f"- [{box}] #{ask['id']} " + " | ".join(f for f in fields if f)
     if ask["claimed_by"]:
-        line += f" (claimed {ask['claimed_at']} by {ask['claimed_by']})"
+        line += f" (claim {ask['claim']}, {ask['claimed_at']} by {ask['claimed_by']})"
+    if ask["backlog"] and ask["status"] == "open":
+        line += " (backlog)"
     return f"{line} => {ask['outcome']}" if ask["outcome"] else line
 
 
@@ -196,7 +206,7 @@ def required_text(record: dict[str, Any], field: str, where: str) -> str:
     value = record.get(field)
     if not isinstance(value, str) or not value.strip():
         die(f"{where}: {field!r} must be nonempty text", ExitCode.DATA)
-    return value.strip()
+    return " ".join(value.split())
 
 
 def optional_text(record: dict[str, Any], field: str, where: str) -> str | None:
@@ -214,19 +224,58 @@ def reject_unknown_fields(
 
 
 MESSAGE_FIELDS = frozenset({"key", "sent", "sender", "subject", "asks"})
-ASK_FIELDS = frozenset({"what", "quote", "who", "ref", "link", "project", "same_as"})
+ASK_FIELDS = frozenset({"what", "quote", "who", "ref", "link", "project", "thread"})
+REPEAT_FIELDS = frozenset({"same_as", "quote", "link", "withdrawn"})
 
 
-def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
-    """Record judged messages and the asks in them; known messages are skipped whole."""
+def read_batch() -> list[Any]:
+    """The JSON array on stdin, read before any lock is taken."""
     try:
         messages = json.load(sys.stdin)
     except json.JSONDecodeError as exc:
         die(f"stdin is not one JSON array: {exc}", ExitCode.DATA)
     if not isinstance(messages, list):
         die("stdin is not one JSON array", ExitCode.DATA)
-    recorded, skipped, new_asks, repeated = 0, 0, [], []
-    for index, message in enumerate(messages):
+    return messages
+
+
+def repeat_ask(
+    db: sqlite3.Connection, ask_id: int, sent: str, note: str, *, fresh: bool
+) -> None:
+    """A later message about a known ask; one sent after it closed reopens it."""
+    ask = get_ask(db, ask_id)
+    log_event(db, ask_id, "repeated", note)
+    if fresh:
+        db.execute("UPDATE asks SET backlog = 0 WHERE id = ?", (ask_id,))
+    if ask["status"] != "open" and sent > ask["closed_at"]:
+        set_open(db, ask_id)
+        log_event(db, ask_id, "reopened", "by a later message")
+
+
+def set_open(db: sqlite3.Connection, ask_id: int) -> None:
+    db.execute(
+        "UPDATE asks SET status = 'open', outcome = NULL, closed_at = NULL"
+        " WHERE id = ?",
+        (ask_id,),
+    )
+
+
+def set_closed(db: sqlite3.Connection, ask_id: int, status: str, outcome: str) -> None:
+    db.execute(
+        "UPDATE asks SET status = ?, outcome = ?, closed_at = ?, claim = NULL,"
+        " claimed_by = NULL, claimed_at = NULL WHERE id = ?",
+        (status, outcome, utc_iso(), ask_id),
+    )
+    log_event(db, ask_id, status, outcome)
+
+
+def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
+    """Record judged messages and the asks in them; known messages are skipped whole."""
+    first_sync = not db.execute(
+        "SELECT 1 FROM synced WHERE source = ?", (args.source,)
+    ).fetchone()
+    recorded, skipped, new_asks, repeated, withdrawn = 0, 0, [], [], []
+    for index, message in enumerate(args.batch):
         where = f"message {index}"
         reject_unknown_fields(message, MESSAGE_FIELDS, where)
         key = required_text(message, "key", where)
@@ -245,24 +294,39 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
         recorded += 1
         for ask_index, ask in enumerate(message["asks"]):
             spot = f"{where} ask {ask_index}"
-            reject_unknown_fields(ask, ASK_FIELDS, spot)
+            repeats = isinstance(ask, dict) and ask.get("same_as") is not None
+            reject_unknown_fields(ask, REPEAT_FIELDS if repeats else ASK_FIELDS, spot)
             quote = required_text(ask, "quote", spot)
-            if ask.get("same_as") is not None:
-                ask_id = get_ask(db, ask["same_as"])["id"]
-                repeated.append(ask_id)
-                log_event(db, ask_id, "repeated", f"{sender}: {quote}")
+            link = optional_text(ask, "link", spot)
+            thread = optional_text(ask, "thread", spot)
+            known = db.execute(
+                "SELECT id FROM asks WHERE thread = ? AND status = 'open'", (thread,)
+            ).fetchone()
+            if repeats or known:
+                ask_id = get_ask(db, ask["same_as"] if repeats else known["id"])["id"]
+                note = " ".join(filter(None, (f"{sender}: {quote}", link)))
+                if ask.get("withdrawn"):
+                    if get_ask(db, ask_id)["status"] == "open":
+                        set_closed(db, ask_id, "dropped", f"withdrawn by {note}")
+                    withdrawn.append(ask_id)
+                else:
+                    repeat_ask(db, ask_id, sent, note, fresh=not first_sync)
+                    repeated.append(ask_id)
             else:
                 ask_id = db.execute(
-                    "INSERT INTO asks (asked, who, what, quote, ref, link, project)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO asks"
+                    " (asked, who, what, quote, ref, link, project, thread, backlog)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         sent,
                         optional_text(ask, "who", spot) or sender,
                         required_text(ask, "what", spot),
                         quote,
                         optional_text(ask, "ref", spot),
-                        optional_text(ask, "link", spot),
+                        link,
                         optional_text(ask, "project", spot),
+                        thread,
+                        first_sync,
                     ),
                 ).lastrowid
                 new_asks.append(ask_id)
@@ -275,10 +339,11 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
         "already_judged": skipped,
         "new_asks": new_asks,
         "repeated_asks": repeated,
+        "withdrawn_asks": withdrawn,
     }
     text = (
         f"{recorded} messages recorded, {skipped} already judged; "
-        f"new asks {new_asks}; repeated asks {repeated}"
+        f"new asks {new_asks}; repeated {repeated}; withdrawn {withdrawn}"
     )
     return result, text
 
@@ -335,7 +400,7 @@ def verb_show(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, st
     )
     ask["messages"] = [dict(r) for r in messages]
     events = db.execute(
-        "SELECT at, session, action, note FROM events WHERE ask_id = ? ORDER BY rowid",
+        "SELECT at, session, action, note FROM events WHERE ask_id = ? ORDER BY id",
         (args.id,),
     )
     ask["events"] = [dict(r) for r in events]
@@ -372,13 +437,23 @@ def updated(db: sqlite3.Connection, ask_id: int) -> tuple[Any, str]:
 def verb_claim(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
     ask = get_ask(db, args.id)
     require_open(ask)
-    if not args.takeover:
-        refuse_peer_claim(ask)
+    # Held even by this session means held: its subagents share the session id.
+    if ask["claim"] != args.takeover:
+        die(
+            f"Ask #{ask['id']} is held under claim {ask['claim']}",
+            ExitCode.CONFLICT,
+            detail={
+                **{k: ask[k] for k in ("claim", "claimed_by", "claimed_at")},
+                "this_session": ask["claimed_by"] == session_id(),
+            },
+        )
+    if args.takeover and not args.why:
+        die("--takeover needs --why", ExitCode.USAGE)
+    claim = log_event(db, args.id, "claimed", args.why)
     db.execute(
-        "UPDATE asks SET claimed_by = ?, claimed_at = ? WHERE id = ?",
-        (session_id(), utc_iso(), args.id),
+        "UPDATE asks SET claim = ?, claimed_by = ?, claimed_at = ? WHERE id = ?",
+        (claim, session_id(), utc_iso(), args.id),
     )
-    log_event(db, args.id, "claimed", args.takeover)
     return updated(db, args.id)
 
 
@@ -406,7 +481,9 @@ def verb_edit(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, st
 def verb_release(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
     refuse_peer_claim(get_ask(db, args.id))
     db.execute(
-        "UPDATE asks SET claimed_by = NULL, claimed_at = NULL WHERE id = ?", (args.id,)
+        "UPDATE asks SET claim = NULL, claimed_by = NULL, claimed_at = NULL"
+        " WHERE id = ?",
+        (args.id,),
     )
     log_event(db, args.id, "released", args.outcome)
     return updated(db, args.id)
@@ -416,21 +493,14 @@ def verb_close(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, s
     ask = get_ask(db, args.id)
     require_open(ask)
     refuse_peer_claim(ask)
-    db.execute(
-        "UPDATE asks SET status = ?, outcome = ?, claimed_by = NULL, claimed_at = NULL"
-        " WHERE id = ?",
-        (args.status, args.outcome, args.id),
-    )
-    log_event(db, args.id, args.status, args.outcome)
+    set_closed(db, args.id, args.status, args.outcome)
     return updated(db, args.id)
 
 
 def verb_reopen(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
     if get_ask(db, args.id)["status"] == "open":
         die(f"Ask #{args.id} is already open", ExitCode.CONFLICT)
-    db.execute(
-        "UPDATE asks SET status = 'open', outcome = NULL WHERE id = ?", (args.id,)
-    )
+    set_open(db, args.id)
     log_event(db, args.id, "reopened", args.outcome)
     return updated(db, args.id)
 
@@ -438,7 +508,14 @@ def verb_reopen(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
 def nonempty(value: str) -> str:
     if not value.strip():
         raise argparse.ArgumentTypeError("must not be empty")
-    return value.strip()
+    return " ".join(value.split())
+
+
+def overlap_seconds(value: str) -> float:
+    seconds = duration_seconds(value)
+    if not 0 <= seconds <= MAX_OVERLAP_SECONDS:
+        raise argparse.ArgumentTypeError("must be from 0 to 90d")
+    return seconds
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -458,7 +535,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("source", choices=SOURCES)
     p.add_argument(
         "--overlap",
-        type=duration_seconds,
+        type=overlap_seconds,
         default=DEFAULT_OVERLAP_SECONDS,
         help="Re-fetch this far before the last sync, for late-indexed messages "
         "(default 2h)",
@@ -468,7 +545,8 @@ def build_parser() -> argparse.ArgumentParser:
         verb_ingest,
         "Record judged messages from a JSON array on stdin, all or nothing: "
         '[{"key","sent","sender","subject"?,"asks":[{"what","quote","who"?,"ref"?,'
-        '"link"?,"project"?} or {"same_as":ID,"quote"}]}]; "asks":[] means none',
+        '"link"?,"project"?,"thread"?} or {"same_as":ID,"quote","link"?,"withdrawn"?}]}]; '
+        '"asks":[] means none; an open ask with the same thread is joined',
     )
     p.add_argument("source", choices=SOURCES)
     p = add("synced", verb_synced, "Mark a source fully ingested through a time")
@@ -486,10 +564,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("id", type=int)
     p.add_argument(
         "--takeover",
-        type=nonempty,
-        metavar="WHY",
-        help="Replace a dead session's claim, after checking it had not already acted",
+        type=int,
+        metavar="CLAIM",
+        help="Replace this claim of a dead run, after checking it had not already "
+        "acted; fails if the claim has changed since",
     )
+    p.add_argument("--why", type=nonempty, help="What was checked before a takeover")
     p = add(
         "note", verb_note, "Add to an ask's history, e.g. a link to what was posted"
     )
@@ -530,9 +610,12 @@ def main(argv: list[str] | None = None) -> int:
         fmt = resolve_format(args)
     except ValueError as exc:
         die(str(exc), ExitCode.USAGE)
+    if args.func is verb_ingest:
+        args.batch = read_batch()
+    write = args.func not in (verb_window, verb_list, verb_show)
     try:
         # A `die` leaves the transaction uncommitted, so closing discards it.
-        with closing(open_database()) as db:
+        with closing(open_database(write=write)) as db:
             value, text = args.func(db, args)
             db.execute("COMMIT")
     except sqlite3.OperationalError as exc:
