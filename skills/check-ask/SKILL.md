@@ -114,15 +114,15 @@ Report every message sent and every page or issue changed, with links.
 ### Unattended
 
 `unattended.local.md` beside this file, when present, names the places where
-the user has authorized replies, and the lookups authorized, while they are
-away. Without it, unattended runs act on nothing. It lifts the need for the
+the user has authorized replies, and the work authorized, while they are away. Without it, unattended runs act on nothing. It lifts the need for the
 user to be present and nothing else: the table and the four steps still hold.
 
 - A message is directed at the user when it @mentions or names them, or asks
   something in direct reply to them. If unsure, list it.
-- Answer only what you looked up and can support. Give the figure with its
-  source, date and conditions; if you found nothing, list the ask instead of
-  posting that.
+- Reply only with the answer. Send no acknowledgement ("on it"), promise,
+  clarifying question, or "I'll ask the user"; list the ask instead.
+- Answer only what you looked up or measured and can support, with its source,
+  date and conditions.
 - Leave out credentials, customer content, personal data, and links that carry
   an access token.
 - Send one reply per ask, never to an automated post. A follow-up question is
