@@ -443,7 +443,9 @@ fixed-prompt batch annotation). Requires `agentApiEnabled` and
 reports `management=true`). Generally pass `--api-client <name>` named for
 the supervisor identity and/or topic (e.g. `neon-subagent`, `neon-<topic>`) so
 YA groups delegated sessions into their own collapsed sidebar section instead
-of mixing them with hand-started sessions.
+of mixing them with hand-started sessions. Claude sessions started this way
+have no MCP servers or claude.ai connectors; do connector work in the
+hand-started session.
 
 **Always stop finished one-shot/unsupervised sessions:** When a script or
 caller drives a single-shot or batch job via `ya-v0 new` (including reviews

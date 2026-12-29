@@ -99,7 +99,13 @@ answers up. Input tokens added to a short request, 2026-12-27:
 | `codex` 0.180 | 8,500 | 170 | [`document_annotation/bare.py`](../document_annotation/bare.py), used by this runner; `codex exec` callers pass `bare_args(settings_folder("codex"))` |
 | `agy` 1.6.4 | 11,600 | 400 | `--agent NAME` with a [custom agent](https://antigravity.google/docs/subagents/) file that sets `excludeDefaultComponents: true` and `tools: []` |
 | `claude` 2.1.358, gateway or API key | 19,000 | 20 | `--bare --tools '' --system-prompt '...'` |
-| `claude` 2.1.358, subscription | 19,000 | 350 | `--setting-sources '' --tools '' --system-prompt '...'` |
+| `claude` 2.1.358, subscription | 19,000 | 350 | `--strict-mcp-config --setting-sources '' --tools '' --system-prompt '...'` |
+
+Every `claude` annotation or judging call without `--bare` must pass
+`--strict-mcp-config`. `--setting-sources '' --tools ''` does not stop the
+user's claude.ai connectors: on 2.1.358 all eight still connected, mail and
+files included, and the flag left none. They connect a few seconds after start,
+so a count of 0 in the `init` message proves nothing. `--bare` loads none.
 
 One neutral line ("Follow the instructions in the message exactly and answer
 only in the form it asks for.") replaces the built-in text. On 30 judging items

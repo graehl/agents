@@ -980,6 +980,7 @@ raise SystemExit(7)
             "--verbose",
             "--prompt-suggestions",
             "false",
+            "--strict-mcp-config",
             "--model",
             "claude-smoke-model",
             "--effort",

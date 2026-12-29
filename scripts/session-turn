@@ -814,6 +814,8 @@ def native_command(args: argparse.Namespace) -> list[str]:
         "--verbose",
         "--prompt-suggestions",
         "false",
+        # An agent drives this turn; it gets none of the user's connectors.
+        "--strict-mcp-config",
     ]
     if args.model:
         command.extend(["--model", args.model])
