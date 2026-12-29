@@ -358,8 +358,7 @@ def _offset_edge_labels(root: ET.Element) -> None:
             ],
         ):
             svg_el.set("viewBox", new_vb)
-            if svg_el is root:
-                svg_el.set("height", f"{new_vh:g}")
+            svg_el.set("height", f"{new_vh:g}")
 
 
 def _harmonize_viewboxes(svgs: list[str]) -> list[str]:
@@ -404,10 +403,10 @@ def _harmonize_viewboxes(svgs: list[str]) -> list[str]:
     out = []
     for r in roots:
         for s_el in target_svgs(r):
+            # Size the nested svg too: a smaller step's own width would shrink the union to fit.
             s_el.set("viewBox", union)
-            if s_el is r:
-                s_el.set("width", f"{x1 - x0:g}")
-                s_el.set("height", f"{y1 - y0:g}")
+            s_el.set("width", f"{x1 - x0:g}")
+            s_el.set("height", f"{y1 - y0:g}")
         style_els = [e for e in r.iter() if plain_tag(e.tag) == "style"]
         if style_els and combined_css:
             style_els[0].text = combined_css

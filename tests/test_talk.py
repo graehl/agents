@@ -2319,6 +2319,28 @@ asyncio.run(main())
     assert json.loads(done.stdout)["ok"] is True
 
 
+def test_d2_steps_keep_one_scale(talk):
+    """Steps that add boxes draw every step at the last step's scale, nested svg included."""
+    import xml.etree.ElementTree as ET
+
+    from talk_build import diagram
+
+    def board(width: int) -> str:
+        size = f'viewBox="0 0 {width} 110" width="{width}" height="110"'
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" {size}>'
+            f'<svg class="d2-1 d2-svg" {size}><g class="shape"/></svg></svg>'
+        )
+
+    for svg in diagram._harmonize_viewboxes([board(141), board(1359)]):
+        sizes = [
+            (e.get("viewBox"), e.get("width"), e.get("height"))
+            for e in ET.fromstring(svg).iter()
+            if e.tag.endswith("svg")
+        ]
+        assert sizes == [("0 0 1359 110", "1359", "110")] * 2
+
+
 def test_review_due_blockers_and_edge_cases(talk):
     from talk_build import chart, diagram, diff, motion
 
