@@ -73,7 +73,9 @@ batch to `asks ingest <source>`. Include messages that ask nothing, with
 - `what` is one line; `ref` a ticket, page or review; `link` the message's web
   link; `project` the checkout it belongs to (such as `~/x`), left out when
   unclear.
-- A nudge or restatement of a listed ask uses `{"same_as": ID, "quote": ...}`.
+- A nudge or restatement of a listed ask uses
+  `{"same_as": ID, "quote": ..., "link": ...}`; for a closed ask, that opens a
+  new one.
   If the asker withdraws one, add `"withdrawn": true`, which also drops it.
 
 Run `asks synced <source> <through>`, with the time `window` printed, only
@@ -117,16 +119,17 @@ For each ask you act on:
 
 1. `asks claim <id>`. Exit 5 means another worker has it, possibly one of this
    session's own: leave it, unless this same run made that claim. To recover a
-   dead run's claim, see `asks show <id>`. If its history has a `sending` note,
-   look at the destination it names, not only the ask's thread. When it is
+   dead run's claim, see `asks show <id>`. If its history has a `sending` note
+   after that claim's own line (the line numbered with the claim), look at the destination it names, not only the ask's thread. When it is
    clear whether it was sent, `claim <id> --takeover <claim> --why "<what you
    checked>"`, then resolve it if it was, or continue if not. When it is not
    clear, leave the claim and tell the user.
 
    A claim prints its number. Pass `--claim <number>` to `note`, `resolve`,
    `drop` and `release`; exit 5 from any of them means you lost it, so stop.
-2. The ask's `link` is its newest message; reply there. Read that thread again.
-   If it has been answered or withdrawn, close the ask.
+2. Reply only in the thread of the ask's `link`. Read that thread again, and the
+   ask's history for a later message elsewhere. If it has been answered or
+   withdrawn, close the ask.
 3. `asks note <id> "sending <what> to <where>"`, act, then at once
    `asks note <id> "sent <link>"`. If the call fails without a clear refusal,
    look at the destination. If the message is there, note it. If not, it may

@@ -1443,10 +1443,9 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
 - `asks ingest SOURCE < batch.json` — record judged messages and their asks in
   one transaction. A message already recorded is skipped with all its asks. A
   message must carry `asks`, `[]` when it asks nothing. An ask whose `thread`
-  matches an open ask, or one closed after the message was sent, joins it.
-  `same_as` joins a named ask, and with `withdrawn` drops it. When messages
-  are ingested out of order, their sent times decide: only a message sent after
-  an ask closed reopens it, and a withdrawal older than a renewal is ignored.
+  matches an open ask joins it. `same_as` joins a named open ask, or opens a
+  new ask when the named one is closed; with `withdrawn` it drops the ask, or
+  only marks it while a worker holds the claim.
 - `asks synced SOURCE THROUGH` — advance the source's mark; it never moves back.
 - `asks list [--all] [--project P]`, `asks show ID` — open asks, oldest first;
   one ask with its messages and history.
@@ -1463,7 +1462,7 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
   else `CLAUDE_CODE_SESSION_ID`.
 - Closed asks are kept and stay closed when their message is read again.
 - Asks sent before a source's first sync completed are marked `backlog`,
-  whenever they are ingested, until a later message repeats them.
+  whenever they are ingested, and keep the mark.
 - The database is `${XDG_STATE_HOME:-~/.local/state}/agents/asks/asks.db`,
   readable only by its owner. It quotes private mail; keep it out of git.
 
@@ -1475,6 +1474,11 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
 - **SQLite** (vs. DuckDB, Markdown or a directory): several processes write
   briefly, and DuckDB locks out other processes while one has the file open
   for writing.
+- **An ask is one request with one reply target, never changed by a later
+  message** (vs. reopening or redirecting it): messages arrive out of order and
+  while a reply is being sent, and each such change allowed a double, misplaced
+  or lost reply. The cost is that a late notice about finished work can open an
+  ask that the next run must close.
 - **Claims never expire** (vs. a timeout): a session can die after sending but
   before resolving, so a person or agent must check before a retry.
 

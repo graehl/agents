@@ -63,7 +63,6 @@ CREATE TABLE asks (
   thread TEXT,
   backlog INTEGER NOT NULL,
   outcome TEXT,
-  closed_at TEXT,
   claim INTEGER,
   claimed_by TEXT,
   claimed_at TEXT
@@ -229,7 +228,7 @@ def reject_unknown_fields(
 
 MESSAGE_FIELDS = frozenset({"key", "sent", "sender", "subject", "asks"})
 ASK_FIELDS = frozenset({"what", "quote", "who", "ref", "link", "project", "thread"})
-REPEAT_FIELDS = frozenset({"same_as", "quote", "link", "withdrawn"})
+REPEAT_FIELDS = frozenset({"same_as", "quote", "who", "link", "withdrawn"})
 
 
 def read_batch() -> list[Any]:
@@ -251,52 +250,40 @@ def latest_message_time(db: sqlite3.Connection, ask_id: int) -> str:
     ).fetchone()[0]
 
 
-def repeat_ask(
-    db: sqlite3.Connection,
-    ask_id: int,
-    sent: str,
-    note: str,
-    link: str | None,
-    *,
-    backlog: bool,
-) -> None:
-    """A further message about a known ask. Its sent time, not when it is
-    ingested, decides whether it renews the ask or is already dealt with."""
-    ask = get_ask(db, ask_id)
-    log_event(db, ask_id, "repeated", note)
-    if not backlog:
-        db.execute("UPDATE asks SET backlog = 0 WHERE id = ?", (ask_id,))
-    if link and sent > latest_message_time(db, ask_id):
-        db.execute("UPDATE asks SET link = ? WHERE id = ?", (link, ask_id))
-    if ask["status"] != "open" and sent > ask["closed_at"]:
-        set_open(db, ask_id)
-        log_event(db, ask_id, "reopened", "by a later message")
-
-
-def ask_for_thread(db: sqlite3.Connection, thread: str | None, sent: str) -> int | None:
-    """The ask a notice about `thread` belongs to: the open one, else one closed
-    after the notice was sent."""
+def open_ask_for_thread(
+    db: sqlite3.Connection, thread: str | None
+) -> dict[str, Any] | None:
     row = db.execute(
-        "SELECT id FROM asks WHERE thread = ? AND (status = 'open' OR closed_at >= ?)"
-        " ORDER BY status = 'open' DESC, closed_at LIMIT 1",
-        (thread, sent),
+        "SELECT * FROM asks WHERE thread = ? AND status = 'open'", (thread,)
     ).fetchone()
-    return row["id"] if row else None
+    return dict(row) if row else None
 
 
-def set_open(db: sqlite3.Connection, ask_id: int) -> None:
-    db.execute(
-        "UPDATE asks SET status = 'open', outcome = NULL, closed_at = NULL"
-        " WHERE id = ?",
-        (ask_id,),
-    )
+def withdraw_ask(
+    db: sqlite3.Connection, ask: dict[str, Any], sent: str, note: str
+) -> None:
+    """Drop an ask its asker took back, unless a later message still wants it.
+
+    A claimed ask is only marked: its holder may be sending already, and closing
+    it here would let a renewal be claimed and answered a second time.
+    """
+    log_event(db, ask["id"], "withdrawn", note)
+    if ask["status"] != "open" or latest_message_time(db, ask["id"]) > sent:
+        return
+    if ask["claim"]:
+        db.execute(
+            "UPDATE asks SET outcome = ? WHERE id = ?",
+            (f"withdrawn by {note}", ask["id"]),
+        )
+    else:
+        set_closed(db, ask["id"], "dropped", f"withdrawn by {note}")
 
 
 def set_closed(db: sqlite3.Connection, ask_id: int, status: str, outcome: str) -> None:
     db.execute(
-        "UPDATE asks SET status = ?, outcome = ?, closed_at = ?, claim = NULL,"
+        "UPDATE asks SET status = ?, outcome = ?, claim = NULL,"
         " claimed_by = NULL, claimed_at = NULL WHERE id = ?",
-        (status, outcome, utc_iso(), ask_id),
+        (status, outcome, ask_id),
     )
     log_event(db, ask_id, status, outcome)
 
@@ -330,24 +317,32 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
             repeats = isinstance(ask, dict) and ask.get("same_as") is not None
             reject_unknown_fields(ask, REPEAT_FIELDS if repeats else ASK_FIELDS, spot)
             quote = required_text(ask, "quote", spot)
-            link = optional_text(ask, "link", spot)
-            thread = optional_text(ask, "thread", spot)
             withdraws = ask.get("withdrawn", False)
             if not isinstance(withdraws, bool):
                 die(f"{spot}: 'withdrawn' must be true or false", ExitCode.DATA)
-            known = ask["same_as"] if repeats else ask_for_thread(db, thread, sent)
-            if known is not None:
-                ask_id = get_ask(db, known)["id"]
-                note = " ".join(filter(None, (f"{sender}: {quote}", link)))
-                if withdraws:
-                    renewed = latest_message_time(db, ask_id) > sent
-                    if get_ask(db, ask_id)["status"] == "open" and not renewed:
-                        set_closed(db, ask_id, "dropped", f"withdrawn by {note}")
-                    withdrawn.append(ask_id)
-                else:
-                    repeat_ask(db, ask_id, sent, note, link, backlog=backlog)
-                    repeated.append(ask_id)
+            # Without its own link, a request renewed after closing would have no
+            # place to be answered but the old one.
+            link = (required_text if repeats and not withdraws else optional_text)(
+                ask, "link", spot
+            )
+            known = (
+                get_ask(db, ask["same_as"])
+                if repeats
+                else open_ask_for_thread(db, optional_text(ask, "thread", spot))
+            )
+            note = " ".join(filter(None, (f"{sender}: {quote}", link)))
+            if withdraws:
+                ask_id = known["id"]
+                withdraw_ask(db, known, sent, note)
+                withdrawn.append(ask_id)
+            elif known and known["status"] == "open":
+                ask_id = known["id"]
+                log_event(db, ask_id, "repeated", note)
+                repeated.append(ask_id)
             else:
+                if known:
+                    inherited = {k: known[k] for k in ("what", "ref", "project")}
+                    ask = {**inherited, "thread": known["thread"], **ask}
                 ask_id = db.execute(
                     "INSERT INTO asks"
                     " (asked, who, what, quote, ref, link, project, thread, backlog)"
@@ -360,10 +355,12 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
                         optional_text(ask, "ref", spot),
                         link,
                         optional_text(ask, "project", spot),
-                        thread,
+                        optional_text(ask, "thread", spot),
                         backlog,
                     ),
                 ).lastrowid
+                if known:
+                    log_event(db, ask_id, "renews", f"#{known['id']}")
                 new_asks.append(ask_id)
             db.execute(
                 "INSERT OR IGNORE INTO ask_messages VALUES (?, ?, ?)",
@@ -435,7 +432,7 @@ def verb_show(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, st
     )
     ask["messages"] = [dict(r) for r in messages]
     events = db.execute(
-        "SELECT at, session, action, note FROM events WHERE ask_id = ? ORDER BY id",
+        "SELECT id, at, session, action, note FROM events WHERE ask_id = ? ORDER BY id",
         (args.id,),
     )
     ask["events"] = [dict(r) for r in events]
@@ -444,7 +441,7 @@ def verb_show(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, st
         f"  message {m['sent']} {m['source']} {m['key']}" for m in ask["messages"]
     ]
     lines += [
-        f"  {e['at']} {e['action']} {e['note'] or ''} [{e['session']}]"
+        f"  [{e['id']}] {e['at']} {e['action']} {e['note'] or ''} [{e['session']}]"
         for e in ask["events"]
     ]
     return ask, "\n".join(lines)
@@ -527,7 +524,9 @@ def verb_close(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, s
 def verb_reopen(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, str]:
     if get_ask(db, args.id)["status"] == "open":
         die(f"Ask #{args.id} is already open", ExitCode.CONFLICT)
-    set_open(db, args.id)
+    db.execute(
+        "UPDATE asks SET status = 'open', outcome = NULL WHERE id = ?", (args.id,)
+    )
     log_event(db, args.id, "reopened", args.outcome)
     return updated(db, args.id)
 
@@ -577,7 +576,7 @@ def build_parser() -> argparse.ArgumentParser:
         verb_ingest,
         "Record judged messages from a JSON array on stdin, all or nothing: "
         '[{"key","sent","sender","subject"?,"asks":[{"what","quote","who"?,"ref"?,'
-        '"link"?,"project"?,"thread"?} or {"same_as":ID,"quote","link"?,"withdrawn"?}]}]; '
+        '"link"?,"project"?,"thread"?} or {"same_as":ID,"quote","link","who"?} or {"same_as":ID,"quote","withdrawn":true}]}]; '
         '"asks":[] means none; an open ask with the same thread is joined',
     )
     p.add_argument("source", choices=SOURCES)

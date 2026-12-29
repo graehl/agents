@@ -27,6 +27,8 @@ def message(key: str, *asks: dict[str, Any]) -> dict[str, Any]:
 
 LATER = "2999-01-01T00:00:00Z"
 REVIEW = {"what": "Review the page", "quote": "could you review?"}
+NUDGE = {"same_as": 1, "quote": "any news?", "link": "nudge"}
+WITHDRAWAL = {"same_as": 1, "quote": "never mind", "withdrawn": True}
 
 
 class AsksTest(unittest.TestCase):
@@ -111,8 +113,7 @@ class AsksTest(unittest.TestCase):
 
     def test_repeated_ask_joins_the_first(self) -> None:
         self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
-        nudge = message("b", {"same_as": 1, "quote": "any news?"})
-        self.run_asks("ingest", "teams", stdin=[nudge])
+        self.run_asks("ingest", "teams", stdin=[message("b", NUDGE)])
         self.assertEqual(self.run_asks("list")["count"], 1)
         self.assertEqual(len(self.run_asks("show", "1")["messages"]), 2)
 
@@ -129,54 +130,70 @@ class AsksTest(unittest.TestCase):
         self.run_asks("claim", "1")
         self.run_asks("claim", "1", code=5)
 
+    def ingest(self, source: str, key: str, ask: dict[str, Any], **fields: str) -> Any:
+        return self.run_asks("ingest", source, stdin=[{**message(key, ask), **fields}])
+
+    def open_asks(self) -> list[dict[str, Any]]:
+        return self.run_asks("list")["asks"]
+
     def test_notices_for_one_review_share_an_open_ask(self) -> None:
         notice = {**REVIEW, "thread": "https://review/1"}
-        self.run_asks("ingest", "mail", stdin=[message("a", notice)])
-        self.run_asks("ingest", "mail", session="s2", stdin=[message("b", notice)])
-        self.assertEqual(self.run_asks("list")["count"], 1)
-        self.run_asks("resolve", "1", "reviewed")
-        self.run_asks("ingest", "mail", stdin=[message("c", notice)])
-        self.assertEqual(self.run_asks("list")["count"], 0, "sent before closing")
-        later = {**message("d", notice), "sent": LATER}
-        self.run_asks("ingest", "mail", stdin=[later])
-        self.assertEqual([a["id"] for a in self.run_asks("list")["asks"]], [2])
+        self.ingest("mail", "a", notice)
+        self.ingest("mail", "b", notice)
+        self.assertEqual(len(self.open_asks()), 1)
+        self.run_asks("resolve", "1", "reviewed patchset 1")
+        self.ingest("mail", "c", {**notice, "what": "Review patchset 2"})
+        self.assertEqual([a["what"] for a in self.open_asks()], ["Review patchset 2"])
 
-    def test_withdrawal_closes_even_an_ask_a_peer_holds(self) -> None:
-        self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
-        self.run_asks("claim", "1", session="peer")
-        withdrawal = {"same_as": 1, "quote": "never mind", "withdrawn": True}
-        self.run_asks("ingest", "mail", stdin=[message("b", withdrawal)])
-        self.run_asks("resolve", "1", "done", session="peer", code=5)
+    def test_repeat_never_moves_the_reply_target_or_backlog(self) -> None:
+        self.ingest("teams", "a", {**REVIEW, "link": "A"})
+        self.run_asks("synced", "mail", "2026-12-01T00:00:00Z")
+        self.run_asks("claim", "1")
+        self.ingest("mail", "b", {**NUDGE, "link": "B"}, sent=LATER)
+        ask = self.open_asks()[0]
+        self.assertEqual((ask["link"], ask["backlog"]), ("A", 1))
 
-    def test_older_withdrawal_does_not_drop_a_renewed_ask(self) -> None:
-        self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
-        renewal = message("b", {"same_as": 1, "quote": "needed after all"})
-        self.run_asks("ingest", "mail", stdin=[{**renewal, "sent": LATER}])
-        withdrawal = {"same_as": 1, "quote": "never mind", "withdrawn": True}
-        self.run_asks("ingest", "mail", stdin=[message("c", withdrawal)])
-        self.assertEqual(self.run_asks("list")["count"], 1)
-        malformed = {**withdrawal, "withdrawn": "false"}
-        self.run_asks("ingest", "mail", stdin=[message("d", malformed)], code=3)
-
-    def test_nudge_reopens_only_when_sent_after_closing(self) -> None:
-        self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
+    def test_nudge_after_closing_opens_a_new_ask_with_its_own_target(self) -> None:
+        self.ingest("mail", "a", {**REVIEW, "link": "A", "ref": "T-1"})
         self.run_asks("resolve", "1", "done")
-        nudge = message("b", {"same_as": 1, "quote": "any news?", "link": "new"})
-        self.run_asks("ingest", "mail", stdin=[nudge])
-        self.assertEqual(self.run_asks("list")["count"], 0)
-        later = {**nudge, "key": "c", "sent": LATER}
-        self.run_asks("ingest", "mail", stdin=[later])
-        self.assertEqual([a["link"] for a in self.run_asks("list")["asks"]], ["new"])
+        self.run_asks(
+            "ingest", "mail", stdin=[message("x", {"same_as": 1, "quote": "?"})], code=3
+        )
+        self.ingest("mail", "b", {**NUDGE, "link": "B"})
+        (ask,) = self.open_asks()
+        self.assertEqual((ask["id"], ask["link"], ask["ref"]), (2, "B", "T-1"))
 
-    def test_first_sync_asks_stay_marked_backlog(self) -> None:
-        self.run_asks("ingest", "mail", stdin=[message("a", REVIEW)])
+    def test_withdrawal_then_renewal_leaves_one_ask_to_answer(self) -> None:
+        self.ingest("mail", "a", REVIEW)
+        self.ingest("mail", "b", WITHDRAWAL)
+        self.assertEqual(self.open_asks(), [])
+        self.ingest("mail", "c", NUDGE)
+        self.assertEqual([a["id"] for a in self.open_asks()], [2])
+
+    def test_withdrawal_during_a_send_does_not_free_the_ask(self) -> None:
+        self.ingest("mail", "a", REVIEW)
+        claim = str(self.run_asks("claim", "1", session="sender")["claim"])
+        self.ingest("mail", "b", WITHDRAWAL)
+        self.ingest("mail", "c", NUDGE)
+        self.assertEqual(len(self.open_asks()), 1)
+        self.assertIn("withdrawn", self.open_asks()[0]["outcome"])
+        self.run_asks("claim", "1", session="other", code=5)
+        self.run_asks("resolve", "1", "sent", "--claim", claim)
+
+    def test_older_or_malformed_withdrawal_does_not_drop(self) -> None:
+        self.ingest("mail", "a", REVIEW)
+        self.ingest("mail", "b", NUDGE, sent=LATER)
+        self.ingest("mail", "c", WITHDRAWAL)
+        malformed = message("d", {**WITHDRAWAL, "withdrawn": "false"})
+        self.run_asks("ingest", "mail", stdin=[malformed], code=3)
+        self.assertEqual(len(self.open_asks()), 1)
+
+    def test_asks_from_before_the_first_sync_are_backlog(self) -> None:
+        self.ingest("mail", "a", REVIEW)
         self.run_asks("synced", "mail", "2026-12-28T12:00:00Z")
-        nudge = {"same_as": 1, "quote": "any news?"}
-        slow = [message("b", REVIEW), message("c", nudge)]
-        self.run_asks("ingest", "mail", stdin=slow)
-        self.run_asks("ingest", "mail", stdin=[{**message("d", REVIEW), "sent": LATER}])
-        asks = self.run_asks("list")["asks"]
-        self.assertEqual([a["backlog"] for a in asks], [1, 1, 0])
+        self.ingest("mail", "b", REVIEW)
+        self.ingest("mail", "c", REVIEW, sent=LATER)
+        self.assertEqual([a["backlog"] for a in self.open_asks()], [1, 1, 0])
 
     def test_unfinished_ingest_does_not_block_others(self) -> None:
         env = {**os.environ, "XDG_STATE_HOME": self._state.name}
