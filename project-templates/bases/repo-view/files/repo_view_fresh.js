@@ -1,7 +1,9 @@
 // Tells the reader when a served page no longer shows what is on disk: a
-// built page older than its sources, or a page whose files changed since it
-// loaded. Checks only when the reader comes back to the page (it becomes
-// visible, gains focus, or the pointer enters it), never on a timer.
+// built page older than its sources, a file that changed since it loaded, or a
+// generated project page whose background refresh produced newer HTML. Checks
+// only when the reader comes back to the page (it becomes visible, gains focus,
+// or the pointer enters it), plus short polling while a server-side refresh is
+// already in flight.
 (() => {
 	const start = () => {
 		const meta = document.querySelector('meta[name="repo-fresh"]');
@@ -32,14 +34,28 @@
 				minute: "2-digit",
 			});
 		let notice = null;
+		let showingKey = "";
 		let dismissed = "";
 		// While a rebuild runs, its notice owns the corner; freshness checks
 		// would replace it mid-build.
 		let rebuilding = false;
+		let watchingRefresh = false;
+		let suspendedRefresh = false;
+		const clearNotice = (key) => {
+			if (showingKey !== key) return;
+			notice?.remove();
+			notice = null;
+			showingKey = "";
+		};
 		// `action`: the notice's button, `{ label, run(button, text) }`, if any.
 		const show = (key, parts, action) => {
-			if (key === dismissed) return;
+			if (key === dismissed) {
+				if (showingKey && showingKey !== key) clearNotice(showingKey);
+				return;
+			}
+			if (key === showingKey) return;
 			notice?.remove();
+			showingKey = key;
 			notice = document.createElement("div");
 			notice.id = "repo-fresh-notice";
 			notice.setAttribute("role", "status");
@@ -67,6 +83,7 @@
 			close.style.fontSize = "18px";
 			close.onclick = () => {
 				dismissed = key;
+				showingKey = "";
 				notice?.remove();
 				notice = null;
 			};
@@ -184,32 +201,117 @@
 		];
 		const showStale = (key, stale) =>
 			show(key, staleParts(stale), stale.rebuild ? rebuild : null);
+		const fetchFresh = async (query = "fresh", ms = 5000) => {
+			const url = new URL(location.href);
+			url.hash = "";
+			url.searchParams.set("repo-view", query);
+			const response = await fetch(url, {
+				cache: "no-store",
+				signal: AbortSignal.timeout(ms),
+			});
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			return response.json();
+		};
+		const reconcileNotice = (now) => {
+			if (!now) return;
+			if (now.stamp === loaded.stamp) {
+				if (showingKey.startsWith("changed:")) clearNotice(showingKey);
+				return;
+			}
+			// The stamp's first segment is the page's own file (or
+			// `page:<hash>` for a generated project page); when only a
+			// build's inputs moved, reloading shows the same stale build.
+			const pageChanged =
+				now.stamp.split("/")[0] !== loaded.stamp.split("/")[0];
+			if (pageChanged) {
+				const message = loaded.stamp.startsWith("page:")
+					? "This page updated since it loaded."
+					: "This page changed on disk since it loaded.";
+				show(`changed:${now.stamp}`, [message], reload);
+			} else if (now.stale) {
+				showStale(`stale:${now.stamp}`, now.stale);
+			}
+		};
+		const handleFresh = (now, { showPending = false } = {}) => {
+			if (!now) return;
+			reconcileNotice(now);
+			if (now.refreshing) void watchRefresh(showPending);
+		};
+		// When the server returned a cached project page and started
+		// regenerating it in the background, poll until that refresh settles
+		// so the reader sees a Reload notice as soon as newer HTML lands.
+		const watchRefresh = async (showPending) => {
+			if (watchingRefresh || rebuilding) return;
+			watchingRefresh = true;
+			suspendedRefresh = false;
+			const pendingKey = `refreshing:${loaded.stamp}`;
+			let pendingTimer = null;
+			if (showPending) {
+				// Skip the notice when regeneration finishes quickly.
+				pendingTimer = setTimeout(() => {
+					if (watchingRefresh && !rebuilding && !notice)
+						show(pendingKey, ["Updating page..."], null);
+				}, 400);
+			}
+			try {
+				let misses = 0;
+				while (!rebuilding) {
+					await pause(1000);
+					if (rebuilding) return;
+					if (document.visibilityState !== "visible") {
+						// Pause polling while hidden; returning to the tab
+						// resumes immediately without hitting the 2s throttle.
+						suspendedRefresh = true;
+						clearNotice(pendingKey);
+						return;
+					}
+					let now;
+					try {
+						now = await fetchFresh("fresh-poll", 5000);
+						misses = 0;
+					} catch {
+						if (++misses >= 15) {
+							clearNotice(pendingKey);
+							return;
+						}
+						continue;
+					}
+					if (!now) {
+						clearNotice(pendingKey);
+						return;
+					}
+					if (!now.refreshing) {
+						clearNotice(pendingKey);
+						reconcileNotice(now);
+						return;
+					}
+					if (now.stamp !== loaded.stamp) {
+						clearNotice(pendingKey);
+						reconcileNotice(now);
+					}
+				}
+			} finally {
+				if (pendingTimer !== null) clearTimeout(pendingTimer);
+				watchingRefresh = false;
+			}
+		};
 		if (loaded.stale) showStale(`stale:${loaded.stamp}`, loaded.stale);
+		else if (loaded.refreshing) void watchRefresh(true);
 		let checking = false;
 		let lastCheck = 0;
-		const check = async () => {
-			if (checking || rebuilding || Date.now() - lastCheck < 2000) return;
+		const check = async ({ force = false } = {}) => {
+			if (
+				checking ||
+				rebuilding ||
+				watchingRefresh ||
+				(!force && Date.now() - lastCheck < 2000)
+			)
+				return;
 			checking = true;
 			lastCheck = Date.now();
 			try {
-				const url = new URL(location.href);
-				url.hash = "";
-				url.searchParams.set("repo-view", "fresh");
-				const response = await fetch(url, { cache: "no-store" });
-				if (!response.ok) return;
-				const now = await response.json();
-				if (!now || now.stamp === loaded.stamp) return;
-				// The stamp's first segment is the page's own file; when only a
-				// build's inputs moved, reloading shows the same stale build.
-				const pageChanged =
-					now.stamp.split("/")[0] !== loaded.stamp.split("/")[0];
-				if (pageChanged)
-					show(
-						`changed:${now.stamp}`,
-						["This page changed on disk since it loaded."],
-						reload,
-					);
-				else if (now.stale) showStale(`stale:${now.stamp}`, now.stale);
+				const now = await fetchFresh("fresh", 5000);
+				handleFresh(now, { showPending: false });
 			} catch {
 				// Offline or the server is restarting: the next return checks again.
 			} finally {
@@ -217,7 +319,11 @@
 			}
 		};
 		document.addEventListener("visibilitychange", () => {
-			if (document.visibilityState === "visible") void check();
+			if (document.visibilityState === "visible") {
+				const resume = suspendedRefresh;
+				suspendedRefresh = false;
+				void check({ force: resume });
+			}
 		});
 		addEventListener("focus", () => void check());
 		document.documentElement.addEventListener(

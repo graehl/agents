@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import html
 import importlib.util
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -496,6 +498,104 @@ class RepoViewTest(unittest.TestCase):
         while not self.get(base + "/")[2].endswith("regenerated"):
             self.assertLess(time.monotonic(), deadline, "pages never regenerated")
             time.sleep(0.1)
+
+    def test_project_pages_report_freshness_and_refresh_completion(self) -> None:
+        self.write(
+            "scripts/dash.py",
+            "import time\n"
+            "def pages(root):\n"
+            "    v = (root / 'ver').read_text().strip() if (root / 'ver').exists() else 'v1'\n"
+            "    if v == 'v2':\n"
+            "        time.sleep(1.5)\n"
+            "    return {\n"
+            "        'index.html': f'<html><head></head><body>root {v}</body></html>',\n"
+            "        'sub.html': f'<html><head></head><body>sub {v}</body></html>',\n"
+            "    }\n",
+        )
+        base = self.serve("--pages", "scripts/dash.py:pages", "--pages-max-age", "0")
+        status, _, body = self.get(base + "/")
+        self.assertEqual(status, 200)
+        self.assertIn("root v1", body)
+        self.assertIn('<meta name="repo-fresh"', body)
+        meta_match = re.search(r'<meta name="repo-fresh" content="([^"]+)"', body)
+        self.assertIsNotNone(meta_match)
+        loaded = json.loads(html.unescape(meta_match.group(1)))
+        self.assertTrue(loaded["stamp"].startswith("page:"))
+        self.assertIsNone(loaded["stale"])
+
+        # Let any initial max-age=0 refresh settle before writing v2.
+        deadline = time.monotonic() + 10
+        while json.loads(self.get(base + "/?repo-view=fresh-poll")[2])["refreshing"]:
+            self.assertLess(time.monotonic(), deadline, "initial refresh never settled")
+            time.sleep(0.05)
+
+        # Advance content; the next request serves v1 immediately with
+        # refreshing=True so the client can poll until v2 lands.
+        self.write("ver", "v2")
+        status, _, stale_body = self.get(base + "/")
+        self.assertEqual(status, 200)
+        self.assertIn("root v1", stale_body)
+        stale_meta = json.loads(
+            html.unescape(
+                re.search(
+                    r'<meta name="repo-fresh" content="([^"]+)"', stale_body
+                ).group(1)
+            )
+        )
+        self.assertEqual(stale_meta["stamp"], loaded["stamp"])
+        self.assertTrue(stale_meta["refreshing"])
+
+        # ?repo-view=fresh-poll observes the in-flight refresh without starting
+        # another, reporting refreshing=True until v2 lands and then a new stamp.
+        mid = json.loads(self.get(base + "/?repo-view=fresh-poll")[2])
+        self.assertEqual(mid["stamp"], loaded["stamp"])
+        self.assertTrue(mid["refreshing"])
+
+        deadline = time.monotonic() + 10
+        while True:
+            now = json.loads(self.get(base + "/?repo-view=fresh-poll")[2])
+            if not now["refreshing"] and now["stamp"] != loaded["stamp"]:
+                break
+            self.assertLess(time.monotonic(), deadline, "freshness never updated")
+            time.sleep(0.1)
+
+        _, _, sub_body = self.get(base + "/sub.html")
+        self.assertIn('<meta name="repo-fresh"', sub_body)
+        sub_fresh = json.loads(self.get(base + "/sub.html?repo-view=fresh-poll")[2])
+        self.assertTrue(sub_fresh["stamp"].startswith("page:"))
+        self.assertNotEqual(sub_fresh["stamp"], now["stamp"])
+
+        # Wait for any refresh triggered by GET /sub.html to settle, then edit
+        # the generator while a background refresh is in flight and confirm
+        # _refresh runs one more pass before clearing refreshing=False.
+        deadline = time.monotonic() + 10
+        while json.loads(self.get(base + "/?repo-view=fresh-poll")[2])["refreshing"]:
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+
+        self.write("ver", "v2")
+        in_flight = json.loads(self.get(base + "/?repo-view=fresh")[2])
+        self.assertTrue(in_flight["refreshing"])
+        time.sleep(0.2)
+        self.write(
+            "scripts/dash.py",
+            "def pages(root):\n"
+            "    return {'index.html': '<html><head></head><body>edited gen</body></html>'}\n",
+        )
+        # ?repo-view=fresh reloads the edited generator while v2 is still running.
+        during_edit = json.loads(self.get(base + "/?repo-view=fresh")[2])
+        self.assertTrue(during_edit["refreshing"])
+        deadline = time.monotonic() + 10
+        while True:
+            after_edit = json.loads(self.get(base + "/?repo-view=fresh-poll")[2])
+            if not after_edit["refreshing"]:
+                break
+            self.assertLess(time.monotonic(), deadline, "edited refresh never settled")
+            time.sleep(0.05)
+        self.assertNotEqual(after_edit["stamp"], now["stamp"])
+        self.assertIn("edited gen", self.get(base + "/")[2])
+        same = json.loads(self.get(base + "/?repo-view=fresh-poll")[2])
+        self.assertEqual(same["stamp"], after_edit["stamp"])
 
     def test_restart_serves_cached_pages_and_live_files_while_refreshing(self) -> None:
         self.write(

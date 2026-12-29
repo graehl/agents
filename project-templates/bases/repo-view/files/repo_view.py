@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import hashlib
 import hmac
 import html
 import importlib.util
@@ -720,18 +721,28 @@ def url_directory(parts: list[str], slash: bool) -> str:
 
 
 # A served page asks for its freshness with this query; the answer is the
-# JSON its `repo-fresh` meta tag carried when served.
+# JSON its `repo-fresh` meta tag carried when served. `fresh-poll` reads the
+# current project-page state without starting a new background regeneration.
 FRESHNESS_QUERY = "repo-view=fresh"
+FRESHNESS_POLL_QUERY = "repo-view=fresh-poll"
 # POSTed, with header `X-Repo-View: rebuild`, to start rebuilding a stale
 # output; a GET with it reports how that build stands (`Builds.status`).
 REBUILD_QUERY = "repo-view=rebuild"
 
 
-def freshness_meta(fresh: Freshness) -> str:
+def freshness_meta(fresh: Freshness | Mapping[str, object]) -> str:
+    report = fresh.report() if isinstance(fresh, Freshness) else fresh
     return (
-        f'<meta name="repo-fresh" content="{html.escape(json.dumps(fresh.report()))}">'
+        f'<meta name="repo-fresh" content="{html.escape(json.dumps(report))}">'
         f"<script>{FRESH_SCRIPT}</script>"
     )
+
+
+def _page_stamps(pages: Mapping[str, str]) -> dict[str, str]:
+    return {
+        rel: "page:" + hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+        for rel, body in pages.items()
+    }
 
 
 def outline_label(heading: str) -> str:
@@ -868,6 +879,7 @@ class ProjectPages:
         self.repo, self.max_age, self.cache_path = repo, max_age, cache_path
         self.function: Callable[[Path], Mapping[str, str]] | None = None
         self.pages: dict[str, str] = {}
+        self._stamps: dict[str, str] = {}
         self.sections: dict[str, str] = {}  # directory → "page#id"
         self.on_generated: Callable[[dict[str, str]], None] | None = None
         self.made: float | None = None
@@ -914,6 +926,7 @@ class ProjectPages:
         if not pages:
             return
         self.pages = pages
+        self._stamps = _page_stamps(pages)
         self.sections = directory_sections(pages)
         # Immediately servable on startup, and always stale so `warm` refreshes
         # in the background without blocking incoming requests.
@@ -981,38 +994,84 @@ class ProjectPages:
         self.loads += 1
         log("pages", f"reloaded {self.file.name}")
 
-    def current(self) -> dict[str, str]:
+    def _snapshot(
+        self, *, wait_on_reload: bool = True
+    ) -> tuple[dict[str, str], dict[str, str], bool]:
         if self.function is None:
-            return self.pages
+            return self.pages, self._stamps, False
         with self._state:
             self._reload_if_edited()
-            wait = self._made_with != self.loads
+            needs_reload = self._made_with != self.loads
+            wait = needs_reload and wait_on_reload
             # `build` passes an infinite max_age: generate once, never again.
             refresh = (
                 not wait
                 and not self._refreshing
-                and time.monotonic() - self.made > self.max_age
+                and (
+                    needs_reload
+                    or self.made is None
+                    or time.monotonic() - self.made > self.max_age
+                )
             )
-            self._refreshing = self._refreshing or refresh
+            if refresh:
+                self._refreshing = True
+            pages, stamps, refreshing = self.pages, self._stamps, self._refreshing
         if wait:
             with self._generating:
                 if (
                     self._made_with != self.loads
                 ):  # unless a waiting peer just made them
                     self._generate()
-        elif refresh:
+            with self._state:
+                return self.pages, self._stamps, self._refreshing
+        if refresh:
             threading.Thread(target=self._refresh, daemon=True).start()
-        return self.pages
+        return pages, stamps, refreshing
+
+    def current(self) -> dict[str, str]:
+        return self._snapshot()[0]
+
+    def get_page(self, rel: str) -> tuple[str, dict[str, object]] | None:
+        """One generated page and its freshness report, read atomically from
+        the same snapshot."""
+        pages, stamps, refreshing = self._snapshot()
+        body = pages.get(rel)
+        if body is None:
+            return None
+        return body, {
+            "stamp": stamps[rel],
+            "stale": None,
+            "refreshing": refreshing,
+        }
+
+    def freshness(self, rel: str, *, refresh: bool = True) -> dict[str, object] | None:
+        """Freshness report for one generated page. With `refresh=True`, starts
+        a background regeneration when the pages are older than `max_age` or
+        the generator was edited, without blocking the caller."""
+        if refresh:
+            _, stamps, refreshing = self._snapshot(wait_on_reload=False)
+        else:
+            with self._state:
+                stamps, refreshing = self._stamps, self._refreshing
+        stamp = stamps.get(rel)
+        if stamp is None:
+            return None
+        return {"stamp": stamp, "stale": None, "refreshing": refreshing}
 
     def _refresh(self) -> None:
-        try:
-            with self._generating:
-                self._generate()
-        except Exception as error:  # noqa: BLE001 -- the previous pages keep serving
-            log("pages", f"kept the previous pages; regenerating failed: {error!r}")
-        finally:
+        while True:
+            try:
+                with self._generating:
+                    self._generate()
+            except Exception as error:  # noqa: BLE001 -- the previous pages keep serving
+                log("pages", f"kept the previous pages; regenerating failed: {error!r}")
+                with self._state:
+                    self._refreshing = False
+                return
             with self._state:
-                self._refreshing = False
+                if self._made_with == self.loads:
+                    self._refreshing = False
+                    return
 
     def _generate(self) -> None:
         with self._state:
@@ -1022,9 +1081,10 @@ class ProjectPages:
         for rel in pages:
             if link_target("", rel) != rel or not rel:
                 raise RepoViewError(f"--pages returned an invalid page path {rel!r}")
+        stamps = _page_stamps(pages)
         sections = directory_sections(pages)
         with self._state:
-            self.pages, self.sections = pages, sections
+            self.pages, self._stamps, self.sections = pages, stamps, sections
             self.made, self._made_with = time.monotonic(), load
         log("pages", f"{len(pages)} project pages in {self.made - started:.2f}s")
         if self.on_generated is not None:
@@ -1387,7 +1447,12 @@ class LiveSite:
             return json_reply(
                 self.builds.status(source) if source else {"state": "none"}
             )
-        if FRESHNESS_QUERY in asked:
+        if FRESHNESS_QUERY in asked or FRESHNESS_POLL_QUERY in asked:
+            page_rel = self.project_page_rel(parts)
+            if page_rel is not None:
+                return json_reply(
+                    self.pages.freshness(page_rel, refresh=FRESHNESS_QUERY in asked)
+                )
             fresh = self.freshness(self.shown_file(parts))
             return json_reply(fresh and fresh.report())
         rel = "/".join(parts)
@@ -1396,10 +1461,12 @@ class LiveSite:
             # them, and a project page takes precedence over a file there.
             self.pages.current()  # wait for the first pages `warm` is making
         # Only a request for a project page regenerates the pages.
-        page = self.pages.current().get(rel) if rel in self.pages.latest() else None
-        if page is not None:
+        page_fresh: dict[str, object] | None = None
+        page_hit = self.pages.get_page(rel) if rel in self.pages.latest() else None
+        if page_hit is not None:
+            page_html, page_fresh = page_hit
             self.reach.admit_links_of(rel, partial(self.graph.links, rel))
-            reply, source = html_reply(page), None
+            reply, source = html_reply(page_html), None
         else:
             node = self.graph.canonical(rel)
             if node is None:
@@ -1409,10 +1476,25 @@ class LiveSite:
                 return slash_redirect(parts, query)
             if not self.reach.allows(node):
                 return NOT_FOUND
-            reply, source = self.page(node, kind), self.source(node, kind)
+            index_rel = join_rel(node, "index.html") if kind == "dir" else None
+            if index_rel and index_rel in self.pages.latest():
+                index_hit = self.pages.get_page(index_rel)
+                if index_hit is not None:
+                    page_html, page_fresh = index_hit
+                    self.reach.admit_links_of(
+                        node, partial(self.graph.links, index_rel)
+                    )
+                    reply, source = html_reply(page_html), None
+                else:
+                    reply, source = self.page(node, kind), self.source(node, kind)
+            else:
+                reply, source = self.page(node, kind), self.source(node, kind)
         if reply.kind.startswith("text/html"):
             reply.head = path_actions(url_directory(parts, slash), rel)
-        self.judge_freshness(reply, source)
+        if page_fresh is not None:
+            reply.head += freshness_meta(page_fresh)
+        else:
+            self.judge_freshness(reply, source)
         return reply
 
     def start_rebuild(self, parts: list[str]) -> Reply:
@@ -1440,6 +1522,18 @@ class LiveSite:
                 b" (no receipt, and quarto is not installed)\n",
             )
         return json_reply({"state": "current"})
+
+    def project_page_rel(self, parts: list[str]) -> str | None:
+        """The project page shown at `parts`, directly or as a directory index."""
+        rel = "/".join(parts)
+        latest = self.pages.latest()
+        if rel in latest:
+            return rel
+        node = self.graph.canonical(rel)
+        if node is None or not self.reach.allows(node) or self.repo.kind(node) != "dir":
+            return None
+        index_rel = join_rel(node, "index.html")
+        return index_rel if index_rel in latest else None
 
     def shown_file(self, parts: list[str]) -> str | None:
         """The repository file the served page at `parts` shows, if one does."""

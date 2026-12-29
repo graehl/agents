@@ -221,10 +221,14 @@ receives the repository root and returns `{relative path: complete HTML}`; a
 page at `index.html` replaces the root page. Pages link documents by their
 source paths (`docs/guide.md`). Under `serve`, a request for pages older than
 `--pages-max-age` seconds gets them at once and starts a background
-regeneration, so a slow generator never delays a page. After the generator
-file is edited, the next request waits for pages from the reloaded generator,
-without a restart; a generator edit that fails to load leaves the previous
-one serving and logs why. `build` generates them once.
+regeneration, so a slow generator never delays a page. Served project pages
+carry `<meta name="repo-fresh">` with their content stamp and `refreshing`
+state, and `?repo-view=fresh` triggers a background regeneration when past
+`--pages-max-age`: while a refresh is in flight the page polls until it
+settles, then offers **Reload** whenever the regenerated HTML differs. After
+the generator file is edited, the next request waits for pages from the
+reloaded generator, without a restart; a generator edit that fails to load
+leaves the previous one serving and logs why. `build` generates them once.
 
 A page element with an `id` and `data-repo-dir="<directory>"` marks where the
 page shows that directory. Every page's breadcrumb for a marked directory
