@@ -104,7 +104,7 @@ Beyond discarding, the same ban covers shared-worktree git moves that
 capture or disrupt others' work, absent an explicit user request:
 staging others' changes into your commit (`git add -A`/`git add .`, and
 bare `git stash` — both sweep up everyone's dirty files; scope with a
-pathspec), bypassing hooks (`git commit --no-verify`), moving the
+pathspec), bypassing push hooks (`git push --no-verify`), moving the
 worktree's HEAD out from under peers (`git switch`, `gh pr checkout`, or
 any backward `git reset` — even soft/mixed to reorganize your own commits;
 see *Amends*), and force-pushing a shared or default branch.
