@@ -10,8 +10,9 @@ An empty piped draft, or no draft and no readable HEAD, exits 2.
 Subjects over 65 characters produce an advisory warning, not a failure.
 Literal backslash-n sequences are rejected anywhere in the message.
 AI attribution (co-author trailers, "generated with" banners, robot or sparkle
-emoji) is rejected too. `commit-msg-lint RANGE` checks only that, over every
-commit message in a git revision range: exit 0 clean, 1 found, 2 bad range.
+emoji) is rejected too. `commit-msg-lint RANGE` checks only that and bot
+identities, over every commit in a git revision range: exit 0 clean, 1 found,
+2 bad range.
 """
 
 from __future__ import annotations
@@ -24,11 +25,17 @@ import sys
 
 SUBJECT_AIM = 65
 BODY_MAX = 71
-# Same markers as scripts/pre-push-no-attrib, which stays a plain shell hook.
+# Same markers as scripts/pre-push-no-attrib, which stays a plain shell hook,
+# except that a co-author trailer is refused here even in the middle of a line.
 ATTRIBUTION_RE = re.compile(
     r"\bco-authored-by:|🤖|✨|^\s*generated with\s+"
     r"(?:\[|(?:claude|codex|copilot|gemini|chatgpt|openai|cursor|aider)\b)",
     re.IGNORECASE,
+)
+
+# Bot accounts and vendor no-reply addresses, but not GitHub's per-user one.
+BOT_IDENTITY_RE = re.compile(
+    r"\[bot\]|noreply@(?!.*@users\.noreply\.github\.com>)", re.IGNORECASE
 )
 
 
@@ -41,9 +48,16 @@ def attribution_issues(lines: list[str]) -> list[str]:
 
 
 def lint_range(revisions: str) -> int:
-    """Check outgoing commit messages for AI attribution."""
+    """Check outgoing commits for AI attribution in the message or identities."""
     res = subprocess.run(
-        ["git", "log", "-z", "--format=%H%n%B", "--end-of-options", revisions],
+        [
+            "git",
+            "log",
+            "-z",
+            "--format=%H%n%an <%ae>%n%cn <%ce>%n%B",
+            "--end-of-options",
+            revisions,
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -53,8 +67,13 @@ def lint_range(revisions: str) -> int:
         return 2
     found = False
     for record in filter(None, res.stdout.split("\0")):
-        sha, _, message = record.partition("\n")
-        for issue in attribution_issues(message.split("\n")):
+        sha, author, committer, *message = record.split("\n")
+        issues = [
+            f"bot identity disallowed: {identity}"
+            for identity in dict.fromkeys((author, committer))
+            if BOT_IDENTITY_RE.search(identity)
+        ]
+        for issue in issues + attribution_issues(message):
             found = True
             print(f"commit-msg-lint: {sha} {issue}", file=sys.stderr)
     return 1 if found else 0

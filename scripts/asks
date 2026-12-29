@@ -259,6 +259,23 @@ def open_ask_for_thread(
     return dict(row) if row else None
 
 
+def latest_renewal(db: sqlite3.Connection, ask: dict[str, Any]) -> dict[str, Any]:
+    """The ask that now stands for a closed one: itself, or its newest renewal.
+
+    A sync may name the ask it first saw, not knowing that another message
+    already renewed it; opening a second renewal would get it answered twice.
+    """
+    while ask["status"] != "open":
+        renewal = db.execute(
+            "SELECT max(ask_id) FROM events WHERE action = 'renews' AND note = ?",
+            (f"#{ask['id']}",),
+        ).fetchone()[0]
+        if renewal is None:
+            break
+        ask = get_ask(db, renewal)
+    return ask
+
+
 def withdraw_ask(
     db: sqlite3.Connection, ask: dict[str, Any], sent: str, note: str
 ) -> None:
@@ -325,11 +342,12 @@ def verb_ingest(db: sqlite3.Connection, args: argparse.Namespace) -> tuple[Any, 
             link = (required_text if repeats and not withdraws else optional_text)(
                 ask, "link", spot
             )
-            known = (
-                get_ask(db, ask["same_as"])
-                if repeats
-                else open_ask_for_thread(db, optional_text(ask, "thread", spot))
-            )
+            if repeats:
+                if type(ask["same_as"]) is not int:
+                    die(f"{spot}: 'same_as' must be an ask number", ExitCode.DATA)
+                known = latest_renewal(db, get_ask(db, ask["same_as"]))
+            else:
+                known = open_ask_for_thread(db, optional_text(ask, "thread", spot))
             note = " ".join(filter(None, (f"{sender}: {quote}", link)))
             if withdraws:
                 ask_id = known["id"]

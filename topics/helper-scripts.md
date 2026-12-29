@@ -69,8 +69,8 @@ changing success.
   naming an assistant, or a robot or sparkle emoji anywhere
 
 `commit-msg-lint RANGE` checks only the attribution rule, over each commit in
-a git revision range, and names each offender by full SHA: exit 0 clean, 1
-found, 2 bad range. It serves pushes from clones without the
+a git revision range, plus bot or vendor no-reply authors and committers. It
+names each offender by full SHA: exit 0 clean, 1 found, 2 bad range. It serves pushes from clones without the
 `pre-push-no-attrib` hook. A refusal is to be complied with, not argued with;
 there is no fix mode, since these markers should not be written at all.
 
@@ -1445,9 +1445,10 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
 - `asks ingest SOURCE < batch.json` — record judged messages and their asks in
   one transaction. A message already recorded is skipped with all its asks. A
   message must carry `asks`, `[]` when it asks nothing. An ask whose `thread`
-  matches an open ask joins it. `same_as` joins a named open ask, or opens a
-  new ask when the named one is closed; with `withdrawn` it drops the ask, or
-  only marks it while a worker holds the claim.
+  matches an open ask joins it. `same_as` joins a named open ask. When the
+  named one is closed it joins that ask's open renewal, or opens one. With
+  `withdrawn` it drops the ask it reaches that way, or only marks it while a
+  worker holds the claim.
 - `asks synced SOURCE THROUGH` — advance the source's mark; it never moves back.
 - `asks list [--all] [--project P]`, `asks show ID` — open asks, oldest first;
   one ask with its messages and history.
@@ -1561,8 +1562,9 @@ Auto-synced pure-stdlib SQLite fuzzy/typo, alias, FTS5, and recursive graph
 query helper (`acli: 1 complete`) over committed `people/<slug>.md` and
 `fields/<slug>.md` Markdown files across project-local and global `~/agents/`
 directories (project-local overrides global on slug collision) and, when it
-exists, the private rolodex (`topics/people.md` § Contracts), whose hits carry
-`scope: private` and win over both. The index is readable only by its owner.
+exists, the private rolodex (`topics/people.md` § Contracts), whose entries win
+over both and carry `scope: private` wherever a verb prints them, also as a
+linked person, graph node or author match. The index is readable only by its owner.
 Only Markdown files are committed; the disposable SQLite index under
 `${XDG_CACHE_HOME:-~/.cache}/agents/people/<hash>.sqlite` increments from file
 mtimes on every call.
@@ -1584,7 +1586,8 @@ standard `acli` output flags follow it):
 - `people floorplan` — intellectual-field rooms with anchored people and
   unfielded direct-link hubs.
 - `people lint` — validate frontmatter syntax, required `anchor`/`gloss`,
-  dangling `links`/`fields` targets, tracked links to private entries, and
+  dangling `links`/`fields` targets, tracked links to entries that only the
+  rolodex has, and
   colliding folded aliases (`exit 3` on issues).
 - `people survey-match <papers.yaml-or-survey-dir>` — fuzzy/alias match paper
   authors against `people/` and surface top linked neighbors. Each hit carries

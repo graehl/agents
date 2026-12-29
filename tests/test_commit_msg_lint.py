@@ -114,6 +114,14 @@ def test_ai_attribution_is_rejected_in_drafts_and_ranges():
             _assert(res.returncode == 1, marked)
             sha = ws.git("rev-parse", "HEAD").stdout.strip()
             _assert(sha in res.stderr, res.stderr)
+        for author, code in (
+            ("Helper <noreply@vendor.invalid>", 1),
+            ("helper[bot] <1+helper@users.noreply.github.com>", 1),
+            ("Ann <1+ann@users.noreply.github.com>", 0),
+        ):
+            made = ws.git("commit", "--allow-empty", "-m", "tidy", "--author", author)
+            _assert(made.returncode == 0, made.stderr)
+            _assert(ws.run_range("HEAD~1..HEAD").returncode == code, author)
         _assert(ws.run_range("no-such-ref..HEAD").returncode == 2)
     finally:
         ws.cleanup()

@@ -67,6 +67,27 @@ class AsksTest(unittest.TestCase):
         self.assertEqual(sum(r["recorded"] for r in results), 5)
         self.assertEqual(self.run_asks("list")["count"], 5)
 
+    def test_nudges_about_one_closed_ask_share_one_renewal(self) -> None:
+        self.run_asks("ingest", "mail", stdin=[message("m", REVIEW)])
+        self.run_asks("resolve", "1", "reviewed")
+        both = [message("n1", NUDGE), message("n2", NUDGE)]
+        result = self.run_asks("ingest", "mail", stdin=both)
+        self.assertEqual((result["new_asks"], result["repeated_asks"]), ([2], [2]))
+        # The chain is followed to its end, however old the ask that is named.
+        self.run_asks("resolve", "2", "reviewed again")
+        self.run_asks("ingest", "mail", stdin=[message("n3", NUDGE)])
+        result = self.run_asks("ingest", "mail", stdin=[message("n4", NUDGE)])
+        self.assertEqual(result["repeated_asks"], [3])
+        result = self.run_asks("ingest", "mail", stdin=[message("w", WITHDRAWAL)])
+        self.assertEqual(result["withdrawn_asks"], [3])
+        self.assertEqual(self.run_asks("list")["count"], 0)
+
+    def test_same_as_must_be_an_ask_number(self) -> None:
+        self.run_asks("ingest", "mail", stdin=[message("m", REVIEW)])
+        for bad in ([1], "1", True, 1.0):
+            batch = [message("n", {**NUDGE, "same_as": bad})]
+            self.run_asks("ingest", "mail", stdin=batch, code=3)
+
     def test_closed_ask_stays_closed_when_its_message_is_read_again(self) -> None:
         self.run_asks("ingest", "teams", stdin=[message("m", REVIEW)])
         self.run_asks("resolve", "1", "reviewed")

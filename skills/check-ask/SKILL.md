@@ -19,7 +19,7 @@ cannot place, whatever its arguments say.
 
 | Arguments | Do |
 | --- | --- |
-| none | steps 1–5 |
+| none, or `act` | steps 1–5 |
 | `sync` | steps 1–4 |
 | `list` | step 4 |
 | `#id ...` | step 5 for those asks |

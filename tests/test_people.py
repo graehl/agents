@@ -628,3 +628,62 @@ aliases: [aexample]
     proc = _run_people("lint", "--text", global_dir=g, db_path=db, rolodex=rolodex)
     assert proc.returncode == 3
     assert "tracked colleague link names private person:ann-example" in proc.stdout
+
+
+def test_private_text_is_marked_wherever_it_appears(tmp_path: Path) -> None:
+    g, rolodex = tmp_path / "global", tmp_path / "rolodex"
+    _seed_tree(g)
+    (rolodex / "people").mkdir(parents=True)
+    entry = """---
+name: Ann Example
+anchor: "Works on the release tooling"
+links:
+  - target: carl-shulman
+    rel: colleague
+    note: "Met at a review"
+---
+"""
+    (rolodex / "people" / "ann-example.md").write_text(entry, encoding="utf-8")
+    papers = tmp_path / "papers.yaml"
+    papers.write_text(
+        "papers:\n  - key: a\n    title: T\n    authors: [Ann Example]\n",
+        encoding="utf-8",
+    )
+
+    def run(*argv: str, code: int = 0) -> str:
+        proc = _run_people(
+            *argv, global_dir=g, db_path=tmp_path / "cache.sqlite", rolodex=rolodex
+        )
+        assert proc.returncode == code, proc.stdout + proc.stderr
+        return proc.stdout
+
+    for argv in (
+        ("show", "carl-shulman"),
+        ("graph", "carl-shulman"),
+        ("floorplan",),
+        ("survey-match", str(papers)),
+    ):
+        private = [ln for ln in run(*argv, "--text").splitlines() if "Ann Ex" in ln]
+        assert private and all("[private]" in line for line in private), argv
+    graph = json.loads(run("graph", "carl-shulman", "--json"))
+    scopes = {n["slug"]: n["scope"] for n in graph["nodes"]}
+    assert (scopes["ann-example"], scopes["carl-shulman"]) == ("private", "global")
+    assert {e["scope"] for e in graph["edges"] if "ann-example" in e["src"]} == {
+        "private"
+    }
+
+    # A private entry may shadow a tracked one that tracked files link to.
+    linked = json.loads(run("--public", "graph", "carl-shulman", "--json"))["edges"]
+    kind, slug = next(
+        e["dst"] for e in linked if e["src"] == "person:carl-shulman"
+    ).split(":")
+    folder = rolodex / {"person": "people", "field": "fields"}[kind]
+    folder.mkdir(exist_ok=True)
+    label = "anchor" if kind == "person" else "gloss"
+    (folder / f"{slug}.md").write_text(
+        f"---\nname: Shadow\n{label}: private notes\n---\n", encoding="utf-8"
+    )
+    lint = _run_people(
+        "lint", "--text", global_dir=g, db_path=tmp_path / "c.sqlite", rolodex=rolodex
+    )
+    assert "names private" not in lint.stdout
