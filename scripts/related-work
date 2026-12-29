@@ -62,7 +62,10 @@ from acli.args import (
     set_completer,
 )
 from figure_shrink import ASSET_CEILING_BYTES, BUDGET_BYTES
-from figure_shrink.raster_shrink import shrink_raster_bytes
+from figure_shrink.raster_shrink import (
+    compact_markdown_rasters,
+    shrink_raster_bytes,
+)
 
 try:
     import yaml
@@ -2002,8 +2005,12 @@ def run_marker(
         notes: dict = {}
         if blocker is not None:
             notes["figures"] = f"raster only ({blocker})"
+            if markdown is not None:
+                compact_markdown_rasters(markdown)
         elif markdown is None or blocks is None:
             notes["figures"] = "raster only (marker dumped no block geometry)"
+            if markdown is not None:
+                compact_markdown_rasters(markdown)
         else:
             notes = vector_figures(pdf, blocks, markdown)
     return notes if has_content(directory) else None

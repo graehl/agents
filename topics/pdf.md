@@ -50,3 +50,20 @@ marker_single paper.pdf --output_dir ./out
 ```
 
 The output is `out/paper/paper.md` plus extracted images.
+
+## Committing extracted figures
+
+By default, before `git add`-ing a standalone `marker_single` extract into a
+repository, compact its linked raster crops to `≤ 2048 px` WebP (matching
+frontier vision models' ~2k × 2k px inspection ceiling) and stage only the
+Markdown and compacted figures — leaving raw marker PNG/JPEG crops untracked:
+
+```bash
+python3 -m figure_shrink.raster_shrink out/paper/paper.md
+```
+
+When vector fidelity matters for line plots or diagrams, dump `debug_json`
+geometry and run `scripts/pdf-figures-svg` (which keeps lightweight vector
+SVGs `≤ 150 KB` and chooses the smaller of SVG vs. 300-dpi `≤ 2048 px` WebP
+above that). Bypass compaction when full-resolution raw crops are specifically
+needed; this is a default for repo growth, not a hard ban.

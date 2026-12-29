@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 from pathlib import Path
 
 from figure_shrink import (
@@ -27,9 +28,14 @@ __all__ = [
     "RASTER_MAX_EDGE",
     "RASTER_MAX_PIXELS",
     "RASTER_WEBP_QUALITY",
+    "compact_markdown_rasters",
     "shrink_raster_bytes",
     "shrink_raster_file",
 ]
+
+_MD_RASTER_LINK = re.compile(
+    r"(!\[[^\]]*\]\()(?P<path>[^)\s]+?\.(?:png|jpe?g|bmp|tiff))(\))"
+)
 
 
 def _load_pil():
@@ -136,3 +142,52 @@ def shrink_raster_file(
     if not dry_run:
         target.write_bytes(shrunk)
     return target, len(raw), len(shrunk)
+
+
+def compact_markdown_rasters(
+    markdown: Path,
+    *,
+    dry_run: bool = False,
+    max_pixels: int = RASTER_MAX_PIXELS,
+    max_edge: int = RASTER_MAX_EDGE,
+    quality: int = RASTER_WEBP_QUALITY,
+) -> int:
+    """Compact local raster images linked from `markdown` to WebP when smaller.
+
+    Rewrites the Markdown links in place (leaving the original crops on disk as
+    untracked fallbacks). Returns the number of links compacted.
+    """
+    text = markdown.read_text(encoding="utf-8")
+    rewrites: dict[str, str] = {}
+    for match in _MD_RASTER_LINK.finditer(text):
+        rel = match.group("path")
+        if rel in rewrites or "://" in rel:
+            continue
+        source = (markdown.parent / rel).resolve()
+        if not source.is_file():
+            continue
+        target, _orig, _new = shrink_raster_file(
+            source,
+            dry_run=dry_run,
+            max_pixels=max_pixels,
+            max_edge=max_edge,
+            quality=quality,
+        )
+        if target.name != source.name:
+            new_rel = str(Path(rel).with_name(target.name))
+            rewrites[rel] = new_rel
+    if rewrites and not dry_run:
+        updated = text
+        for old, new in rewrites.items():
+            updated = updated.replace(f"]({old})", f"]({new})")
+        markdown.write_text(updated, encoding="utf-8")
+    return len(rewrites)
+
+
+if __name__ == "__main__":
+    import sys
+
+    for arg in sys.argv[1:]:
+        md = Path(arg)
+        count = compact_markdown_rasters(md)
+        print(f"{md}: compacted {count} linked raster(s)")
