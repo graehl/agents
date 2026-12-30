@@ -1,0 +1,342 @@
+# Metadata manifest for surveys/quantization-outlier-suppression.
+#
+# Grounded survey of (1) outlier-free / outlier-safe pretraining from scratch and
+# (2) static-activation INT8 & low-bit quantization (PTQ, reparameterization, QAT)
+# for pretrained models targeting mobile NPUs/TPUs (through 2026-12-30).
+#
+# Cross-linked from ../frontier-llm-techniques/ (not duplicated here):
+# qiu2025-gated-attention, liu2025-moonlight-muon, kimi2025-k2,
+# li2026-muon-adamw-reversal, deepseek2024-v3, xie2025-mhc, kimi2026-attnres.
+
+meta:
+  field_slug: quantization-outlier-suppression
+  coverage_cutoff: 2026-12-30
+  grounding_mode: grounded
+
+papers:
+  # --- Cluster 1: Attention Sinks & Massive Activation Origins ---
+  - key: bondarenko2023-quantizable
+    title: "Quantizable Transformers: Removing Outliers by Helping Attention Heads Do Nothing"
+    authors: ["Yelysei Bondarenko", "Markus Nagel", "Tijmen Blankevoort"]
+    venue: NeurIPS
+    year: 2023
+    arxiv: "2306.12929"
+    url: "https://arxiv.org/html/2306.12929"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: quantizable-transformers
+    concept_page: concepts/attention-sinks-and-massive-activations.md
+    cluster: attention-sinks
+
+  - key: sun2024-massive-activations
+    title: "Massive Activations in Large Language Models"
+    authors: ["Mingjie Sun", "Xinlei Chen", "J. Zico Kolter", "Zhuang Liu"]
+    venue: COLM
+    year: 2024
+    arxiv: "2402.17762"
+    url: "https://arxiv.org/html/2402.17762"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: massive-activations
+    concept_page: concepts/attention-sinks-and-massive-activations.md
+    cluster: attention-sinks
+
+  - key: gu2024-attention-sink
+    title: "When Attention Sink Emerges in Language Models: An Empirical View"
+    authors: ["Xiangming Gu", "Tianyu Pang", "Chao Du", "Qian Liu", "et al."]
+    venue: ICLR
+    year: 2025
+    arxiv: "2410.10781"
+    url: "https://arxiv.org/html/2410.10781"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: attention-sink-emergence
+    concept_page: concepts/attention-sinks-and-massive-activations.md
+    cluster: attention-sinks
+
+  # --- Cluster 2: From-Scratch Outlier-Free Pretraining (Norm, Optimizers, Geometry) ---
+  - key: he2024-outlier-features
+    title: "Understanding and Minimising Outlier Features in Neural Network Training"
+    authors: ["Bobby He", "Lorenzo Noci", "Daniele Paliotta", "Imanol Schlag", "et al."]
+    venue: NeurIPS
+    year: 2024
+    arxiv: "2405.19279"
+    url: "https://arxiv.org/html/2405.19279"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: outlier-protected-block
+    concept_page: concepts/from-scratch-outlier-suppression.md
+    cluster: from-scratch-outlier-suppression
+
+  - key: kim2025-peri-ln
+    title: "Peri-LN: Revisiting Normalization Layer in the Transformer Architecture"
+    authors: ["Jeonghoon Kim", "Byeongchan Lee", "Cheonbok Park", "Yeontaek Oh", "et al."]
+    venue: ICML
+    year: 2025
+    arxiv: "2502.02732"
+    url: "https://arxiv.org/html/2502.02732"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: peri-ln
+    concept_page: concepts/from-scratch-outlier-suppression.md
+    cluster: from-scratch-outlier-suppression
+
+  - key: park2025-osp
+    title: "Outlier-Safe Pre-Training for Robust 4-Bit Quantization of Large Language Models"
+    authors: ["Jungwoo Park", "Taewhoo Lee", "Chanwoong Yoon", "Hyeon Hwang", "et al."]
+    venue: ACL
+    year: 2025
+    arxiv: "2506.19697"
+    url: "https://arxiv.org/html/2506.19697"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: osp
+    concept_page: concepts/from-scratch-outlier-suppression.md
+    cluster: from-scratch-outlier-suppression
+
+  - key: vlassis2025-beyond-outliers
+    title: "Beyond Outliers: A Study of Optimizers Under Quantization"
+    authors: ["Georgios Vlassis", "Saleh Ashkboos", "Alexandra Volkova", "Torsten Hoefler", "et al."]
+    venue: ICLR
+    year: 2026
+    arxiv: "2509.23500"
+    url: "https://arxiv.org/html/2509.23500"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: optimizers-under-quantization
+    concept_page: concepts/optimizer-effects-on-quantization.md
+    cluster: from-scratch-outlier-suppression
+
+  - key: xu2026-incoherent-feedback
+    title: "Incoherent Feedback: Eliminating Massive Activations at Softmax Boundaries"
+    authors: ["Peng Xu", "Jiacheng Sun"]
+    venue: arXiv
+    year: 2026
+    arxiv: "2612.31016"
+    url: "https://arxiv.org/html/2612.31016"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: hadasmooth
+    concept_page: concepts/optimizer-effects-on-quantization.md
+    cluster: from-scratch-outlier-suppression
+
+  - key: nvidia2025-nvfp4
+    title: "Pretraining Large Language Models with NVFP4"
+    authors: ["NVIDIA", "Felix Abecassis", "Anjulie Agrusa", "Dong Ahn", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2509.25149"
+    url: "https://arxiv.org/html/2509.25149"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: nvfp4-pretraining
+    concept_page: concepts/from-scratch-outlier-suppression.md
+    cluster: from-scratch-outlier-suppression
+
+  # --- Cluster 3: Static Activation PTQ (Prefix/Sink Isolation & NPU Static Frameworks) ---
+  - key: son2024-cushioncache
+    title: "Prefixing Attention Sinks can Mitigate Activation Outliers for Large Language Model Quantization"
+    authors: ["Seungwoo Son", "Wonpyo Park", "Woohyun Han", "Kyuyeun Kim", "et al."]
+    venue: EMNLP
+    year: 2024
+    arxiv: "2406.12016"
+    url: "https://arxiv.org/html/2406.12016"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: cushioncache
+    concept_page: concepts/static-activation-ptq.md
+    cluster: static-activation-ptq
+
+  - key: chen2024-prefixquant
+    title: "PrefixQuant: Eliminating Outliers by Prefixed Tokens for Large Language Models Quantization"
+    authors: ["Mengzhao Chen", "Yi Liu", "Jiahao Wang", "Yi Bin", "et al."]
+    venue: arXiv
+    year: 2024
+    arxiv: "2410.05265"
+    url: "https://arxiv.org/html/2410.05265"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: prefixquant
+    concept_page: concepts/static-activation-ptq.md
+    cluster: static-activation-ptq
+
+  - key: wang2025-mergequant
+    title: "MergeQuant: Accurate 4-bit Static Quantization of Large Language Models by Channel-wise Calibration"
+    authors: ["Jinguang Wang", "Jingyu Wang", "Haifeng Sun", "Tingting Yang", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2503.07654"
+    url: "https://arxiv.org/html/2503.07654"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: mergequant
+    concept_page: concepts/static-activation-ptq.md
+    cluster: static-activation-ptq
+
+  - key: zhang2026-quantnpu
+    title: "Quant.npu: Enabling Efficient Mobile NPU Inference for on-device LLMs via Fully Static Quantization"
+    authors: ["Jinghe Zhang", "Daliang Xu", "Chenghua Wang", "Weikai Xie", "et al."]
+    venue: arXiv
+    year: 2026
+    arxiv: "2605.20295"
+    url: "https://arxiv.org/html/2605.20295"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: quant-npu
+    concept_page: concepts/static-activation-ptq.md
+    cluster: static-activation-ptq
+
+  # --- Cluster 4: Rotations, Affine Transforms & Low-Rank Residual Absorption ---
+  - key: ashkboos2024-quarot
+    title: "QuaRot: Outlier-Free 4-Bit Inference in Rotated LLMs"
+    authors: ["Saleh Ashkboos", "Amirkeivan Mohtashami", "Maximilian L. Croci", "Bo Li", "et al."]
+    venue: NeurIPS
+    year: 2024
+    arxiv: "2404.00456"
+    url: "https://arxiv.org/html/2404.00456"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: quarot
+    concept_page: concepts/rotations-and-lowrank-ptq.md
+    cluster: rotations-and-lowrank
+
+  - key: liu2024-spinquant
+    title: "SpinQuant: LLM quantization with learned rotations"
+    authors: ["Zechun Liu", "Changsheng Zhao", "Igor Fedorov", "Bilge Soran", "et al."]
+    venue: ICLR
+    year: 2025
+    arxiv: "2405.16406"
+    url: "https://arxiv.org/html/2405.16406"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: spinquant
+    concept_page: concepts/rotations-and-lowrank-ptq.md
+    cluster: rotations-and-lowrank
+
+  - key: lin2024-duquant
+    title: "DuQuant: Distributing Outliers via Dual Transformation Makes Stronger Quantized LLMs"
+    authors: ["Haokun Lin", "Haobo Xu", "Yichen Wu", "Jingzhi Cui", "et al."]
+    venue: NeurIPS
+    year: 2024
+    arxiv: "2406.01721"
+    url: "https://arxiv.org/html/2406.01721"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: duquant
+    concept_page: concepts/rotations-and-lowrank-ptq.md
+    cluster: rotations-and-lowrank
+
+  - key: sun2024-flatquant
+    title: "FlatQuant: Flatness Matters for LLM Quantization"
+    authors: ["Yuxuan Sun", "Ruikang Liu", "Haoli Bai", "Han Bao", "et al."]
+    venue: ICML
+    year: 2025
+    arxiv: "2410.09426"
+    url: "https://arxiv.org/html/2410.09426"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: flatquant
+    concept_page: concepts/rotations-and-lowrank-ptq.md
+    cluster: rotations-and-lowrank
+
+  - key: li2024-svdquant
+    title: "SVDQuant: Absorbing Outliers by Low-Rank Components for 4-Bit Diffusion Models"
+    authors: ["Muyang Li", "Yujun Lin", "Zhekai Zhang", "Tianle Cai", "et al."]
+    venue: ICLR
+    year: 2025
+    arxiv: "2411.05007"
+    url: "https://arxiv.org/html/2411.05007"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: svdquant
+    concept_page: concepts/rotations-and-lowrank-ptq.md
+    cluster: rotations-and-lowrank
+
+  - key: hu2025-ostquant
+    title: "OstQuant: Refining Large Language Model Quantization with Orthogonal and Scaling Transformations for Better Distribution Fitting"
+    authors: ["Xing Hu", "Yuan Cheng", "Dawei Yang", "Zukang Xu", "et al."]
+    venue: ICLR
+    year: 2025
+    arxiv: "2501.13987"
+    url: "https://arxiv.org/html/2501.13987"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: ostquant
+    concept_page: concepts/rotations-and-lowrank-ptq.md
+    cluster: rotations-and-lowrank
+
+  # --- Cluster 5: QAT & Static-Scale Continued Training ---
+  - key: liu2025-paretoq
+    title: "ParetoQ: Improving Scaling Laws in Extremely Low-bit LLM Quantization"
+    authors: ["Zechun Liu", "Changsheng Zhao", "Hanxian Huang", "Sijia Chen", "et al."]
+    venue: NeurIPS
+    year: 2025
+    arxiv: "2502.02631"
+    url: "https://arxiv.org/html/2502.02631"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: paretoq
+    concept_page: concepts/qat-and-static-scaling.md
+    cluster: qat-and-static-scaling
+
+  - key: panferov2025-quest
+    title: "QuEST: Stable Training of LLMs with 1-Bit Weights and Activations"
+    authors: ["Andrei Panferov", "Jiale Chen", "Soroush Tabesh", "Roberto L. Castro", "et al."]
+    venue: ICML
+    year: 2025
+    arxiv: "2502.05003"
+    url: "https://arxiv.org/html/2502.05003"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: quest
+    concept_page: concepts/qat-and-static-scaling.md
+    cluster: qat-and-static-scaling
+
+  - key: mao2025-sasq
+    title: "SASQ: Static Activation Scaling for Quantization-Aware Training in Large Language Models"
+    authors: ["Shizhuo Mao", "Song Chen", "Yi Kang"]
+    venue: arXiv
+    year: 2025
+    arxiv: "2512.14481"
+    url: "https://arxiv.org/html/2512.14481"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: sasq
+    concept_page: concepts/qat-and-static-scaling.md
+    cluster: qat-and-static-scaling
+
+  - key: gemma2025-gemma3
+    title: "Gemma 3 Technical Report"
+    authors: ["Gemma Team", "Aishwarya Kamath", "Johan Ferret", "Shreya Pathak", "et al."]
+    venue: arXiv
+    year: 2025
+    arxiv: "2503.19786"
+    url: "https://arxiv.org/html/2503.19786"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: gemma3-qat
+    concept_page: concepts/qat-and-static-scaling.md
+    cluster: qat-and-static-scaling

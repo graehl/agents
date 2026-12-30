@@ -22,12 +22,12 @@ single-source and without reported variance unless stated otherwise.
 | Output timing | token shift, staggered stacks, stale module input, look-ahead prediction | this map |
 | Key selection | dense, sliding window, top-\(k\) tokens, selected blocks | [frontier-llm-techniques §6](../frontier-llm-techniques/survey.md); the 4:1 window-to-global layout below |
 | KV representation | grouped queries, latent KV, cross-layer sharing | [frontier-llm-techniques §4](../frontier-llm-techniques/survey.md); [looped-transformers cache](../looped-transformers/concepts/cache.md) |
-| Attention output gate | sigmoid gate after attention | [frontier-llm-techniques §3](../frontier-llm-techniques/survey.md) |
+| Attention output gate | sigmoid gate after attention; key-only attention bias | [frontier-llm-techniques §3](../frontier-llm-techniques/survey.md); [quantization-outlier-suppression §1](../quantization-outlier-suppression/survey.md) |
 | Residual topology | hyper-connections, attention residuals | [frontier-llm-techniques §7](../frontier-llm-techniques/survey.md) |
 | Depth reuse | looped blocks, prefix feedback | [looped-transformers](../looped-transformers/survey.md) |
 | Feed-forward | expert granularity and balancing, lookup memory | [frontier-llm-techniques §§1–2, 8](../frontier-llm-techniques/survey.md) |
 | Position signal | rotary, none, window-relative | not yet surveyed |
-| Normalization | placement, query-key normalization | not yet surveyed |
+| Normalization | Peri-LN / sandwich norm, single-scale RMSNorm, QK-Norm, LM-head HadaSmooth | [quantization-outlier-suppression §§2–3](../quantization-outlier-suppression/survey.md) |
 | Sublayer order | serial or parallel attention and feed-forward | not yet surveyed |
 
 ## Output timing: a sublayer's output can join the stream after its inputs were read
