@@ -6,11 +6,12 @@ set -euo pipefail
 # that have no PROGRAM.md.
 
 main() {
-	local payload cwd repo_root programs
-	payload="$(cat || true)"
+	local cwd repo_root rel
+	local -a found=()
+
 	cwd=""
-	if [ -n "$payload" ] && command -v jq >/dev/null 2>&1; then
-		cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null || true)"
+	if [ ! -t 0 ] && command -v jq >/dev/null 2>&1; then
+		cwd="$(jq -r 'objects | .cwd | strings' 2>/dev/null || true)"
 	fi
 	if [ -z "$cwd" ] || [ ! -d "$cwd" ]; then
 		cwd="$PWD"
@@ -19,15 +20,36 @@ main() {
 	repo_root="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)"
 	[ -n "$repo_root" ] || return 0
 
-	programs="$(git -C "$repo_root" ls-files --cached --others --exclude-standard -- 'PROGRAM.md' '*/PROGRAM.md' 2>/dev/null | sort -u || true)"
-	[ -n "$programs" ] || return 0
+	while IFS= read -r -d '' rel; do
+		case "$rel" in
+		PROGRAM.md | */PROGRAM.md) ;;
+		*) continue ;;
+		esac
+		case "$rel" in
+		vendor/* | */vendor/* | vendored/* | */vendored/* | third_party/* | */third_party/* | node_modules/* | */node_modules/*)
+			continue
+			;;
+		esac
+		[ -f "$repo_root/$rel" ] || continue
+		found+=("$rel")
+	done < <(
+		{
+			git -C "$repo_root" ls-files --cached -z -- 'PROGRAM.md' '*/PROGRAM.md' 2>/dev/null || true
+			if [ -f "$repo_root/PROGRAM.md" ]; then
+				printf 'PROGRAM.md\0'
+			fi
+		} | LC_ALL=C sort -zu
+	)
 
-	printf 'Governing PROGRAM.md files in %s (read root PROGRAM.md and each PROGRAM.md down to your target directory before acting, even if the prompt supplies its own reading list or links directly to a _PROGRAM/*.md packet):\n' "$repo_root"
-	while IFS= read -r rel; do
-		[ -n "$rel" ] || continue
+	[ "${#found[@]}" -gt 0 ] || return 0
+
+	printf "Governing PROGRAM.md files in %s (read the governing chain — stop at 'Program root: self'; root charter when unscoped — before acting, even if the prompt supplies its own reading list or links directly to a _PROGRAM/*.md packet):\n" "$repo_root"
+	for rel in "${found[@]}"; do
 		printf -- '- %s\n' "$rel"
-	done <<<"$programs"
+	done
 }
 
-main "$@"
-exit
+{
+	main "$@"
+	exit
+}
