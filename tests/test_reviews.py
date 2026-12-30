@@ -366,6 +366,26 @@ def test_watch_reports_only_what_changed():
     assert reviews.watch_news(new, new) == []
 
 
+def test_watch_puts_people_before_grouped_ci():
+    checks = [{"kind": "ci", "by": f"job {i}", "text": "CANCELLED"} for i in range(46)]
+    comment = {"kind": "message", "by": "maintainer", "text": "what is it for?"}
+    new = {
+        "u": {
+            "status": "NEW",
+            "subject": "s",
+            "seen": None,
+            "events": [*checks, {"kind": "ci", "by": "lint", "text": "FAILURE"}, comment],
+        }
+    }
+    old = {"u": {**new["u"], "events": []}}
+    assert reviews.watch_news(old, new) == [
+        "u maintainer message: what is it for?",
+        "u 46 checks (job 0, job 1, job 2, ...) ci: CANCELLED",
+        "u lint ci: FAILURE",
+    ]
+    assert reviews.wake_lines(["x"] * 22).endswith("x\n... and 2 more")
+
+
 def test_watch_skips_own_events_and_retries_undelivered_news():
     class Stop(Exception):
         pass
