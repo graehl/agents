@@ -2,7 +2,7 @@
 
 **Mode:** grounded (fetch \(\to\) full-text Markdown \(\to\) citation-verified).
 **Coverage cutoff:** 2026-12-30.
-**Manifest:** 4 primary anchor papers in [related-work/papers.yaml](related-work/papers.yaml), all 4 fetched and read from committed full-text extracts (`related-work/extract/<key>/`) with committed per-paper reading notes (`related-work/readings/<key>.md`) and 1 synthesis concept page (`concepts/multilingual-mt-architectures.md`).
+**Manifest:** 4 primary anchor papers in [related-work/papers.yaml](related-work/papers.yaml), all 4 fetched and read from committed full-text extracts (`related-work/extract/<key>/`) with committed per-paper reading notes (`related-work/readings/<key>.md`), 1 architecture synthesis page (`concepts/multilingual-mt-architectures.md`), and 1 mobile deployment/runtime case study (`concepts/mobile-mt-runtimes-and-deployments.md`, covering `Ngoroth/offline-translator-android` v1.0.0).
 **Purpose:** Maintain a grounded technical model of the architectural and training-pipeline differences between dense T5 encoder–decoder MT (`MADLAD-400`) and modern dense/MoE decoder-only MT (`Hy-MT1.5`, `Hy-MT2`, `Hy-MT3`) to guide architecture changes, additions, and improvement attempts across our MT program.
 **Cross-survey links:** Quantization outlier suppression, QAT (`ParetoQ` / `BitDistiller` / `QuEST`), and static mobile NPU/TPU quantization live in [`surveys/quantization-outlier-suppression/survey.md`](../quantization-outlier-suppression/survey.md); general distillation theory in [`surveys/distillation/survey.md`](../distillation/survey.md); RL post-training in [`surveys/rl-post-training/survey.md`](../rl-post-training/survey.md); speech-LLM translation in [`surveys/speech-llm-translation/survey.md`](../speech-llm-translation/survey.md).
 
@@ -40,5 +40,6 @@ Full breakdown: [concepts/multilingual-mt-architectures.md](concepts/multilingua
 
 - **Glossary:** [GLOSSARY.md](GLOSSARY.md)
 - **Architecture & Pipeline Synthesis:** [concepts/multilingual-mt-architectures.md](concepts/multilingual-mt-architectures.md)
+- **Mobile Runtimes & Deployments (`Ngoroth/offline-translator-android`, Bergamot/Marian, `llama.cpp`):** [concepts/mobile-mt-runtimes-and-deployments.md](concepts/mobile-mt-runtimes-and-deployments.md)
 - **Open Hypotheses & Next Experiments:** [frontier.md](frontier.md)
 - **Paper Manifest & Readings:** [related-work/papers.yaml](related-work/papers.yaml) · [related-work/readings/](related-work/readings/)

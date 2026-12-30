@@ -28,7 +28,9 @@
 
 When deepening this survey beyond the `Hy-MT` + `MADLAD-400` anchor set, fetch and ground:
 - `zheng2025-hunyuan-mt` (`arXiv:2509.05209`) — underlying CPT/SFT data curation & early Hunyuan-MT recipe referenced by `HY-MT1.5`.
+- `li2026-index-translate` (`arXiv:2609.40181`) — `Index-Translate-2B` (strongest ASRLIKE screen score in `Ngoroth`'s 4-way mobile comparison, `3/20` serious flags vs. `Hy-MT2-1.8B` `7/20`).
 - `huang2026-sherry` (`arXiv:2601.07892`) — 1.25-bit 3:4 sparse ternary quantization + SIMD kernels used in `Hy-MT2`.
+- `bogoychev2020-bergamot` / Mozilla Translations (`github.com/mozilla/translations`) — `int8shiftAll` + lexical shortlist tiny encoder–decoder architecture (`~170×` faster than 1.8B LLMs on CPU, `15–60 ms`).
 - `rei2025-towerplus` (`arXiv:2506.17080`) & `cheng2025-seed-x` (`arXiv:2507.13618`) — competing open-weights decoder-only MT families (`7B–72B`).
 - `costajussa2022-nllb` (`arXiv:2207.04672`) — 200-lang sparse-MoE encoder–decoder (`NLLB-54B`) baseline for encoder–decoder MoE architecture design.
 - `agarwal2024-gkd` (`arXiv:2306.13649`) & `gu2025-minillm` (`arXiv:2306.08543`) — primary on-policy & reverse-KL distillation ablations cited by `HY-MT1.5`.
