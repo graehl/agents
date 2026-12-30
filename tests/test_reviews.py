@@ -7,7 +7,9 @@ failing step's output, so truncation must never cut one in half.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import re
 import sys
@@ -397,7 +399,86 @@ def test_untracked_gerrit_skips_changes_with_a_file():
         finally:
             reviews.gerrit_query = was
     assert [h["number"] for h in found] == [1, 3]
-    assert asked == [["(status:open) OR (owner:x)"]]
+    assert asked == [["((status:open) OR (owner:x))"]]
+
+
+def _watch_with_untracked(status, search, old):
+    """One `watch_loop` run over a tracked review and a search for others."""
+
+    class File:
+        error, backend, seen = None, "gerrit", None
+
+    class Slept(Exception):
+        pass
+
+    def sleep(_):
+        raise Slept
+
+    review = _review("1", "master", status)
+    event = {
+        "at": "2026-12-24T03:00:00Z",
+        "kind": "message",
+        "by": "bob",
+        "text": "why?",
+    }
+    review.events = [event]
+    sent = []
+    fakes = {
+        "tracked_files": lambda *_: [File()],
+        "supported": lambda *_: True,
+        "fetch": lambda *_: [review],
+        "discovers": lambda _: True,
+        "untracked": search,
+        "wake_session": lambda _, text: sent.append(text) or True,
+    }
+    saved = {n: getattr(reviews, n) for n in fakes}
+    was_sleep = reviews.time.sleep
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = _config("gerrit", Path(tmp))
+        cfg.backend["user"] = "alice"
+        cfg.reviews_dir.mkdir(parents=True, exist_ok=True)
+        path = cfg.reviews_dir / reviews.WATCH_STATE
+        path.write_text(json.dumps(old))
+        try:
+            for name, fake in fakes.items():
+                setattr(reviews, name, fake)
+            reviews.time.sleep = sleep
+            try:
+                stopped = reviews.watch_loop(cfg, "s", 0)
+            except Slept:
+                stopped = None
+        finally:
+            reviews.time.sleep = was_sleep
+            for name, function in saved.items():
+                setattr(reviews, name, function)
+        return stopped, sent, json.loads(path.read_text())
+
+
+UNTRACKED_ROW = {
+    "number": "7",
+    "status": "UNTRACKED",
+    "subject": "S",
+    "seen": None,
+    "events": [],
+}
+
+
+def test_watch_stops_though_an_untracked_review_is_open():
+    hit = {"number": 7, "title": "S", "url": "u/7"}
+    for status, stops in (("MERGED", True), ("NEW", False)):
+        stopped, _, _ = _watch_with_untracked(status, lambda _: [hit], {})
+        assert bool(stopped) is stops
+
+
+def test_a_failed_or_shorter_search_keeps_known_untracked_reviews():
+    def refuse(_):
+        raise reviews.Refused("rate limit")
+
+    for search in (refuse, lambda _: []):
+        _, sent, state = _watch_with_untracked("NEW", search, {"u/7": UNTRACKED_ROW})
+        assert len(sent) == 1 and "bob message: why?" in sent[0]
+        assert "u/7" not in sent[0]
+        assert state["u/7"] == UNTRACKED_ROW
 
 
 def test_watch_puts_people_before_grouped_ci():
@@ -663,6 +744,26 @@ def test_gerrit_messages_in_one_second_have_their_own_keys():
         for text in ("Retest Windows", "Retest Linux")
     }
     assert len(keys) == 2
+
+
+def test_a_reworded_commit_message_does_not_open_a_change_again():
+    opened = {"kind": "opened", "at": "t", "by": "ann"}
+    keys = {
+        reviews.gerrit_inbox_key("u", {**opened, "text": text})
+        for text in ("Fix it", "Fix the crash")
+    }
+    assert len(keys) == 1
+
+
+def test_a_malformed_config_is_skipped_with_a_warning():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "reviews").mkdir()
+        (root / "reviews/config.toml").write_text('backend = "gerrit"\n')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            assert reviews.configs_of("gerrit", [root]) == []
+    assert str(root) in err.getvalue()
 
 
 def test_a_comment_on_an_old_patch_set_takes_the_later_publishing_time():

@@ -965,7 +965,9 @@ def untracked_github(cfg: Config) -> list[dict[str, Any]]:
 
 def untracked_gerrit(cfg: Config) -> list[dict[str, Any]]:
     """Changes matching a `discover` query of the config without a file."""
-    queries = " OR ".join(f"({q})" for q in cfg.backend["discover"])
+    # Gerrit binds AND tighter than OR, so the whole list needs its own parentheses
+    # for the project limit to hold for every query.
+    queries = "(" + " OR ".join(f"({q})" for q in cfg.backend["discover"]) + ")"
     tracked = {
         cid
         for cf in tracked_files(cfg, ("open", "merged", "abandoned"))
@@ -1515,8 +1517,11 @@ def watch_log(message: str) -> None:
     print(f"{iso(utc_now())} {message}", flush=True)
 
 
-def watch_snapshot(cfg: Config, me: str | None) -> dict[str, Any]:
-    """Per review: its status, and the events that would be news to `me`."""
+def watch_snapshot(cfg: Config, me: str | None, old: dict[str, Any]) -> dict[str, Any]:
+    """Per review: its status, and the events that would be news to `me`.
+
+    Untracked reviews in `old` are kept, so one that leaves the search results
+    and returns, or a search that fails, does not make it news again."""
     snap: dict[str, Any] = {}
     for cf in tracked_files(cfg, ("open",)):
         if cf.error or not supported(cfg, cf.backend):
@@ -1531,7 +1536,12 @@ def watch_snapshot(cfg: Config, me: str | None) -> dict[str, Any]:
                 "events": shown,
             }
     if discovers(cfg):
-        for h in untracked(cfg):
+        try:
+            found = untracked(cfg)
+        except Refused as exc:  # what the tracked reviews say still counts
+            watch_log(f"search for untracked reviews failed: {exc}")
+            found = []
+        for h in found:
             snap.setdefault(
                 h["url"],
                 {
@@ -1542,7 +1552,8 @@ def watch_snapshot(cfg: Config, me: str | None) -> dict[str, Any]:
                     "events": [],
                 },
             )
-    return snap
+    known = {url: r for url, r in old.items() if r["status"] == "UNTRACKED"}
+    return known | snap
 
 
 def watch_news(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
@@ -1616,8 +1627,9 @@ def watch_loop(cfg: Config, session: str, interval: int) -> dict[str, Any]:
     catch_up = f"Run `reviews sync` in {cfg.root} and act on it."
     last_good = time.monotonic()
     while True:
+        old = json.loads(path.read_text()) if path.exists() else {}
         try:
-            new = watch_snapshot(cfg, me)
+            new = watch_snapshot(cfg, me, old)
         except Refused as exc:
             watch_log(f"poll failed: {exc}")
             if time.monotonic() - last_good > WATCH_FAIL_S:
@@ -1626,7 +1638,6 @@ def watch_loop(cfg: Config, session: str, interval: int) -> dict[str, Any]:
             time.sleep(interval)
             continue
         last_good = time.monotonic()
-        old = json.loads(path.read_text()) if path.exists() else {}
         news = watch_news(old, new)
         watch_log("; ".join(news) or f"no news on {len(new)} reviews")
         # Unreported news stays out of the state, so the next poll retries it.
@@ -1639,7 +1650,7 @@ def watch_loop(cfg: Config, session: str, interval: int) -> dict[str, Any]:
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(new, indent=1) + "\n")
             os.replace(tmp, path)
-            if all(r["status"] in CLOSED for r in new.values()):
+            if all(r["status"] in {*CLOSED, "UNTRACKED"} for r in new.values()):
                 return {"stopped": "every tracked review is closed"}
         time.sleep(interval)
 
@@ -1717,15 +1728,17 @@ def review_roots() -> list[Path]:
     return sorted({path.resolve().parent.parent for path in found})
 
 
-def gerrit_configs(roots: list[Path]) -> list[Config]:
-    """The Gerrit projects among these roots; one malformed config is skipped."""
+def configs_of(kind: str, roots: list[Path]) -> list[Config]:
+    """The projects of one backend among these roots; a malformed config is
+    skipped with a warning, since its tracked reviews then go unseen."""
     found = []
     for root in roots:
         try:
             cfg = load_config(root)
-        except (Refused, tomllib.TOMLDecodeError):
+        except (Refused, tomllib.TOMLDecodeError) as exc:
+            print(f"reviews: skipped {root}: {exc}", file=sys.stderr)
             continue
-        if cfg.kind == "gerrit":
+        if cfg.kind == kind:
             found.append(cfg)
     return found
 
@@ -1744,13 +1757,7 @@ def tracked_changes(cfgs: list[Config]) -> dict[str, ChangeFile]:
 def tracked_threads(roots: list[Path]) -> dict[str, ChangeFile]:
     """`owner/repo#N` -> its file, open or closed, over those GitHub projects."""
     found: dict[str, ChangeFile] = {}
-    for root in roots:
-        try:
-            cfg = load_config(root)
-        except (Refused, tomllib.TOMLDecodeError):
-            continue
-        if cfg.kind != "github":
-            continue
+    for cfg in configs_of("github", roots):
         for cf in tracked_files(cfg, ("merged", "abandoned", "open")):
             for cid in cf.ids if supported(cfg, cf.backend) else []:
                 repo, _, num = cid.rpartition("#")
@@ -1862,10 +1869,11 @@ def inbox_rows(
 
 def gerrit_inbox_key(url: str, event: dict[str, Any]) -> str:
     """Gerrit's query gives comments no ids, and inline ones no reliable date:
-    an inline comment's place and text are its key, a message's time and text."""
-    inline = event["kind"] == "inline"
-    form = "{file}:{line}:{revision}:{text}" if inline else "{at}:{text}"
-    said = form.format(**event)
+    an inline comment's place and text are its key, a message's time and text.
+    A change opens once, and its text there is the commit message, which its
+    owner may reword."""
+    forms = {"inline": "{file}:{line}:{revision}:{text}", "opened": "{at}"}
+    said = forms.get(event["kind"], "{at}:{text}").format(**event)
     digest = hashlib.sha256(said.encode()).hexdigest()[:12]
     return f"{url}#{event['kind']}/{event['by']}/{digest}"
 
@@ -1916,7 +1924,7 @@ def gerrit_inbox_rows(
 def gerrit_inbox(after: str) -> list[dict[str, Any]]:
     """`gerrit_inbox_rows` for each server that a tracked project uses."""
     watching = running_watch_roots()
-    cfgs = gerrit_configs(sorted({*review_roots(), *watching}))
+    cfgs = configs_of("gerrit", sorted({*review_roots(), *watching}))
     if not cfgs:
         raise Refused(
             "no project here tracks Gerrit reviews, so no server is known",
