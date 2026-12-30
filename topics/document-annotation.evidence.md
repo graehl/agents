@@ -157,3 +157,15 @@ Contributing-model: opus-5.6
   PII work was inactive, so neither was needed.
 - **Agent's reading:** "no separate permission" was the `agy` wording; it now
   covers every subscription route. API-key billing is outside this section.
+
+## 2026-12-30: reduced limits until 2027-01-05
+
+Contributing-model: opus-5.6
+
+- **User direction:** "make our current (until jan 5) default annotation budget
+  reduced to 5%/day and 85% max (copilot exempt)".
+- **Agent's reading:** 85% replaces 90% for both the 5-hour and 7-day windows;
+  the last-24-hours exception stays, now up to 85%; Copilot keeps its 15% a day
+  with no reserve; the reduction ends as 2027-01-05 begins, UTC.
+- **Enforced in draft:** `scripts/agy_allowance.py` switches on the date. It had
+  still stopped at 95% of the week; it now follows the 90% rule afterwards.

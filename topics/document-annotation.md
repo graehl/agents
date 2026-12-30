@@ -129,6 +129,11 @@ These cover annotation and judging on every subscription route, for all models
 and projects (graehl, 2026-12-29). Within them no separate permission is
 needed.
 
+**Until 2027-01-05 (graehl, 2026-12-30):** read the daily share below as 5%, not
+15%, and the reserve as starting at 85% used, not 90%. Copilot is exempt from
+this reduction and keeps the limits below. From 2027-01-05 00:00 UTC the
+figures below apply again; delete this paragraph then.
+
 - **Daily share:** at most 15% of a route's 7-day allowance in any 24 hours,
   summed over all annotation on it. **In the last 24 hours before the weekly
   reset**, annotation may instead run up to the reserve (on Copilot, which has
