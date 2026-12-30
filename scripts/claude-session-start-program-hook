@@ -3,7 +3,9 @@ set -euo pipefail
 
 # Claude Code SessionStart hook: remind sessions of governing PROGRAM.md files
 # on startup, resume, compact, clear, and fork without spending tokens in repos
-# that have no PROGRAM.md.
+# that have no PROGRAM.md. Lists the root file and those tracked by git. Wired in
+# ~/.claude/settings.json under hooks.SessionStart, matcher
+# startup|resume|compact|clear|fork.
 
 main() {
 	local cwd repo_root rel
@@ -43,7 +45,7 @@ main() {
 
 	[ "${#found[@]}" -gt 0 ] || return 0
 
-	printf "Governing PROGRAM.md files in %s (read the governing chain — stop at 'Program root: self'; root charter when unscoped — before acting, even if the prompt supplies its own reading list or links directly to a _PROGRAM/*.md packet):\n" "$repo_root"
+	printf "Governing PROGRAM.md files tracked in %s (read the governing chain — stop at 'Program root: self'; root charter when unscoped — before acting, even if the prompt supplies its own reading list or links directly to a _PROGRAM/*.md packet):\n" "$repo_root"
 	for rel in "${found[@]}"; do
 		printf -- '- %s\n' "$rel"
 	done
