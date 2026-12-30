@@ -26,7 +26,9 @@ import concurrent.futures
 import http.client
 import http.server
 import json
+import math
 import os
+import re
 import shutil
 import socketserver
 import subprocess
@@ -520,9 +522,7 @@ def _resolve_endpoint_and_efforts(
             models = None
     resolved = infer_endpoint(model, endpoint=endpoint, models=models)
     meta = _find_model_meta(model, models)
-    efforts = (
-        meta.get("reasoning_effort") if meta and meta.get("reasoning_effort") else None
-    )
+    efforts = list(meta.get("reasoning_effort") or []) if meta is not None else None
     return resolved, efforts
 
 
@@ -546,7 +546,7 @@ def call_direct_api(
 
     resolved_ep = endpoint
     efforts = supported_efforts
-    if endpoint == "auto":
+    if endpoint == "auto" or (endpoint == "chat" and supported_efforts is None):
         resolved_ep, efforts = _resolve_endpoint_and_efforts(
             model, endpoint, base_url, timeout_s
         )
@@ -637,14 +637,13 @@ def call_direct_cli(
         env["COPILOT_AUTO_UPDATE"] = "false"
         env["COPILOT_TELEMETRY_DISABLED"] = "true"
 
+        for k in _PROVIDER_OVERRIDE_ENVS:
+            env.pop(k, None)
         if provider_base_url:
             _validate_http_url(provider_base_url)
             env["COPILOT_PROVIDER_BASE_URL"] = provider_base_url
             env["COPILOT_PROVIDER_TYPE"] = "openai"
             env["COPILOT_PROVIDER_API_KEY"] = "dummy"
-        else:
-            for k in _PROVIDER_OVERRIDE_ENVS:
-                env.pop(k, None)
 
         effective_cwd = cwd
         if isolated_home:
@@ -823,7 +822,10 @@ class _ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 def _run_mock_benchmark(
-    model: str, effort: str, include_claude_gateway: bool
+    model: str,
+    effort: str,
+    include_claude_gateway: bool,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
 ) -> dict[str, Any]:
     """Spin up a local HTTP capture server and measure exact wire payload + client overhead."""
     captures: list[dict[str, Any]] = []
@@ -921,49 +923,65 @@ def _run_mock_benchmark(
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{port}"
     rows: list[dict[str, Any]] = []
+    mock_ep = infer_endpoint(model, endpoint="auto")
+
+    def _clear_captures() -> None:
+        with cap_lock:
+            captures.clear()
+
+    def _last_capture() -> dict[str, Any] | None:
+        with cap_lock:
+            return dict(captures[-1]) if captures else None
+
     try:
-        # 1. Direct copilot-api HTTP — annotation (strict JSON schema)
-        captures.clear()
+        # 1. Direct copilot-api HTTP — annotation (strict JSON schema when supported)
+        _clear_captures()
         res = call_direct_api(
             prompt=BENCH_ANNOTATE_PROMPT,
             model=model,
             effort=effort,
-            endpoint="responses",
-            json_schema=BENCH_ANNOTATE_SCHEMA,
+            endpoint=mock_ep,
+            json_schema=BENCH_ANNOTATE_SCHEMA if mock_ep != "messages" else None,
             base_url=base,
+            timeout_s=timeout_s,
             check_quota=False,
         )
+        c = _last_capture()
+        assert c is not None
         rows.append(
             {
                 "task": "annotate",
                 "route": "direct-copilot-api",
-                "endpoint": captures[-1]["path"],
+                "endpoint": c["path"],
                 "elapsed_ms": res["elapsed_ms"],
-                "request_bytes": captures[-1]["bytes"],
-                "est_overhead_bytes": captures[-1]["bytes"]
+                "request_bytes": c["bytes"],
+                "est_overhead_bytes": c["bytes"]
                 - len(BENCH_ANNOTATE_PROMPT.encode("utf-8")),
-                "strict_schema_wire": '"strict": true' in captures[-1]["body"],
+                "strict_schema_wire": '"strict": true' in c["body"],
             }
         )
 
         # 2. Direct copilot-api HTTP — single-shot diff review
-        captures.clear()
+        _clear_captures()
         res = call_direct_api(
             prompt=BENCH_REVIEW_PROMPT,
             model=model,
             effort=effort,
-            endpoint="responses",
+            endpoint=mock_ep,
             base_url=base,
+            timeout_s=timeout_s,
             check_quota=False,
         )
+        c = _last_capture()
+        assert c is not None
         rows.append(
             {
                 "task": "review",
                 "route": "direct-copilot-api",
-                "endpoint": captures[-1]["path"],
+                "endpoint": c["path"],
                 "elapsed_ms": res["elapsed_ms"],
-                "request_bytes": captures[-1]["bytes"],
-                "est_overhead_bytes": captures[-1]["bytes"]
+                "request_bytes": c["bytes"],
+                "est_overhead_bytes": c["bytes"]
                 - len(BENCH_REVIEW_PROMPT.encode("utf-8")),
                 "strict_schema_wire": False,
             }
@@ -971,16 +989,17 @@ def _run_mock_benchmark(
 
         # 3 & 4. Direct copilot CLI — annotation (0 tools) + review (3 read-only tools)
         if shutil.which("copilot"):
-            captures.clear()
+            _clear_captures()
             res = call_direct_cli(
                 prompt=BENCH_ANNOTATE_PROMPT,
                 model=model,
                 effort=effort,
                 tools=[],
                 isolated_home=True,
+                timeout_s=timeout_s,
                 provider_base_url=f"{base}/v1",
             )
-            c = captures[-1] if captures else None
+            c = _last_capture()
             rows.append(
                 {
                     "task": "annotate",
@@ -997,16 +1016,17 @@ def _run_mock_benchmark(
                 }
             )
 
-            captures.clear()
+            _clear_captures()
             res = call_direct_cli(
                 prompt=BENCH_REVIEW_PROMPT,
                 model=model,
                 effort=effort,
                 tools=READ_ONLY_REVIEW_TOOLS,
                 isolated_home=True,
+                timeout_s=timeout_s,
                 provider_base_url=f"{base}/v1",
             )
-            c = captures[-1] if captures else None
+            c = _last_capture()
             rows.append(
                 {
                     "task": "review",
@@ -1035,32 +1055,37 @@ def _run_mock_benchmark(
                     "DISABLE_NON_ESSENTIAL_MODEL_CALLS": "1",
                 }
             )
-            captures.clear()
+            _clear_captures()
             t0 = time.monotonic()
-            proc = subprocess.run(
-                [
-                    "claude",
-                    "--bare",
-                    "--print",
-                    "--no-session-persistence",
-                    "--tools",
-                    "",
-                    "--system-prompt",
-                    "Follow instructions exactly.",
-                    "--model",
-                    model,
-                    "--effort",
-                    effort,
-                ],
-                input=BENCH_ANNOTATE_PROMPT,
-                env=env_cl,
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
+            try:
+                proc = subprocess.run(
+                    [
+                        "claude",
+                        "--bare",
+                        "--print",
+                        "--no-session-persistence",
+                        "--tools",
+                        "",
+                        "--system-prompt",
+                        "Follow instructions exactly.",
+                        "--model",
+                        model,
+                        "--effort",
+                        effort,
+                    ],
+                    input=BENCH_ANNOTATE_PROMPT,
+                    env=env_cl,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_s,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise UpstreamCallError(
+                    f"`claude --bare` comparator timed out after {timeout_s}s"
+                ) from exc
             dt_ms = round((time.monotonic() - t0) * 1000.0, 1)
-            c = captures[-1] if (proc.returncode == 0 and captures) else None
+            c = _last_capture() if proc.returncode == 0 else None
             rows.append(
                 {
                     "task": "annotate",
@@ -1215,7 +1240,19 @@ def _cmd_models(args: argparse.Namespace, fmt: Format) -> int:
     return 0
 
 
+def _validate_positive_limits(args: argparse.Namespace) -> None:
+    timeout = getattr(args, "timeout", None)
+    if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
+        raise ValueError(
+            f"--timeout must be a positive finite number (got {timeout!r})"
+        )
+    max_tok = getattr(args, "max_output_tokens", None)
+    if max_tok is not None and max_tok <= 0:
+        raise ValueError(f"--max-output-tokens must be > 0 (got {max_tok!r})")
+
+
 def _cmd_call(args: argparse.Namespace, fmt: Format) -> int:
+    _validate_positive_limits(args)
     system = (
         Path(args.system_file).read_text(encoding="utf-8")
         if args.system_file
@@ -1267,6 +1304,7 @@ def _cmd_call(args: argparse.Namespace, fmt: Format) -> int:
 
 
 def _cmd_annotate(args: argparse.Namespace, fmt: Format) -> int:
+    _validate_positive_limits(args)
     system = (
         Path(args.system_file).read_text(encoding="utf-8")
         if args.system_file
@@ -1293,6 +1331,11 @@ def _cmd_annotate(args: argparse.Namespace, fmt: Format) -> int:
             raise DataError(f"Malformed input JSONL at line {lineno}: {exc}") from exc
         if not isinstance(obj, dict):
             raise DataError(f"Input JSONL line {lineno} must be a JSON object")
+        raw_prompt = obj["prompt"] if obj.get("prompt") is not None else obj.get("text")
+        if not isinstance(raw_prompt, str) or not raw_prompt.strip():
+            raise DataError(
+                f"Input JSONL line {lineno} missing non-empty 'prompt' or 'text' string"
+            )
         items.append(obj)
 
     done_ids: set[str] = set()
@@ -1390,7 +1433,15 @@ def _cmd_annotate(args: argparse.Namespace, fmt: Format) -> int:
     results: list[dict[str, Any]] = []
     quota_exc: QuotaExhaustedError | None = None
     file_mode = "a" if args.resume else "w"
+    needs_leading_nl = False
+    if args.resume and out_path and out_path.is_file() and out_path.stat().st_size > 0:
+        with out_path.open("rb") as chk:
+            chk.seek(-1, os.SEEK_END)
+            needs_leading_nl = chk.read(1) != b"\n"
     out_fh = out_path.open(file_mode, encoding="utf-8") if out_path else None
+    if out_fh and needs_leading_nl:
+        out_fh.write("\n")
+        out_fh.flush()
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
     try:
         futs = [pool.submit(_run_one, it) for it in pending]
@@ -1418,9 +1469,20 @@ def _cmd_annotate(args: argparse.Namespace, fmt: Format) -> int:
             out_fh.close()
 
     if quota_exc is not None:
+        if out_path:
+            msg = f"{quota_exc} (persisted {len(results)} completed items before stopping)"
+        else:
+            msg = (
+                f"{quota_exc} (completed {len(results)} items in memory before stopping; "
+                "pass --output to persist)"
+            )
         raise QuotaExhaustedError(
-            f"{quota_exc} (persisted {len(results)} completed items before stopping)",
-            {**quota_exc.detail, "persisted_before_stop": len(results)},
+            msg,
+            {
+                **quota_exc.detail,
+                "completed_before_stop": len(results),
+                "persisted_before_stop": len(results) if out_path else 0,
+            },
         ) from quota_exc
 
     summary: dict[str, Any] = {
@@ -1444,7 +1506,19 @@ def _cmd_annotate(args: argparse.Namespace, fmt: Format) -> int:
     return 0
 
 
+def _markdown_fence(text: str) -> str:
+    longest = max((len(m.group(0)) for m in re.finditer(r"`+", text)), default=0)
+    return "`" * max(3, longest + 1)
+
+
 def _cmd_review(args: argparse.Namespace, fmt: Format) -> int:
+    _validate_positive_limits(args)
+    if args.no_tools and args.allow_bash:
+        raise ValueError("--no-tools and --allow-bash are mutually exclusive")
+    if args.test_cmd and (args.route != "cli" or args.no_tools or not args.allow_bash):
+        raise ValueError(
+            "--test-cmd requires --route cli with --allow-bash (and without --no-tools)"
+        )
     diff_text = _build_review_diff(args)
     if not diff_text.strip():
         raise ValueError("Empty diff to review")
@@ -1462,6 +1536,7 @@ def _cmd_review(args: argparse.Namespace, fmt: Format) -> int:
             f"--- Context file: {cf} ---\n{p.read_text(encoding='utf-8')}"
         )
 
+    fence = _markdown_fence(diff_text)
     review_prompt = (
         "Perform an independent harsh code review of the diff below. "
         "Focus on correctness bugs, contract/interface violations, silent failure modes, "
@@ -1469,9 +1544,9 @@ def _cmd_review(args: argparse.Namespace, fmt: Format) -> int:
         "Change no tracked file, commit nothing, and start no subagents. "
         "Separate blockers from advisories, citing exact file:line locations.\n\n"
         + "\n\n".join(context_parts)
-        + "\n\n```diff\n"
+        + f"\n\n{fence}diff\n"
         + diff_text
-        + "\n```\n"
+        + f"\n{fence}\n"
     )
     if args.route == "api":
         res = call_direct_api(
@@ -1505,9 +1580,13 @@ def _cmd_review(args: argparse.Namespace, fmt: Format) -> int:
 
 
 def _cmd_benchmark(args: argparse.Namespace, fmt: Format) -> int:
+    _validate_positive_limits(args)
     if args.mode == "mock":
         result = _run_mock_benchmark(
-            args.model, args.effort, include_claude_gateway=args.with_claude_gateway
+            args.model,
+            args.effort,
+            include_claude_gateway=args.with_claude_gateway,
+            timeout_s=args.timeout,
         )
     else:
         result = _run_live_benchmark(
@@ -1574,11 +1653,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="One-shot call via direct copilot-api HTTP (default) or direct copilot CLI.",
     )
     _add_base_url_arg(p_c, suppress_default=True)
-    p_c.add_argument("--route", choices=["api", "cli"], default="api")
-    p_c.add_argument("--model", default=DEFAULT_MODEL)
-    p_c.add_argument("--effort", default=DEFAULT_EFFORT)
     p_c.add_argument(
-        "--endpoint", choices=["auto", "responses", "chat", "messages"], default="auto"
+        "--route",
+        choices=["api", "cli"],
+        default="api",
+        help="Transport route: direct copilot-api HTTP or direct copilot CLI (default: api).",
+    )
+    p_c.add_argument(
+        "--model", default=DEFAULT_MODEL, help=f"Model ID (default: {DEFAULT_MODEL})."
+    )
+    p_c.add_argument(
+        "--effort",
+        default=DEFAULT_EFFORT,
+        help=f"Reasoning effort (default: {DEFAULT_EFFORT}).",
+    )
+    p_c.add_argument(
+        "--endpoint",
+        choices=["auto", "responses", "chat", "messages"],
+        default="auto",
+        help="API endpoint for --route api (default: auto).",
     )
     sys_grp = p_c.add_mutually_exclusive_group()
     sys_grp.add_argument("--system", default="")
@@ -1603,10 +1696,29 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Auto-approve all tool calls on --route cli (default: allow only listed --tools).",
     )
-    p_c.add_argument("--isolated-home", action="store_true", default=True)
-    p_c.add_argument("--no-isolated-home", dest="isolated_home", action="store_false")
-    p_c.add_argument("--no-check-quota", action="store_true")
-    p_c.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
+    p_c.add_argument(
+        "--isolated-home",
+        action="store_true",
+        default=True,
+        help="Use a temporary isolated COPILOT_HOME on --route cli (default: enabled).",
+    )
+    p_c.add_argument(
+        "--no-isolated-home",
+        dest="isolated_home",
+        action="store_false",
+        help="Reuse default ~/.copilot on --route cli.",
+    )
+    p_c.add_argument(
+        "--no-check-quota",
+        action="store_true",
+        help="Skip /usage quota preflight before calling.",
+    )
+    p_c.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_S,
+        help="Request timeout in seconds.",
+    )
     add_standard_args(p_c)
 
     p_a = sub.add_parser(
@@ -1614,25 +1726,66 @@ def build_parser() -> argparse.ArgumentParser:
         help="Batch JSONL annotation/judging via direct copilot-api HTTP (default) or CLI.",
     )
     _add_base_url_arg(p_a, suppress_default=True)
-    p_a.add_argument("--route", choices=["api", "cli"], default="api")
-    p_a.add_argument("--model", default=DEFAULT_MODEL)
-    p_a.add_argument("--effort", default=DEFAULT_EFFORT)
     p_a.add_argument(
-        "--endpoint", choices=["auto", "responses", "chat", "messages"], default="auto"
+        "--route",
+        choices=["api", "cli"],
+        default="api",
+        help="Transport route (default: api).",
+    )
+    p_a.add_argument(
+        "--model", default=DEFAULT_MODEL, help=f"Model ID (default: {DEFAULT_MODEL})."
+    )
+    p_a.add_argument(
+        "--effort",
+        default=DEFAULT_EFFORT,
+        help=f"Reasoning effort (default: {DEFAULT_EFFORT}).",
+    )
+    p_a.add_argument(
+        "--endpoint",
+        choices=["auto", "responses", "chat", "messages"],
+        default="auto",
+        help="API endpoint for --route api (default: auto).",
     )
     asys_grp = p_a.add_mutually_exclusive_group()
     asys_grp.add_argument("--system", default="")
     asys_grp.add_argument("--system-file")
-    p_a.add_argument("--json-schema")
-    p_a.add_argument("--input", default="-", help="Input JSONL path or '-' for stdin.")
+    p_a.add_argument(
+        "--json-schema",
+        help="JSON schema string or file path (strict mode on --route api).",
+    )
+    p_a.add_argument(
+        "--input",
+        default="-",
+        help="Input JSONL path or '-' for stdin (each row needs non-empty 'prompt' or 'text', plus optional 'id').",
+    )
     p_a.add_argument(
         "--output", help="Output JSONL path (overwritten unless --resume is set)."
     )
-    p_a.add_argument("--resume", action="store_true")
-    p_a.add_argument("--workers", type=int, default=4)
-    p_a.add_argument("--max-output-tokens", type=int)
-    p_a.add_argument("--no-check-quota", action="store_true")
-    p_a.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
+    p_a.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip ok ids already present in --output and append remaining rows.",
+    )
+    p_a.add_argument(
+        "--workers",
+        type=int,
+        default=4,
+        help=f"Concurrent workers (default: 4; capped at {MAX_API_WORKERS} for api, {MAX_CLI_WORKERS} for cli).",
+    )
+    p_a.add_argument(
+        "--max-output-tokens", type=int, help="Max output tokens per item."
+    )
+    p_a.add_argument(
+        "--no-check-quota",
+        action="store_true",
+        help="Skip /usage quota preflight before starting batch.",
+    )
+    p_a.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_S,
+        help="Per-item timeout in seconds.",
+    )
     add_standard_args(p_a)
 
     p_r = sub.add_parser(
@@ -1640,11 +1793,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Independent code review via direct copilot CLI (default) or direct copilot-api HTTP.",
     )
     _add_base_url_arg(p_r, suppress_default=True)
-    p_r.add_argument("--route", choices=["cli", "api"], default="cli")
-    p_r.add_argument("--model", default=DEFAULT_MODEL)
-    p_r.add_argument("--effort", default=DEFAULT_EFFORT)
     p_r.add_argument(
-        "--endpoint", choices=["auto", "responses", "chat", "messages"], default="auto"
+        "--route",
+        choices=["cli", "api"],
+        default="cli",
+        help="Transport route (default: cli).",
+    )
+    p_r.add_argument(
+        "--model", default=DEFAULT_MODEL, help=f"Model ID (default: {DEFAULT_MODEL})."
+    )
+    p_r.add_argument(
+        "--effort",
+        default=DEFAULT_EFFORT,
+        help=f"Reasoning effort (default: {DEFAULT_EFFORT}).",
+    )
+    p_r.add_argument(
+        "--endpoint",
+        choices=["auto", "responses", "chat", "messages"],
+        default="auto",
+        help="API endpoint for --route api (default: auto).",
     )
     p_r.add_argument("--cwd", help="Repository directory.")
     diff_grp = p_r.add_mutually_exclusive_group()
@@ -1672,10 +1839,29 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Opt-in: grant `bash` in addition to read-only view/rg/glob on --route cli.",
     )
-    p_r.add_argument("--isolated-home", action="store_true", default=True)
-    p_r.add_argument("--no-isolated-home", dest="isolated_home", action="store_false")
-    p_r.add_argument("--no-check-quota", action="store_true")
-    p_r.add_argument("--timeout", type=float, default=600.0)
+    p_r.add_argument(
+        "--isolated-home",
+        action="store_true",
+        default=True,
+        help="Use a temporary isolated COPILOT_HOME on --route cli (default: enabled).",
+    )
+    p_r.add_argument(
+        "--no-isolated-home",
+        dest="isolated_home",
+        action="store_false",
+        help="Reuse default ~/.copilot on --route cli.",
+    )
+    p_r.add_argument(
+        "--no-check-quota",
+        action="store_true",
+        help="Skip /usage quota preflight before calling.",
+    )
+    p_r.add_argument(
+        "--timeout",
+        type=float,
+        default=600.0,
+        help="Review timeout in seconds (default: 600).",
+    )
     p_r.add_argument("paths", nargs="*", help="Optional pathspecs for git diff.")
     add_standard_args(p_r)
 

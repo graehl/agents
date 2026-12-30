@@ -1638,34 +1638,42 @@ format translation for OpenAI models (default `gpt-6.3-astra`, effort
 `medium`).
 
 Routes:
-- **Direct `copilot-api` HTTP (`--via api`)**: default for `call` and
-  `annotate` (also `review --via api`). Speaks native `/v1/responses` with
+- **Direct `copilot-api` HTTP (`--route api`)**: default for `call` and
+  `annotate` (also `review --route api`). Speaks native `/v1/responses` with
   `reasoning.effort` and strict native `json_schema` (when `--json-schema`
   is given), zero Claude gateway translation, ~5–11 ms client overhead and
   101–396 B wire overhead (mock), single-process concurrency, resumable
   atomic-flush JSONL batching.
-- **Direct `copilot` CLI (`--via cli`)**: default for `review` when the
+- **Direct `copilot` CLI (`--route cli`)**: default for `review` when the
   model needs read-only codebase tools (`--allow-tool view`, `rg`, `glob`,
-  with all mutating/shell tools omitted from `--available-tools`). Runs in
-  an isolated temp `COPILOT_HOME`, feeds prompts via piped stdin (never
-  `argv`), and records exact `totalNanoAiu` AI credits from
-  `--usage-output-file`. Carries ~1.3–1.5 s startup and 16.4–19.9 KB built-in
-  agent prompt overhead (unstrippable even with 0 tools).
+  with all mutating/shell tools omitted from `--available-tools`; `--allow-bash`
+  is opt-in). Runs in an isolated temp `COPILOT_HOME`, feeds prompts via
+  piped stdin (never `argv`), and records exact `totalNanoAiu` AI credits
+  from `--usage-output-file`. Carries ~1.3–1.5 s startup and 16.4–19.9 KB
+  built-in agent prompt overhead (unstrippable even with 0 tools).
 
-**CLI** (`acli: 1 complete`; `--base-url` and standard `acli` flags accepted
-before or after the subcommand):
+**CLI** (`acli: 1 complete`; `--base-url` is accepted before or after the
+subcommand; standard `acli` output flags `--json`, `--pretty`, `--text`,
+`--acli-quiet` follow the subcommand):
 - `copilot-direct usage [--allow-exhausted]` — check remaining monthly
-  Copilot AIC via `GET /usage`; exits `4` (`quota_exceeded`) when `0`
-  credits remain (so callers can cleanly fall back to `ya-v0`).
+  Copilot AIC via `GET /usage`; emits the normal quota record on stdout and
+  exits `4` (`quota_exceeded`) when `0` credits remain (so callers can
+  cleanly fall back to `ya-v0`).
 - `copilot-direct models` — list `/v1/models` and supported endpoints.
-- `copilot-direct call [--via api|cli] [--model M] [--effort E] [--system S] [--json-schema FILE|JSON] [--prompt P | --prompt-file F | stdin]` — one-shot completion.
-- `copilot-direct annotate --in FILE.jsonl --out FILE.jsonl [--via api|cli] [--model M] [--effort E] [--prompt-field K] [--id-field K] [--concurrency N] [--json-schema FILE|JSON] [--resume] [--limit N]` — resumable batch JSONL annotation/judging; halts cleanly with exit `4` on mid-batch quota exhaustion while preserving already-completed rows.
-- `copilot-direct review [--via cli|api] [--repo DIR] [--base REF | --staged | --diff-file FILE] [--model M] [--effort E] [--extra-instructions TEXT]` — independent harsh code review (`--via cli` explores the repo read-only; `--via api` sends the diff directly over `/v1/responses`).
-- `copilot-direct benchmark [--mode mock|live] [--with-claude-gateway] [--model M] [--effort E] [--runs N]` — benchmark `direct-copilot-api` vs `direct-copilot-cli` (and optionally `claude --bare` gateway) on both annotation and review tasks.
+- `copilot-direct call [--route api|cli] [--model M] [--effort E] [--endpoint auto|responses|chat|messages] [--system S | --system-file F] [--json-schema FILE|JSON] [--prompt P | --prompt-file F | stdin] [--max-output-tokens N] [--tools LIST] [--cwd DIR] [--isolated-home|--no-isolated-home] [--no-check-quota] [--timeout S]` — one-shot completion.
+- `copilot-direct annotate [--input FILE.jsonl|-] [--output FILE.jsonl] [--route api|cli] [--model M] [--effort E] [--endpoint E] [--system S | --system-file F] [--workers N] [--json-schema FILE|JSON] [--resume] [--max-output-tokens N] [--no-check-quota] [--timeout S]` — resumable batch JSONL annotation/judging (each row requires non-empty `prompt` or `text`, plus optional `id`; workers capped at 8 for `api`, 4 for `cli`); halts cleanly with exit `4` on mid-batch quota exhaustion while preserving already-completed rows.
+- `copilot-direct review [--route cli|api] [--cwd DIR] [--range REF | --staged | --diff FILE] [--brief TEXT] [--test-cmd CMD --allow-bash] [--context-file FILE]... [--no-tools] [--model M] [--effort E] [--isolated-home|--no-isolated-home] [--timeout S] [paths...]` — independent harsh code review (`--route cli` explores the repo read-only; `--route api` sends the diff directly over `/v1/responses`).
+- `copilot-direct benchmark [--mode live|mock] [--with-claude-gateway] [--model M] [--effort E] [--timeout S]` — benchmark `direct-copilot-api` vs `direct-copilot-cli` (and optionally `claude --bare` gateway comparator in mock mode) on both annotation and review tasks.
 
 **Exit codes**: `0` success, `2` usage/missing-input error, `3` malformed
-JSONL input/resume file, `4` Copilot monthly AIC exhausted (fall back to
-`ya-v0`), `75` upstream HTTP/CLI failure or timeout.
+JSONL input/resume file or missing prompt, `4` Copilot monthly AIC exhausted
+(fall back to `ya-v0`), `75` upstream HTTP/CLI failure or timeout.
+
+**Examples**:
+- `copilot-direct usage --text` → reports remaining Copilot AIC; exits `4` when exhausted.
+- `copilot-direct review --route api --staged --brief "Check edge cases" --text` → single-shot diff review over direct `/v1/responses`.
+- `copilot-direct annotate --input items.jsonl --output out.jsonl --resume --workers 4 --json-schema schema.json --text` → resumable strict-JSON batch annotation.
+- `copilot-direct benchmark --mode mock --with-claude-gateway --text` → local wire-capture overhead benchmark without spending AIC.
 
 **Canonical source**: `scripts/copilot-direct` (in this repo); tests in
 `tests/test_copilot_direct.py`.

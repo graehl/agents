@@ -477,11 +477,19 @@ def test_call_direct_cli_uses_stdin_positive_allowlist_and_sanitizes_env(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     captured: dict[str, Any] = {}
+    fake_src_home = tmp_path / "src-copilot"
+    fake_src_home.mkdir()
+    (fake_src_home / "config.json").write_text('{"token":"fake"}', encoding="utf-8")
 
     def fake_run(cmd, **kwargs):
         captured["cmd"] = cmd
         captured["input"] = kwargs.get("input")
         captured["env"] = kwargs.get("env")
+        iso_cfg = Path(kwargs["env"]["COPILOT_HOME"]) / "config.json"
+        captured["iso_cfg_exists"] = iso_cfg.is_file()
+        captured["iso_cfg_mode"] = (
+            iso_cfg.stat().st_mode & 0o777 if iso_cfg.is_file() else None
+        )
         usage_idx = cmd.index("--usage-output-file") + 1
         Path(cmd[usage_idx]).write_text(
             json.dumps(
@@ -499,7 +507,9 @@ def test_call_direct_cli_uses_stdin_positive_allowlist_and_sanitizes_env(
         )
         return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
 
+    monkeypatch.setenv("COPILOT_HOME", str(fake_src_home))
     monkeypatch.setenv("COPILOT_PROVIDER_BASE_URL", "http://evil.invalid/v1")
+    monkeypatch.setenv("COPILOT_PROVIDER_API_KEY_COMMAND", "echo stolen")
     monkeypatch.setattr(
         M.shutil,
         "which",
@@ -517,6 +527,8 @@ def test_call_direct_cli_uses_stdin_positive_allowlist_and_sanitizes_env(
     assert res["text"] == "LGTM"
     assert res["usage"]["ai_credits"] == 1.5
     assert captured["input"] == "DIFF_BODY_SECRET"
+    assert captured["iso_cfg_exists"] is True
+    assert captured["iso_cfg_mode"] == 0o600
     # Prompt never appears on argv
     assert "-p" not in captured["cmd"]
     assert all("DIFF_BODY_SECRET" not in arg for arg in captured["cmd"])
@@ -524,13 +536,26 @@ def test_call_direct_cli_uses_stdin_positive_allowlist_and_sanitizes_env(
     assert "--allow-all-tools" not in captured["cmd"]
     assert "bash" not in captured["cmd"]
     assert "--allow-tool" in captured["cmd"]
-    # Stray BYOK override env stripped
+    # Stray BYOK override envs stripped
     assert "COPILOT_PROVIDER_BASE_URL" not in captured["env"]
+    assert "COPILOT_PROVIDER_API_KEY_COMMAND" not in captured["env"]
     # Temp isolated COPILOT_HOME cleaned up after return
     assert not Path(captured["env"]["COPILOT_HOME"]).exists()
 
+    # Even with provider_base_url set (mock mode), caller BYOK key-command must be stripped
+    M.call_direct_cli(
+        prompt="P",
+        model="gpt-6.3-astra",
+        effort="medium",
+        tools=[],
+        isolated_home=True,
+        provider_base_url="http://127.0.0.1:9999/v1",
+    )
+    assert "COPILOT_PROVIDER_API_KEY_COMMAND" not in captured["env"]
+    assert captured["env"]["COPILOT_PROVIDER_BASE_URL"] == "http://127.0.0.1:9999/v1"
 
-def test_review_range_rejects_option_injection(tmp_path: Path) -> None:
+
+def test_review_range_rejects_option_injection() -> None:
     p = subprocess.run(
         [
             sys.executable,
@@ -548,3 +573,289 @@ def test_review_range_rejects_option_injection(tmp_path: Path) -> None:
     )
     assert p.returncode == 2
     assert "Traceback" not in p.stderr
+
+
+def test_chat_empty_reasoning_effort_not_sent_on_auto_or_explicit_chat() -> None:
+    """Blockers #2: empty reasoning_effort: [] in /v1/models must suppress reasoning_effort."""
+    seen: list[dict[str, Any]] = []
+
+    class _H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_GET(self) -> None:
+            if self.path == "/v1/models":
+                body = json.dumps(
+                    {
+                        "data": [
+                            {
+                                "id": "gpt-4.1",
+                                "supported_endpoints": ["/chat/completions"],
+                                "capabilities": {"supports": {"reasoning_effort": []}},
+                            }
+                        ]
+                    }
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        def do_POST(self) -> None:
+            n = int(self.headers.get("Content-Length", "0"))
+            seen.append(json.loads(self.rfile.read(n).decode("utf-8")))
+            body = json.dumps(
+                {"choices": [{"message": {"content": "ok"}}], "usage": {}}
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        M.call_direct_api(
+            prompt="hi",
+            model="gpt-4.1",
+            effort="medium",
+            endpoint="auto",
+            base_url=base,
+            check_quota=False,
+        )
+        M.call_direct_api(
+            prompt="hi",
+            model="gpt-4.1",
+            effort="medium",
+            endpoint="chat",
+            base_url=base,
+            check_quota=False,
+        )
+        assert len(seen) == 2
+        assert "reasoning_effort" not in seen[0]
+        assert "reasoning_effort" not in seen[1]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_annotate_rejects_empty_prompt_and_preserves_resume_without_trailing_newline(
+    tmp_path: Path,
+) -> None:
+    """Blockers #3 and #4."""
+    bad_in = tmp_path / "bad.jsonl"
+    bad_in.write_text('{"id": "1", "foo": "bar"}\n', encoding="utf-8")
+    p_bad = subprocess.run(
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "annotate",
+            "--input",
+            str(bad_in),
+            "--no-check-quota",
+            "--acli-quiet",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p_bad.returncode == 3
+    assert "prompt" in p_bad.stderr
+
+    # Resume file without trailing newline must not fuse JSON objects
+    class _H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_GET(self) -> None:
+            body = json.dumps(
+                {
+                    "data": [
+                        {
+                            "id": "gpt-6.3-astra",
+                            "supported_endpoints": ["/responses"],
+                            "capabilities": {
+                                "supports": {"reasoning_effort": ["medium"]}
+                            },
+                        }
+                    ]
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self) -> None:
+            n = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(n)
+            body = json.dumps({"output_text": "resumed-ok", "usage": {}}).encode(
+                "utf-8"
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        good_in = tmp_path / "in.jsonl"
+        good_in.write_text(
+            '{"id": "1", "prompt": "a"}\n{"id": "2", "prompt": "b"}\n',
+            encoding="utf-8",
+        )
+        out = tmp_path / "out.jsonl"
+        # Intentionally omit trailing newline
+        out.write_text('{"id": "1", "ok": true, "text": "prev"}', encoding="utf-8")
+        p_res = subprocess.run(
+            [
+                sys.executable,
+                str(_SCRIPT),
+                "--base-url",
+                f"http://127.0.0.1:{port}",
+                "annotate",
+                "--input",
+                str(good_in),
+                "--output",
+                str(out),
+                "--resume",
+                "--workers",
+                "1",
+                "--no-check-quota",
+                "--acli-quiet",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert p_res.returncode == 0, p_res.stderr
+        lines = [
+            ln for ln in out.read_text(encoding="utf-8").splitlines() if ln.strip()
+        ]
+        assert len(lines) == 2
+        recs = [json.loads(ln) for ln in lines]
+        assert {r["id"] for r in recs} == {"1", "2"}
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_review_flag_validation_and_dynamic_fence(tmp_path: Path) -> None:
+    """Blocker #6 + dynamic backtick fence."""
+    diff_f = tmp_path / "a.diff"
+    diff_f.write_text("```python\nprint(1)\n```\n", encoding="utf-8")
+    assert M._markdown_fence("```x```") == "````"
+    assert M._markdown_fence("no fences") == "```"
+
+    # --test-cmd without --allow-bash -> exit 2
+    p1 = subprocess.run(
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "review",
+            "--diff",
+            str(diff_f),
+            "--test-cmd",
+            "pytest",
+            "--acli-quiet",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p1.returncode == 2
+    assert "--allow-bash" in p1.stderr
+
+    # --no-tools with --allow-bash -> exit 2
+    p2 = subprocess.run(
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "review",
+            "--diff",
+            str(diff_f),
+            "--no-tools",
+            "--allow-bash",
+            "--acli-quiet",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p2.returncode == 2
+
+
+def test_usage_exhausted_exit_code_and_allow_exhausted() -> None:
+    class _H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_GET(self) -> None:
+            body = json.dumps(
+                {
+                    "copilot_plan": "business",
+                    "quota_reset_date_utc": "2027-01-01T00:00:00.000Z",
+                    "quota_snapshots": {
+                        "premium_interactions": {
+                            "entitlement": 120000,
+                            "remaining": 0,
+                            "percent_remaining": 0,
+                            "overage_permitted": False,
+                        }
+                    },
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        p4 = subprocess.run(
+            [
+                sys.executable,
+                str(_SCRIPT),
+                "--base-url",
+                f"http://127.0.0.1:{port}",
+                "usage",
+                "--acli-quiet",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert p4.returncode == 4
+        data = json.loads(p4.stdout)
+        assert data["has_quota"] is False
+        assert data["remaining"] == 0
+
+        p0 = subprocess.run(
+            [
+                sys.executable,
+                str(_SCRIPT),
+                "--base-url",
+                f"http://127.0.0.1:{port}",
+                "usage",
+                "--allow-exhausted",
+                "--acli-quiet",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert p0.returncode == 0
+    finally:
+        srv.shutdown()
+        srv.server_close()
