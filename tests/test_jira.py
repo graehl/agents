@@ -365,6 +365,52 @@ def test_planning_fields_map_points_and_sprint_to_field_ids() -> None:
     assert jira._planning_fields(_args(), "P", {}) == {}
 
 
+def test_activity_lists_what_others_said_and_changed_since() -> None:
+    old, new = "2026-12-01T00:00:00.000+0000", "2026-12-20T09:00:00.000+0100"
+    me, ann = {"accountId": "me"}, {"accountId": "ann", "displayName": "Ann"}
+    robot = {"accountId": "bot", "accountType": "app"}
+    to_me = {"type": "mention", "attrs": {"id": "me", "text": "@Me"}}
+    body = {"type": "doc", "content": [{"type": "paragraph", "content": [to_me]}]}
+
+    def said(num: int, author: dict, created: str, updated: str) -> dict:
+        times = {"created": created, "updated": updated}
+        return {"id": str(num), "author": author, "body": body, **times}
+
+    def saved(num: int, author: dict, field: str) -> dict:
+        item = {"field": field, "fromString": "A", "toString": "B", "to": "me"}
+        return {"id": str(num), "author": author, "created": new, "items": [item]}
+
+    fields = {"summary": "S", "created": old, "creator": ann, "description": None}
+    histories = [
+        saved(1, ann, "assignee"),
+        saved(2, ann, "Rank"),
+        saved(3, me, "status"),
+        saved(4, robot, "status"),
+    ]
+    issue = {"key": "P-1", "fields": fields, "changelog": {"histories": histories}}
+    comments = [
+        said(5, ann, new, new),
+        said(6, ann, old, new),
+        said(7, me, new, new),
+        said(8, ann, old, old),
+    ]
+
+    def reply(args, method, path, payload=None, **_):
+        if path.endswith("/myself"):
+            return me
+        return {"comments": comments} if "/comment?" in path else {"issues": [issue]}
+
+    jira._request = reply
+    args = argparse.Namespace(after="2026-12-20T07:00:00Z", site="https://s")
+    rows = jira.cmd_activity(args)["rows"]
+    assert [(r["key"], r["mentions_you"], r["text"]) for r in rows] == [
+        ("comment/5", True, "@Me"),
+        (f"comment/6@{new}", True, "@Me"),
+        ("change/1", True, "assignee: A -> B"),
+    ], rows
+    assert rows[0]["link"] == "https://s/browse/P-1?focusedCommentId=5"
+
+
 def main() -> int:
     tests = [
         (name, function)

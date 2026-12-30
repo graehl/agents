@@ -240,10 +240,16 @@ watch, and `new` is neither. Tracking files are looked up in every project
 directly under the home directory. JSON output has each comment's full text and
 own link. The `check-ask` skill uses it.
 
+With `--gerrit` it reads, on each Gerrit server a tracked project uses, the
+changes the user owns, reviews or is CC'd on, in all of that server's projects.
+Gerrit's query does not date an inline comment, so one is listed at its
+author's latest publishing time and may appear again after they comment again;
+its `key` does not change.
+
 The user may keep one private `check-ask` session running across projects.
 `~/.local/state/agents/asks/session` holds its session id; no file means there
 is none. Telling it about a review you opened is optional, since it reads the
-same notifications: do so when the user asks, or when a reply will arrive
+same activity: do so when the user asks, or when a reply will arrive
 somewhere it does not look. Send one line with the link and the tracking
 file's path: `agentctl message --to "$(cat ~/.local/state/agents/asks/session)"
 --message '<text>'`.

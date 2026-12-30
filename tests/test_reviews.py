@@ -407,7 +407,11 @@ def test_watch_puts_people_before_grouped_ci():
             "status": "NEW",
             "subject": "s",
             "seen": None,
-            "events": [*checks, {"kind": "ci", "by": "lint", "text": "FAILURE"}, comment],
+            "events": [
+                *checks,
+                {"kind": "ci", "by": "lint", "text": "FAILURE"},
+                comment,
+            ],
         }
     }
     old = {"u": {**new["u"], "events": []}}
@@ -548,6 +552,94 @@ def test_inbox_defers_to_the_tracking_file_and_its_watcher():
                 ("seen", "handled"),
                 *((state, text) for text in later),
             ]
+
+
+def test_gerrit_inbox_lists_what_others_said_on_the_users_changes():
+    def stamp(day):
+        return int(reviews.epoch(f"2026-12-{day:02}T00:00:00Z"))
+
+    def person(name):
+        return {"username": name}
+
+    def message(name, day, text):
+        return {"reviewer": person(name), "timestamp": stamp(day), "message": text}
+
+    def change(num, owner, created, comments=(), inline=()):
+        notes = [
+            {"reviewer": person("ann"), "file": "a.cc", "line": 3, "message": text}
+            for text in inline
+        ]
+        patch_set = {
+            "number": 1,
+            "revision": "abc",
+            "uploader": person(owner),
+            "createdOn": stamp(created),
+            "comments": notes,
+        }
+        return {
+            "id": f"I{num}",
+            "number": num,
+            "project": "p",
+            "branch": "b",
+            "status": "NEW",
+            "url": f"https://g/{num}",
+            "subject": f"s{num}",
+            "owner": person(owner),
+            "createdOn": stamp(created),
+            "lastUpdated": stamp(14),
+            "patchSets": [patch_set],
+            "currentPatchSet": patch_set,
+            "comments": list(comments),
+        }
+
+    long = "please " * 60 + "fix"
+    rows = [
+        change(
+            1,
+            "me",
+            1,
+            [
+                message("ann", 2, "Patch Set 1:\n\ntoo old"),
+                message("ann", 13, "Patch Set 1: Code-Review-1\n\n(2 comments)"),
+                message("me", 13, "Patch Set 1:\n\nown"),
+                message("jenkins", 13, "Build Failed"),
+                message("cat", 13, "Patch Set 1:\n\n(1 comment)"),
+            ],
+            [long, "and this"],
+        ),
+        change(2, "bob", 13),
+    ]
+    asked = []
+    was = reviews.gerrit_query
+    reviews.gerrit_query = lambda _, terms: asked.append(terms) or rows
+    try:
+        cf = reviews.ChangeFile(Path("/p/reviews/x.md"), "gerrit", ["I1"], None)
+        found = reviews.gerrit_inbox_rows(
+            _config("gerrit", Path(".")),
+            "2026-12-10T00:00:00Z",
+            "me",
+            {"I1": cf},
+            [Path("/p")],
+        )
+    finally:
+        reviews.gerrit_query = was
+    assert "after:2026-12-09" in asked[0][0]
+    assert [(r["kind"], r["state"], r["reason"]) for r in found] == [
+        ("inline", "watched", "owner"),
+        ("inline", "watched", "owner"),
+        ("message", "watched", "owner"),
+        ("opened", "new", "reviewer"),
+    ], found
+    assert found[0]["text"] == long
+    assert len({r["key"] for r in found}) == len(found)
+
+
+def test_a_comment_on_an_old_patch_set_takes_the_later_publishing_time():
+    said = {"reviewer": {"username": "ann"}, "timestamp": 200}
+    row = {"comments": [{**said, "message": "Patch Set 2:\n\n(1 comment)"}]}
+    assert reviews.last_published(row, "ann", reviews.iso(100)) == reviews.iso(200)
+    assert reviews.last_published(row, "ann", reviews.iso(300)) is None
+    assert reviews.last_published(row, "bob", reviews.iso(100)) is None
 
 
 def test_inbox_keeps_requests_new_though_a_watch_runs():

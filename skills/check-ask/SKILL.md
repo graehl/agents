@@ -1,6 +1,6 @@
 ---
 name: check-ask
-description: Sync new work mail and Teams messages into one cross-project ledger of what colleagues have asked the user to do, close what is already done, then answer or list the rest. Use when the user invokes /check-ask, or asks what colleagues are waiting on or to catch up on asks. Reads mail and may send replies, so do not start it on your own initiative.
+description: Sync new work mail, Teams, calendar, Jira, Confluence, Gerrit, GitHub and shared-document activity into one cross-project ledger of what colleagues have asked the user to do, close what is already done, then answer or list the rest. Use when the user invokes /check-ask, or asks what colleagues are waiting on or to catch up on asks. Reads mail and may send replies, so do not start it on your own initiative.
 argument-hint: [list | sync | act | #id ...]
 ---
 
@@ -42,16 +42,32 @@ you.
 
 ## 1. Fetch
 
-The sources are `mail`, `teams`, `github` and `confluence`. For each, run
+The sources are `mail`, `teams`, `calendar`, `documents`, `jira`, `confluence`,
+`gerrit` and `github`. `sources.local.md` beside this file, when present, says
+which the user wants and any limits on each; without it, use all. For each, run
 `asks window <source>` and fetch everything after its `after` time, following
-every page to the end. Mail and Teams need Microsoft 365 tools (Claude: the
-claude.ai connector); without them, say "mail and Teams not checked" and do the
-other two.
+every page to the end. `mail`, `teams`, `calendar` and `documents` need
+Microsoft 365 tools (Claude: the claude.ai connector). Without them, do the
+other four. Name every source you did not check in step 4.
 
 - **Mail:** search by date with no folder, so filed mail is included. Open a
   message when its preview is cut off and could hold an ask.
 - **Teams:** search `*` by date with no recipient filter, which would leave
   out channel posts. A blank or cut-off summary needs the full message.
+- **Calendar:** search events from now to two weeks ahead, whatever `after`
+  is. An ask is an invitation still without the user's response, or a request
+  in its text to prepare or bring something. A changed time or a cancellation
+  is news for step 4.
+- **Documents:** search SharePoint and OneDrive for files changed after
+  `after` that the user created, edited or was sent, and read the comments of
+  those someone else changed when the tools can. An edit is never an ask. A
+  comment or an assigned task that addresses the user may be.
+- **Jira:** `jira activity --after <after>` lists others' comments and changes
+  on every issue the user is or was assigned, reported, watches, edited or is
+  mentioned in. `mentions_you` marks an @mention or an assignment to them. A
+  comment on an issue assigned to the user is usually for them even without
+  one, and may use only a first name ("Ann to create ..."). A new assignment
+  is an ask only when it says what is wanted now. Other changes are news.
 - **GitHub:** `reviews --json inbox --after <after>` lists new threads, review
   requests, assignments and replies in every repository, with their full text. Its own `state` prevents double handling:
   judge only `new` events. `seen` ones were already handled in the project that
@@ -62,8 +78,12 @@ other two.
   automated edits. In a comment, `@you` is a mention of the user. Skip this source when it was
   last synced less than a day ago: comments also arrive by mail, and the daily
   limit keeps edits from becoming noise.
-- **Gerrit** notices in mail can also be tracked: before raising one, check for
-  a file in that project's `reviews/` whose `Seen:` time covers it.
+- **Gerrit:** `reviews --json inbox --gerrit --after <after>` lists what others
+  said on every change the user owns, reviews or is CC'd on, in every project,
+  with the same `state`. `reason` is `owner` for the user's own outgoing
+  changes. An old comment may be listed again under a new date: its `key` stays
+  the same, so ingest skips it. Being added as reviewer to an older change is
+  told only by mail.
 - If a search reaches its paging limit (offset 1000), split the date range.
 - The user's own messages are not asks. Use them in step 3 as evidence of
   what is already answered.
@@ -75,13 +95,15 @@ batch to `asks ingest <source>`. Include messages that ask nothing, with
 `"asks": []`, so no later sync judges them again.
 
 - **Key:** mail uses `internetMessageId` (Outlook's `id` changes when a message
-  is moved). Teams uses `<chatId>/<id>`. GitHub and Confluence rows carry
-  their `key`.
+  is moved). Teams uses `<chatId>/<id>`. Calendar uses the event's id
+  and last-modified time; documents the comment's id, or the file's id and
+  last-modified time. Rows from `jira`, `confluence` and `reviews` carry their
+  `key`.
 - **An ask** wants this user to do, answer, decide or review something. Leave
   out announcements, build results, and requests to someone else. In a group,
   include it when the user is named or is clearly the one expected to act.
-- **Confluence** edits are never asks. A comment may be. Whether it came
-  directly or as a mail notice, set `link` to the comment's own URL, the one
+- **Confluence** edits are never asks. A comment may be. Whether it, or a Jira
+  comment, came directly or as a mail notice, set `link` to the comment's own URL, the one
   with `focusedCommentId=`: by it the ledger joins the two copies, even when
   the ask is already closed.
 - **GitHub:** a public thread with many participants asks the user only when it
@@ -135,9 +157,10 @@ fails, tell the user, since no later run will retry it.
 `asks list --text`, oldest first, with the current project's asks ahead of the
 rest. Give each a suggested next step. State what was not checked.
 
-Then, when Confluence was fetched, list its new activity: each comment, and one
-line per page for edits with who, how many and the link. Finish with `watched`
-GitHub events. These are for reading; the user has said that anything that
+Then list the news that is not an ask. Confluence: each comment, and one line
+per page for edits with who, how many and the link. Jira: one line per issue.
+Documents: one line per file. Finish with `watched` Gerrit and GitHub events,
+one line per thread. These are for reading; the user has said that anything that
 matters will be raised with them directly.
 
 ## 5. Act

@@ -1453,8 +1453,9 @@ shared by every project and session. It reads no mail itself: an agent running
 the [`check-ask` skill](../skills/check-ask/SKILL.md) fetches and judges
 messages, and this tool makes repeated, overlapping and concurrent runs safe.
 
-**CLI** (`acli: 1`); `SOURCE` is `mail`, `teams`, `github` (read with
-`reviews inbox`) or `confluence` (`confluence activity`):
+**CLI** (`acli: 1`); `SOURCE` is `mail`, `teams`, `calendar`,
+`documents`, `jira` (read with `jira activity`), `confluence` (`confluence
+activity`), `gerrit` (`reviews inbox --gerrit`) or `github` (`reviews inbox`):
 - `asks window SOURCE [--overlap 2h]` — the time to fetch after, the `through`
   time to pass to `synced`, and messages already judged in that span. The
   first sync reaches back 7 days.
@@ -1465,7 +1466,8 @@ messages, and this tool makes repeated, overlapping and concurrent runs safe.
   named one is closed it joins that ask's open renewal or the open ask on its
   thread, or opens one. An ask whose `link` has the `focusedCommentId` of a
   recorded Confluence comment joins that comment's ask, even a closed one,
-  because it is the same comment arriving by another route. With
+  because it is the same comment arriving by another route; Jira comments
+  use the same link form. With
   `withdrawn` it drops the ask it reaches that way, or only marks it while a
   worker holds the claim.
 - `asks synced SOURCE THROUGH` — advance the source's mark; it never moves back.

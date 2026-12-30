@@ -30,6 +30,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from base64 import b64encode
+from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 AGENTS_ROOT = Path(os.environ.get("AGENTS_DIR", Path.home() / "agents"))
@@ -231,6 +233,10 @@ def _adf_text(node, out: list[str] | None = None) -> str:
             out.append("\n")
     elif node_type == "hardBreak":
         out.append("\n")
+    elif node_type == "mention":
+        out.append((node.get("attrs") or {}).get("text") or "@someone")
+    elif node_type == "inlineCard":
+        out.append((node.get("attrs") or {}).get("url") or "")
     elif node_type is None and "text" in node:
         out.append(node.get("text", ""))
     else:  # unknown container (e.g. panel, rule)
@@ -459,6 +465,126 @@ def cmd_search(args) -> dict:
         "name": "issues",
         "columns": ["key", "summary", "status", "assignee"],
         "rows": rows,
+    }
+
+
+# Fields that change as a side effect of planning, and say nothing to anyone.
+QUIET_FIELDS = {"Rank", "Link", "Workflow", "RemoteWorkItemLink", "RemoteIssueLink"}
+
+
+def _when(stamp: str) -> datetime:
+    """An API or command-line time; one without a zone is UTC."""
+    moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _mentions(node, account: str) -> bool:
+    """Whether an ADF tree @mentions the account."""
+    if not isinstance(node, dict):
+        return False
+    if node.get("type") == "mention":
+        return (node.get("attrs") or {}).get("id") == account
+    return any(_mentions(child, account) for child in node.get("content") or [])
+
+
+def _new_comments(args, key: str, after: datetime, me: str) -> Iterator[dict]:
+    """Others' comments posted or edited since; an edit is a row of its own."""
+    path = f"/rest/api/3/issue/{key}/comment?orderBy=-created&maxResults=100"
+    for c in _request(args, "GET", path).get("comments", []):
+        author = c.get("author") or {}
+        if author.get("accountId") == me or _when(c["updated"]) <= after:
+            continue
+        edited = c["updated"] != c["created"]
+        yield {
+            "key": f"comment/{c['id']}" + (f"@{c['updated']}" if edited else ""),
+            "kind": "edited comment" if edited else "comment",
+            "at": c["updated"],
+            "by": author.get("displayName") or "",
+            "mentions_you": _mentions(c.get("body"), me),
+            "text": " ".join(_adf_text(c.get("body")).split()),
+            "link": f"{args.site}/browse/{key}?focusedCommentId={c['id']}",
+        }
+
+
+def _new_changes(args, issue: dict, after: datetime, me: str) -> Iterator[dict]:
+    """Others' field changes since, one row per save."""
+    for h in (issue.get("changelog") or {}).get("histories", []):
+        author = h.get("author") or {}
+        if _when(h["created"]) <= after or author.get("accountId") == me:
+            continue
+        items = [i for i in h["items"] if i["field"] not in QUIET_FIELDS]
+        if author.get("accountType") == "app" or not items:
+            continue
+        yield {
+            "key": f"change/{h['id']}",
+            "kind": "change",
+            "at": h["created"],
+            "by": author.get("displayName") or "",
+            "mentions_you": any(
+                i["field"] == "assignee" and i.get("to") == me for i in items
+            ),
+            "text": "; ".join(
+                f"{i['field']}: {i.get('fromString') or '-'}"
+                f" -> {i.get('toString') or '-'}"
+                for i in items
+            ),
+            "link": f"{args.site}/browse/{issue['key']}",
+        }
+
+
+def cmd_activity(args) -> dict:
+    """What others did on every issue the account has a part in."""
+    try:
+        after = _when(args.after)
+    except ValueError:
+        acli.die(f"not an ISO-8601 time: {args.after!r}", acli.ExitCode.USAGE)
+    me = _request(args, "GET", "/rest/api/3/myself")["accountId"]
+    # JQL reads a date in the account's time zone, so ask for a day more and
+    # compare exact times here. A mention is stored in the text as the account id.
+    day = (after - timedelta(days=1)).strftime("%Y-%m-%d")
+    mine = (
+        "assignee = currentUser() OR assignee was currentUser()"
+        " OR reporter = currentUser() OR watcher = currentUser()"
+        f' OR text ~ "{me}" OR issuekey in updatedBy("{me}")'
+    )
+    jql = urllib.parse.quote(f'({mine}) AND updated >= "{day}"', safe="")
+    fields = "summary,status,assignee,creator,created,description"
+    issues = _paged(
+        args,
+        f"/rest/api/3/search/jql?jql={jql}&fields={fields}&expand=changelog",
+        1000,
+    )
+    rows = []
+    for issue in issues:
+        about = {
+            "issue": issue["key"],
+            "summary": issue["fields"]["summary"],
+            "status": _field_name(issue["fields"].get("status")),
+            "assignee": (issue["fields"].get("assignee") or {}).get("displayName"),
+        }
+        news = [
+            *_new_comments(args, issue["key"], after, me),
+            *_new_changes(args, issue, after, me),
+        ]
+        creator = issue["fields"].get("creator") or {}
+        created, body = issue["fields"]["created"], issue["fields"].get("description")
+        if _when(created) > after and creator.get("accountId") != me:
+            news.append(
+                {
+                    "key": f"issue/{issue['key']}",
+                    "kind": "created",
+                    "at": created,
+                    "by": creator.get("displayName") or "",
+                    "mentions_you": _mentions(body, me),
+                    "text": " ".join(_adf_text(body).split()),
+                    "link": f"{args.site}/browse/{issue['key']}",
+                }
+            )
+        rows += [{**row, **about} for row in news]
+    return {
+        "name": "activity",
+        "columns": ["at", "by", "issue", "kind", "mentions_you", "text", "link", "key"],
+        "rows": sorted(rows, key=lambda row: _when(row["at"])),
     }
 
 
@@ -751,7 +877,7 @@ def cmd_review_ready(args) -> dict:
 
 # --- wiring ---------------------------------------------------------------
 
-TABLE_VERBS = {"search", "sprints"}
+TABLE_VERBS = {"activity", "search", "sprints"}
 _PROJECT_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
@@ -841,6 +967,13 @@ def build_parser():
     search = subs.add_parser("search", help="Run a JQL search.")
     search.add_argument("jql", help="JQL, e.g. 'text ~ \"PII LP\"'")
     search.add_argument("--limit", type=int, default=25)
+
+    activity = subs.add_parser(
+        "activity",
+        help="List others' comments and changes on every issue you are or were "
+        "assigned, reported, watch, edited or are mentioned in.",
+    )
+    activity.add_argument("--after", required=True, help="ISO-8601 time to list from.")
 
     comment = subs.add_parser(
         "comment", help="Add one comment to an issue; never edits existing ones."

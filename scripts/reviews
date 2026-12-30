@@ -33,6 +33,7 @@ Backend config lives in `reviews/config.toml`:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -43,7 +44,7 @@ import time
 import tomllib
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -401,7 +402,30 @@ def gerrit_reviews(cfg: Config, ids: list[str]) -> list[Review]:
         terms.append(f"change:{cid}")
     if len(terms) > 1:
         terms = [" OR ".join(terms)]
-    rows = gerrit_query(cfg, terms)
+    return parse_gerrit(cfg, gerrit_query(cfg, terms))
+
+
+COVER_RE = re.compile(r"Patch Set \d+:\s*\(\d+ comments?\)\s*")
+
+
+def last_published(row: dict[str, Any], by: str | None, floor: str) -> str | None:
+    """When `by` last published inline comments, if after `floor`. A comment on
+    an old patch set is announced under the newest one's number, so its date is
+    otherwise lost; too late a date repeats it, where too early would hide it."""
+    times = [
+        iso(m["timestamp"])
+        for m in row.get("comments", [])
+        if m.get("reviewer", {}).get("username") == by
+        and re.search(r"\(\d+ comments?\)", m.get("message", ""))
+    ]
+    return max((t for t in times if epoch(t) >= epoch(floor)), default=None)
+
+
+def parse_gerrit(
+    cfg: Config, rows: list[dict[str, Any]], *, full: bool = False
+) -> list[Review]:
+    """Reviews from query rows. `full` keeps the whole text of every comment, as
+    in `comment_events`."""
     seen_numbers: set[str] = set()
     out: list[Review] = []
     bots = set(cfg.backend.get("ci_bots", ["jenkins"]))
@@ -437,10 +461,12 @@ def gerrit_reviews(cfg: Config, ids: list[str]) -> list[Review]:
             )
             for c in p.get("comments", []):
                 by = c.get("reviewer", {}).get("username")
+                floor = iso(p["createdOn"])
                 at = (
                     iso(c.get("timestamp"))
+                    or (full and last_published(d, by, floor))
                     or published.get((by, int(p["number"])))
-                    or iso(p["createdOn"])
+                    or floor
                 )
                 events.append(
                     {
@@ -451,7 +477,9 @@ def gerrit_reviews(cfg: Config, ids: list[str]) -> list[Review]:
                         "file": c.get("file"),
                         "line": c.get("line"),
                         "revision": p["number"],
-                        "text": _short(c.get("message", "")),
+                        "text": c.get("message", "")
+                        if full
+                        else _short(c.get("message", "")),
                     }
                 )
         # Votes are not separate events: Gerrit posts a change message for every
@@ -473,7 +501,7 @@ def gerrit_reviews(cfg: Config, ids: list[str]) -> list[Review]:
                     "review": num,
                     "kind": kind,
                     "by": by,
-                    "text": _short(text, MESSAGE_CHARS),
+                    "text": text if full else _short(text, MESSAGE_CHARS),
                 }
             )
 
@@ -1682,6 +1710,30 @@ def review_roots() -> list[Path]:
     return sorted({path.resolve().parent.parent for path in found})
 
 
+def gerrit_configs(roots: list[Path]) -> list[Config]:
+    """The Gerrit projects among these roots; one malformed config is skipped."""
+    found = []
+    for root in roots:
+        try:
+            cfg = load_config(root)
+        except (Refused, tomllib.TOMLDecodeError):
+            continue
+        if cfg.kind == "gerrit":
+            found.append(cfg)
+    return found
+
+
+def tracked_changes(cfgs: list[Config]) -> dict[str, ChangeFile]:
+    """Change-Id or number -> its file, open or closed, over those projects."""
+    return {
+        cid: cf
+        for cfg in cfgs
+        for cf in tracked_files(cfg, ("merged", "abandoned", "open"))
+        if supported(cfg, cf.backend)
+        for cid in cf.ids
+    }
+
+
 def tracked_threads(roots: list[Path]) -> dict[str, ChangeFile]:
     """`owner/repo#N` -> its file, open or closed, over those GitHub projects."""
     found: dict[str, ChangeFile] = {}
@@ -1801,14 +1853,89 @@ def inbox_rows(
     ]
 
 
-def cmd_inbox(args) -> tuple[Any, str]:
-    """GitHub activity directed at the gh user, in every repository."""
-    try:
-        after = iso(parse_iso(args.after))
-    except ValueError as exc:
+def gerrit_inbox_key(url: str, event: dict[str, Any]) -> str:
+    """Gerrit's query gives an inline comment no id and no reliable date, so its
+    place and text are its key."""
+    if event["kind"] != "inline":
+        return f"{url}#{event['kind']}@{event['at']}/{event['by']}"
+    said = "{file}:{line}:{revision}:{text}".format(**event)
+    digest = hashlib.sha256(said.encode()).hexdigest()[:12]
+    return f"{url}#inline/{event['by']}/{digest}"
+
+
+def gerrit_inbox_rows(
+    cfg: Config,
+    after: str,
+    me: str,
+    tracked: dict[str, ChangeFile],
+    watching: list[Path],
+) -> list[dict[str, Any]]:
+    """What other people did, after a time, on every change that is the user's or
+    has them as reviewer or CC."""
+    # Gerrit reads the date in its own zone; ask a day early, compare below.
+    day = (parse_iso(after) - timedelta(days=1)).strftime("%Y-%m-%d")
+    query = f"(owner:self OR reviewer:self OR cc:self) after:{day}"
+    found = {str(d["number"]): d for d in gerrit_query(cfg, [query])}
+    rows = []
+    for review in parse_gerrit(cfg, list(found.values()), full=True):
+        change = found[review.number]
+        owner = change["owner"].get("username")
+        opened = {"at": review.created, "by": owner, "kind": "opened"}
+        opened["text"] = change.get("commitMessage") or review.subject
+        cf = tracked.get(change["id"]) or tracked.get(review.number)
+        rows += [
+            {
+                "key": gerrit_inbox_key(review.url, e),
+                "state": inbox_state(cf, e["at"], watching, e["kind"]),
+                "thread": review.url,
+                "subject": review.subject,
+                "project": change["project"],
+                "reason": "owner" if owner == me else "reviewer",
+                "status": review.status,
+                "link": review.url,
+                **{k: e.get(k) for k in ("at", "by", "kind", "text", "file", "line")},
+                **({"tracked_in": str(cf.path)} if cf else {}),
+            }
+            for e in [opened, *review.events]
+            if epoch(e["at"]) > epoch(after)
+            and e.get("by")
+            and e["by"] != me
+            and is_directed(e)
+            and not COVER_RE.fullmatch(e["text"])  # its inline comments are listed
+        ]
+    return rows
+
+
+def gerrit_inbox(after: str) -> list[dict[str, Any]]:
+    """`gerrit_inbox_rows` for each server that a tracked project uses."""
+    watching = running_watch_roots()
+    cfgs = gerrit_configs(sorted({*review_roots(), *watching}))
+    if not cfgs:
         raise Refused(
-            f"not an ISO-8601 time: {args.after!r}", acli.ExitCode.USAGE
-        ) from exc
+            "no project here tracks Gerrit reviews, so no server is known",
+            acli.ExitCode.NOT_FOUND,
+        )
+    tracked = tracked_changes(cfgs)
+    servers = {}
+    for cfg in cfgs:
+        # Every project on the server, whichever one this config names.
+        backend = {k: v for k, v in cfg.backend.items() if k != "project"}
+        servers.setdefault((backend["host"], backend.get("port")), backend)
+    rows = []
+    for backend in servers.values():
+        cfg = Config(Path(), "gerrit", backend, None, None)
+        own = gerrit_query(cfg, ["owner:self", "limit:1"])
+        if not own:
+            raise Refused(
+                f"cannot tell who the user of {backend['host']} is",
+                acli.ExitCode.UNAVAILABLE,
+            )
+        me = own[0]["owner"]["username"]
+        rows += gerrit_inbox_rows(cfg, after, me, tracked, watching)
+    return rows
+
+
+def github_inbox(after: str) -> list[dict[str, Any]]:
     me = gh_login()
     if me is None:
         # Without it the user's own comments would be reported as someone else's.
@@ -1818,7 +1945,18 @@ def cmd_inbox(args) -> tuple[Any, str]:
     )
     watching = running_watch_roots()
     tracked = tracked_threads(sorted({*review_roots(), *watching}))
-    rows = [r for n in notes for r in inbox_rows(n, after, me, tracked, watching)]
+    return [r for n in notes for r in inbox_rows(n, after, me, tracked, watching)]
+
+
+def cmd_inbox(args) -> tuple[Any, str]:
+    """Activity directed at the user on one service, in every project there."""
+    try:
+        after = iso(parse_iso(args.after))
+    except ValueError as exc:
+        raise Refused(
+            f"not an ISO-8601 time: {args.after!r}", acli.ExitCode.USAGE
+        ) from exc
+    rows = gerrit_inbox(after) if args.gerrit else github_inbox(after)
     rows.sort(key=lambda r: r["at"])
     lines = [
         f"{r['state']:7} {r['at']} {r['by']} {r['kind']} {r.get('link') or r['thread']} "
@@ -1995,10 +2133,16 @@ def build_parser() -> acli.ArgumentParser:
     p = sub.add_parser(
         "inbox",
         help="GitHub mentions, review requests and replies to you in every repository, "
+        "or with --gerrit others' activity on changes you own or review, "
         "needing no project: `new`, `seen` (before a tracking file's Seen:) or "
         "`watched` (a running watch reports it)",
     )
     p.add_argument("--after", required=True, help="ISO-8601 time to report from")
+    p.add_argument(
+        "--gerrit",
+        action="store_true",
+        help="read the Gerrit servers of tracked projects instead of GitHub",
+    )
 
     p = sub.add_parser(
         "show",
