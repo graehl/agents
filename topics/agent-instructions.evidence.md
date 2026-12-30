@@ -7838,3 +7838,37 @@ Contributing-model: opus-5.6
   YA accepts that form, with or without a summary, when the marker starts a
   paragraph.
 - **Status** — `assumed`.
+
+## 2026-12-30 — boss reading list triggered `PROGRAM.md` checklist substitution
+
+- **Incident** — boss-launched Claude Opus 5.6 session `8c2c00be-5e42-48e2-b9fb-69026436947a`
+  in `~/draft` loaded `~/.claude/CLAUDE.md` and root `AGENTS.md` normally
+  (`--setting-sources=user,project,local`; verified via `$AGENTCTL_SESSION_ID`
+  and `agentctl others` on its first tool call), yet never read root
+  `PROGRAM.md` or `research/speech-recognition/PROGRAM.md` before designing a
+  speech-catalog ingester. The user had to steer it explicitly to read the
+  governing `PROGRAM.md` to reach the SOP/schema router table.
+- **Root cause** — the boss prompt included a `Required reading first` section
+  pointing straight at a leaf packet (`_PROGRAM/data.md`) and a gap file. Under
+  `AGENTS.frontier.md` § *End-state over checklist*, Opus inferred that the
+  caller had already walked `PROGRAM.md` and summarized the needed subset,
+  substituting the prompt's reading list for the boot `PROGRAM.md` chain rule.
+- **Decision** — (1) added an explicit clause to `AGENTS.global.md` §
+  *Project-level instructions* requiring the governing `PROGRAM.md` chain read
+  even when a prompt supplies its own reading list or links a `_PROGRAM/*.md`
+  packet directly, and exempted governing `PROGRAM.md` chain reads from
+  `End-state over checklist` latitude in `AGENTS.frontier.md`; (2) paired with
+  a mechanical Claude Code `SessionStart` hook
+  (`scripts/claude-session-start-program-hook` in `~/.claude/settings.json`)
+  firing on `startup|resume|compact|clear|fork` so `PROGRAM.md` discovery does
+  not depend on model inference or survive compaction by chance.
+- **Trace** — (a) repo with `PROGRAM.md` files (`~/draft`, `~/ya`, `~/agents`):
+  hook prints exact repo-relative `PROGRAM.md` list on startup/resume/compact
+  (~60–200 tokens), and global boot explicitly bars skipping it even when a
+  boss prompt names a leaf `_PROGRAM/*.md`; (b) non-git cwd (`/tmp`) or repo
+  without `PROGRAM.md`: hook exits 0 with zero stdout (zero token overhead);
+  (c) `--boot-none` delegations remain governed by the caller's self-contained
+  spec.
+- **Status** — `assumed` for the prose clause; hook output verified locally on
+  `~/draft`, `~/ya`, `~/agents`, and `/tmp`.
+  Contributing-model: 4-neon.

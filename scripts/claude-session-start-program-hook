@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Claude Code SessionStart hook: remind sessions of governing PROGRAM.md files
+# on startup, resume, compact, clear, and fork without spending tokens in repos
+# that have no PROGRAM.md.
+
+main() {
+	local payload cwd repo_root programs
+	payload="$(cat || true)"
+	cwd=""
+	if [ -n "$payload" ] && command -v jq >/dev/null 2>&1; then
+		cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null || true)"
+	fi
+	if [ -z "$cwd" ] || [ ! -d "$cwd" ]; then
+		cwd="$PWD"
+	fi
+
+	repo_root="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)"
+	[ -n "$repo_root" ] || return 0
+
+	programs="$(git -C "$repo_root" ls-files --cached --others --exclude-standard -- 'PROGRAM.md' '*/PROGRAM.md' 2>/dev/null | sort -u || true)"
+	[ -n "$programs" ] || return 0
+
+	printf 'Governing PROGRAM.md files in %s (read root PROGRAM.md and each PROGRAM.md down to your target directory before acting, even if the prompt supplies its own reading list or links directly to a _PROGRAM/*.md packet):\n' "$repo_root"
+	while IFS= read -r rel; do
+		[ -n "$rel" ] || continue
+		printf -- '- %s\n' "$rel"
+	done <<<"$programs"
+}
+
+main "$@"
+exit

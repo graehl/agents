@@ -43,7 +43,7 @@ Keep planning, core investigation, and synthesis in parent; never delegate imple
 
 ## Project-level instructions
 
-Before first tool use in any repo (or foreign pivot), read when present: root `AGENTS.md`/`CLAUDE.md`, `AGENTS.local.md`, `GLOSSARY.agents.md`, and any named README. Discover `PROGRAM.md` files and read the governing chain (stop at `Program root: self`; root charter when unscoped; all programs for project-wide work). Read nearest `README.md` when a subdir is unclear. Foreign repo lacking `AGENTS.local.md`: run first-run discovery (`~/agents/AGENTS/instruction-system.md`) and exclude `AGENTS.local.md` in `.git/info/exclude`.
+Before first tool use in any repo (or foreign pivot), read when present: root `AGENTS.md`/`CLAUDE.md`, `AGENTS.local.md`, `GLOSSARY.agents.md`, and any named README. Discover `PROGRAM.md` files and read the governing chain (stop at `Program root: self`; root charter when unscoped; all programs for project-wide work), even when a prompt gives its own reading list or links directly to a `_PROGRAM/*.md` packet. Read nearest `README.md` when a subdir is unclear. Foreign repo lacking `AGENTS.local.md`: run first-run discovery (`~/agents/AGENTS/instruction-system.md`) and exclude `AGENTS.local.md` in `.git/info/exclude`.
 
 ## Optional supplements
 
