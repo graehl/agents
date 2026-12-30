@@ -1,0 +1,1750 @@
+#!/usr/bin/env python3
+# acli: 1 complete
+"""copilot-direct — direct Copilot CLI and direct copilot-api HTTP runner & benchmark.
+
+Two routes on the user's GitHub Copilot AIC allowance, without routing through
+Claude Code's Anthropic gateway:
+
+  1. ``--route api`` (direct ``copilot-api`` HTTP, default for call/annotate):
+     Talks directly to ``http://127.0.0.1:4141`` (``/v1/responses``,
+     ``/v1/chat/completions``, or ``/v1/messages``). Zero Node startup, zero
+     harness system-prompt bloat, native Responses ``reasoning.effort`` and
+     strict ``json_schema``, and single-process concurrency.
+
+  2. ``--route cli`` (direct GitHub ``copilot`` CLI, default for repo review):
+     Invokes ``copilot`` directly against GitHub Copilot (not via
+     ``copilot-api``), passing prompts on piped stdin (never argv), with
+     positive read-only tool allowlists (``view``, ``rg``, ``glob``) for
+     autonomous codebase review or tool-free isolated mode for annotation,
+     capturing ``--usage-output-file`` AIC credits and token counts.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import http.client
+import http.server
+import json
+import os
+import shutil
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from acli import (  # noqa: E402
+    ExitCode,
+    Format,
+    add_standard_args,
+    argument_parser,
+    emit,
+    error_envelope,
+    maybe_complete,
+    resolve_format,
+)
+
+DEFAULT_MODEL = "gpt-6.3-astra"
+DEFAULT_EFFORT = "medium"
+DEFAULT_API_URL = (os.environ.get("COPILOT_API_URL") or "http://127.0.0.1:4141").rstrip(
+    "/"
+)
+DEFAULT_TIMEOUT_S = 300.0
+MAX_API_WORKERS = 8
+MAX_CLI_WORKERS = 4
+QUOTA_EXHAUSTED_EXIT = 4
+
+READ_ONLY_REVIEW_TOOLS = ["view", "rg", "glob"]
+_PROVIDER_OVERRIDE_ENVS = (
+    "COPILOT_PROVIDER_BASE_URL",
+    "COPILOT_PROVIDER_TYPE",
+    "COPILOT_PROVIDER_API_KEY",
+    "COPILOT_PROVIDER_API_KEY_COMMAND",
+    "COPILOT_PROVIDERS_CONFIG",
+)
+
+BENCH_DIFF = """diff --git a/cache.py b/cache.py
+--- a/cache.py
++++ b/cache.py
+@@ -1,12 +1,20 @@
++import time
++
+ class TTLCache:
+     def __init__(self, ttl_s=60):
+         self.ttl_s = ttl_s
+         self._store = {}
+ 
+-    def get(self, key):
+-        return self._store.get(key)
++    def set(self, key, value, tags=[]):
++        tags.append(key)
++        self._store[key] = (value, time.time() + self.ttl_s, tags)
++
++    def get(self, key):
++        entry = self._store.get(key)
++        if entry is None:
++            return None
++        val, exp, _ = entry
++        if time.time() > exp:
++            return None
++        return val
+"""
+
+BENCH_REVIEW_PROMPT = (
+    "Review the following diff strictly for concrete bugs (correctness, memory/state "
+    "leaks, clock-skew hazards). Return concise bulleted findings with file/line refs.\n\n"
+    + BENCH_DIFF
+)
+
+BENCH_ANNOTATE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "verdict": {
+            "type": "string",
+            "enum": ["equivalent", "minor_diff", "meaning_change"],
+        },
+        "reason": {"type": "string"},
+    },
+    "required": ["verdict", "reason"],
+}
+
+BENCH_ANNOTATE_PROMPT = (
+    "Compare Reference vs Hypothesis for meaning preservation and return JSON only.\n"
+    "Reference: The train departs at 14:30 from platform 3.\n"
+    "Hypothesis: The train leaves at 2:30 PM from platform three.\n"
+)
+
+
+class QuotaExhaustedError(RuntimeError):
+    """Raised when Copilot monthly AIC quota is exhausted (HTTP 402)."""
+
+    def __init__(self, message: str, detail: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.detail = detail or {}
+
+
+class DataError(ValueError):
+    """Raised when caller-supplied JSONL or input data is malformed (exit 3)."""
+
+
+class UpstreamCallError(RuntimeError):
+    """Raised when an HTTP or CLI invocation fails (exit 75)."""
+
+    def __init__(
+        self, message: str, status_code: int | None = None, body: str = ""
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.body = body
+
+
+def _validate_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"Unsupported or invalid URL (expected http/https): {url!r}")
+    return url
+
+
+def _is_quota_error_body(status_code: int, body: str) -> bool:
+    if status_code == 402:
+        return True
+    if status_code not in (402, 429):
+        return False
+    try:
+        parsed = json.loads(body)
+    except json.JSONDecodeError:
+        return "quota_exceeded" in body
+    err = parsed.get("error") if isinstance(parsed, dict) else None
+    if isinstance(err, dict):
+        if err.get("code") == "quota_exceeded":
+            return True
+        msg = err.get("message")
+        if isinstance(msg, str):
+            try:
+                inner = json.loads(msg)
+                if isinstance(inner, dict) and isinstance(inner.get("error"), dict):
+                    return inner["error"].get("code") == "quota_exceeded"
+            except json.JSONDecodeError:
+                return "quota_exceeded" in msg
+    return False
+
+
+def _http_json(
+    url: str,
+    payload: dict[str, Any] | None = None,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict[str, Any], int]:
+    _validate_http_url(url)
+    req_headers = {"Accept": "application/json"}
+    if headers:
+        req_headers.update(headers)
+    data = None
+    wire_bytes = 0
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        wire_bytes = len(data)
+        req_headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers=req_headers,
+        method="POST" if data is not None else "GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise UpstreamCallError(
+                    f"Non-JSON response from {url}: {raw[:200]}",
+                    status_code=resp.status,
+                    body=raw,
+                ) from exc
+            if not isinstance(parsed, dict):
+                raise UpstreamCallError(
+                    f"Expected JSON object from {url}, got {type(parsed).__name__}"
+                )
+            return resp.status, parsed, wire_bytes
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        if _is_quota_error_body(exc.code, body):
+            raise QuotaExhaustedError(
+                f"Copilot quota exceeded (HTTP {exc.code})",
+                {"status": exc.code, "body": body},
+            ) from exc
+        raise UpstreamCallError(
+            f"HTTP {exc.code} from {url}: {body[:400]}", status_code=exc.code, body=body
+        ) from exc
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        http.client.HTTPException,
+        ConnectionError,
+        OSError,
+    ) as exc:
+        raise UpstreamCallError(f"Connection failed to {url}: {exc}") from exc
+
+
+def fetch_usage(
+    base_url: str = DEFAULT_API_URL, timeout_s: float = 15.0
+) -> dict[str, Any]:
+    """Query copilot-api /usage and return normalized AIC quota fields."""
+    _, data, _ = _http_json(
+        f"{base_url.rstrip('/')}/usage", payload=None, timeout_s=timeout_s
+    )
+    snaps = data.get("quota_snapshots") or {}
+    prem = (
+        snaps.get("premium_interactions") if isinstance(snaps, dict) else None
+    ) or {}
+    entitlement = prem.get("entitlement")
+    used = prem.get("credits_used")
+    remaining = prem.get("remaining")
+    overage_permitted = bool(prem.get("overage_permitted", False))
+    unlimited = bool(prem.get("unlimited", False))
+    if "has_quota" in prem and prem["has_quota"] is not None:
+        has_quota = bool(prem["has_quota"]) or overage_permitted or unlimited
+    elif isinstance(remaining, (int, float)):
+        has_quota = remaining > 0 or overage_permitted or unlimited
+    else:
+        has_quota = overage_permitted or unlimited
+    return {
+        "login": data.get("login"),
+        "plan": data.get("copilot_plan"),
+        "token_based_billing": bool(
+            data.get("token_based_billing", prem.get("token_based_billing", False))
+        ),
+        "credits_used": used,
+        "entitlement": entitlement,
+        "remaining": remaining,
+        "percent_remaining": prem.get("percent_remaining"),
+        "has_quota": has_quota,
+        "overage_permitted": overage_permitted,
+        "quota_reset_date_utc": data.get("quota_reset_date_utc")
+        or data.get("quota_reset_date"),
+    }
+
+
+def _preflight_quota(
+    base_url: str, *, strict: bool = False, timeout_s: float = 10.0
+) -> dict[str, Any] | None:
+    """Check copilot-api /usage; raise QuotaExhaustedError if monthly AIC is 0."""
+    try:
+        q = fetch_usage(base_url=base_url, timeout_s=timeout_s)
+    except UpstreamCallError:
+        if strict:
+            raise
+        return None
+    if not q["has_quota"]:
+        raise QuotaExhaustedError(
+            f"Copilot monthly AIC exhausted ({q['credits_used']}/{q['entitlement']}, "
+            f"resets {q['quota_reset_date_utc']}); fall back to ya-v0",
+            q,
+        )
+    return q
+
+
+def fetch_models(
+    base_url: str = DEFAULT_API_URL, timeout_s: float = 15.0
+) -> list[dict[str, Any]]:
+    """Query copilot-api /v1/models and return compact model descriptors."""
+    _, data, _ = _http_json(
+        f"{base_url.rstrip('/')}/v1/models", payload=None, timeout_s=timeout_s
+    )
+    out: list[dict[str, Any]] = []
+    for m in data.get("data") or []:
+        if not isinstance(m, dict):
+            continue
+        caps = m.get("capabilities") or {}
+        sup = (caps.get("supports") if isinstance(caps, dict) else None) or {}
+        out.append(
+            {
+                "id": m.get("id") or "",
+                "owned_by": m.get("owned_by"),
+                "endpoints": m.get("supported_endpoints") or [],
+                "reasoning_effort": sup.get("reasoning_effort") or [],
+                "structured_outputs": bool(sup.get("structured_outputs", False)),
+            }
+        )
+    return out
+
+
+def _find_model_meta(
+    model: str, models: list[dict[str, Any]] | None
+) -> dict[str, Any] | None:
+    if not models:
+        return None
+    for m in models:
+        if m.get("id") == model:
+            return m
+    return None
+
+
+def infer_endpoint(
+    model: str, endpoint: str = "auto", models: list[dict[str, Any]] | None = None
+) -> str:
+    """Resolve endpoint path for a model ('responses', 'chat', or 'messages')."""
+    if endpoint in ("responses", "chat", "messages"):
+        return endpoint
+    meta = _find_model_meta(model, models)
+    if meta:
+        eps = [str(e) for e in (meta.get("endpoints") or [])]
+        if any(e.endswith("/responses") for e in eps):
+            return "responses"
+        if any(e.endswith("/messages") for e in eps):
+            return "messages"
+        if any(e.endswith("/chat/completions") for e in eps):
+            return "chat"
+    lower = model.lower()
+    if lower.startswith(("gpt-5", "gpt-6", "grok-", "mai-")):
+        return "responses"
+    if lower.startswith("claude-"):
+        return "messages"
+    return "chat"
+
+
+def build_api_request(
+    *,
+    model: str,
+    prompt: str,
+    system: str = "",
+    effort: str = DEFAULT_EFFORT,
+    endpoint: str = "responses",
+    json_schema: dict[str, Any] | None = None,
+    schema_name: str = "structured_output",
+    max_output_tokens: int | None = None,
+    supported_efforts: list[str] | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Build (url_suffix, JSON payload) for direct copilot-api HTTP."""
+    if endpoint == "responses":
+        payload: dict[str, Any] = {"model": model, "input": prompt}
+        if system:
+            payload["instructions"] = system
+        if effort and effort != "none":
+            payload["reasoning"] = {"effort": effort}
+        if max_output_tokens is not None:
+            payload["max_output_tokens"] = max_output_tokens
+        if json_schema is not None:
+            payload["text"] = {
+                "format": {
+                    "type": "json_schema",
+                    "name": schema_name,
+                    "strict": True,
+                    "schema": json_schema,
+                }
+            }
+        return "/v1/responses", payload
+
+    if endpoint == "messages":
+        if json_schema is not None:
+            raise ValueError(
+                "--json-schema is not supported on endpoint='messages'; use --endpoint chat or a /v1/responses model"
+            )
+        payload = {
+            "model": model,
+            "max_tokens": max_output_tokens or 4096,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if system:
+            payload["system"] = system
+        if effort and effort != "none":
+            payload["output_config"] = {"effort": effort}
+        return "/v1/messages", payload
+
+    # OpenAI /v1/chat/completions
+    messages: list[dict[str, str]] = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+    payload = {"model": model, "messages": messages}
+    if (
+        effort
+        and effort != "none"
+        and (supported_efforts is None or effort in supported_efforts)
+    ):
+        payload["reasoning_effort"] = effort
+    if max_output_tokens is not None:
+        payload["max_tokens"] = max_output_tokens
+    if json_schema is not None:
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": schema_name, "strict": True, "schema": json_schema},
+        }
+    return "/v1/chat/completions", payload
+
+
+def extract_api_response(
+    endpoint: str, resp: dict[str, Any]
+) -> tuple[str, dict[str, Any]]:
+    """Extract (assistant_text, normalized_usage) from Responses, Chat, or Messages JSON."""
+    if endpoint == "responses":
+        text = resp.get("output_text")
+        if not text:
+            parts: list[str] = []
+            for item in resp.get("output") or []:
+                if isinstance(item, dict) and item.get("type") == "message":
+                    for block in item.get("content") or []:
+                        if (
+                            isinstance(block, dict)
+                            and block.get("type") in ("output_text", "text")
+                            and isinstance(block.get("text"), str)
+                        ):
+                            parts.append(block["text"])
+            text = "".join(parts)
+        u = resp.get("usage") or {}
+        usage = {
+            "input_tokens": u.get("input_tokens"),
+            "cached_input_tokens": (u.get("input_tokens_details") or {}).get(
+                "cached_tokens"
+            ),
+            "output_tokens": u.get("output_tokens"),
+            "reasoning_tokens": (u.get("output_tokens_details") or {}).get(
+                "reasoning_tokens"
+            ),
+            "total_tokens": u.get("total_tokens"),
+        }
+        return str(text or ""), usage
+
+    if endpoint == "messages":
+        parts = [
+            b.get("text", "")
+            for b in (resp.get("content") or [])
+            if isinstance(b, dict) and b.get("type") == "text"
+        ]
+        u = resp.get("usage") or {}
+        in_tok = u.get("input_tokens")
+        out_tok = u.get("output_tokens")
+        total = (
+            (in_tok + out_tok)
+            if isinstance(in_tok, int) and isinstance(out_tok, int)
+            else None
+        )
+        usage = {
+            "input_tokens": in_tok,
+            "cached_input_tokens": u.get("cache_read_input_tokens"),
+            "output_tokens": out_tok,
+            "reasoning_tokens": None,
+            "total_tokens": total,
+        }
+        return "".join(parts), usage
+
+    choices = resp.get("choices") or []
+    text = ""
+    if choices and isinstance(choices[0], dict):
+        msg = choices[0].get("message") or {}
+        content = msg.get("content")
+        if isinstance(content, list):
+            text = "".join(
+                b.get("text", "")
+                for b in content
+                if isinstance(b, dict) and isinstance(b.get("text"), str)
+            )
+        else:
+            text = str(content or "")
+    u = resp.get("usage") or {}
+    usage = {
+        "input_tokens": u.get("prompt_tokens"),
+        "cached_input_tokens": (u.get("prompt_tokens_details") or {}).get(
+            "cached_tokens"
+        ),
+        "output_tokens": u.get("completion_tokens"),
+        "reasoning_tokens": (u.get("completion_tokens_details") or {}).get(
+            "reasoning_tokens"
+        ),
+        "total_tokens": u.get("total_tokens"),
+    }
+    return text, usage
+
+
+def _resolve_endpoint_and_efforts(
+    model: str, endpoint: str, base_url: str, timeout_s: float
+) -> tuple[str, list[str] | None]:
+    models: list[dict[str, Any]] | None = None
+    if endpoint in ("auto", "chat"):
+        try:
+            models = fetch_models(base_url=base_url, timeout_s=min(10.0, timeout_s))
+        except UpstreamCallError:
+            models = None
+    resolved = infer_endpoint(model, endpoint=endpoint, models=models)
+    meta = _find_model_meta(model, models)
+    efforts = (
+        meta.get("reasoning_effort") if meta and meta.get("reasoning_effort") else None
+    )
+    return resolved, efforts
+
+
+def call_direct_api(
+    *,
+    prompt: str,
+    model: str = DEFAULT_MODEL,
+    effort: str = DEFAULT_EFFORT,
+    system: str = "",
+    endpoint: str = "auto",
+    json_schema: dict[str, Any] | None = None,
+    max_output_tokens: int | None = None,
+    base_url: str = DEFAULT_API_URL,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    check_quota: bool = True,
+    supported_efforts: list[str] | None = None,
+) -> dict[str, Any]:
+    """Send a single direct HTTP request to copilot-api (no Claude gateway)."""
+    if check_quota:
+        _preflight_quota(base_url, strict=False, timeout_s=min(10.0, timeout_s))
+
+    resolved_ep = endpoint
+    efforts = supported_efforts
+    if endpoint == "auto":
+        resolved_ep, efforts = _resolve_endpoint_and_efforts(
+            model, endpoint, base_url, timeout_s
+        )
+
+    path, payload = build_api_request(
+        model=model,
+        prompt=prompt,
+        system=system,
+        effort=effort,
+        endpoint=resolved_ep,
+        json_schema=json_schema,
+        max_output_tokens=max_output_tokens,
+        supported_efforts=efforts,
+    )
+    t0 = time.monotonic()
+    _, resp, wire_bytes = _http_json(
+        f"{base_url.rstrip('/')}{path}", payload=payload, timeout_s=timeout_s
+    )
+    elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+    text, usage = extract_api_response(resolved_ep, resp)
+    return {
+        "route": "direct-copilot-api",
+        "endpoint": path,
+        "model": model,
+        "effort": effort,
+        "elapsed_ms": elapsed_ms,
+        "request_bytes": wire_bytes,
+        "text": text,
+        "usage": usage,
+    }
+
+
+def _parse_copilot_jsonl(stdout: str) -> tuple[str, dict[str, Any]]:
+    """Parse `copilot --output-format json` JSONL for final text, errors, and wire telemetry."""
+    messages: list[str] = []
+    meta: dict[str, Any] = {
+        "request_bytes": None,
+        "status_code": None,
+        "error_code": None,
+        "error_message": None,
+    }
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        etype = ev.get("type")
+        data = ev.get("data") or {}
+        if etype == "assistant.message" and isinstance(data.get("content"), str):
+            messages.append(data["content"])
+        elif etype == "model.call_failure":
+            meta["status_code"] = data.get("statusCode")
+            meta["error_code"] = data.get("errorCode")
+            meta["error_message"] = data.get("errorMessage")
+            meta["request_bytes"] = data.get("requestBodyBytes")
+        elif etype == "model.call_complete":
+            if data.get("requestBodyBytes") is not None:
+                meta["request_bytes"] = data.get("requestBodyBytes")
+    return "\n".join(m for m in messages if m).strip(), meta
+
+
+def call_direct_cli(
+    *,
+    prompt: str,
+    model: str = DEFAULT_MODEL,
+    effort: str = DEFAULT_EFFORT,
+    system: str = "",
+    cwd: str | None = None,
+    tools: list[str] | None = None,
+    allow_all_tools: bool = False,
+    isolated_home: bool = True,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    provider_base_url: str | None = None,
+) -> dict[str, Any]:
+    """Run direct GitHub `copilot` CLI (not through copilot-api), feeding prompt on stdin."""
+    copilot_bin = shutil.which("copilot")
+    if not copilot_bin:
+        raise UpstreamCallError("`copilot` binary not found on PATH")
+
+    full_prompt = f"{system.strip()}\n\n{prompt}" if system.strip() else prompt
+    with tempfile.TemporaryDirectory(prefix="copilot-direct-") as td:
+        tmp_dir = Path(td)
+        usage_file = tmp_dir / "usage.json"
+        env = os.environ.copy()
+        env["COPILOT_AUTO_UPDATE"] = "false"
+        env["COPILOT_TELEMETRY_DISABLED"] = "true"
+
+        if provider_base_url:
+            _validate_http_url(provider_base_url)
+            env["COPILOT_PROVIDER_BASE_URL"] = provider_base_url
+            env["COPILOT_PROVIDER_TYPE"] = "openai"
+            env["COPILOT_PROVIDER_API_KEY"] = "dummy"
+        else:
+            for k in _PROVIDER_OVERRIDE_ENVS:
+                env.pop(k, None)
+
+        effective_cwd = cwd
+        if isolated_home:
+            iso_home = tmp_dir / "copilot-home"
+            iso_home.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not provider_base_url:
+                src_home = Path(
+                    os.environ.get("COPILOT_HOME") or (Path.home() / ".copilot")
+                )
+                src_cfg = src_home / "config.json"
+                if src_cfg.is_file():
+                    dst_cfg = iso_home / "config.json"
+                    shutil.copy2(src_cfg, dst_cfg)
+                    os.chmod(dst_cfg, 0o600)
+            env["COPILOT_HOME"] = str(iso_home)
+            if not effective_cwd:
+                empty_cwd = tmp_dir / "empty-cwd"
+                empty_cwd.mkdir(parents=True, exist_ok=True)
+                effective_cwd = str(empty_cwd)
+
+        cmd = [
+            copilot_bin,
+            "--model",
+            model,
+            "--no-custom-instructions",
+            "--disable-builtin-mcps",
+            "--no-ask-user",
+            "--no-auto-update",
+            "--stream",
+            "off",
+            "--output-format",
+            "json",
+            "--usage-output-file",
+            str(usage_file),
+        ]
+        if effort and effort != "none":
+            cmd.extend(["--reasoning-effort", effort])
+        if tools:
+            cmd.extend(["--available-tools", *tools])
+            if allow_all_tools:
+                cmd.append("--allow-all-tools")
+            else:
+                for tool in tools:
+                    cmd.extend(["--allow-tool", tool])
+        else:
+            cmd.extend(["--available-tools", ""])
+
+        t0 = time.monotonic()
+        try:
+            proc = subprocess.run(
+                cmd,
+                input=full_prompt,
+                cwd=effective_cwd,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise UpstreamCallError(
+                f"copilot CLI timed out after {timeout_s:.0f}s"
+            ) from exc
+
+        elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        usage_json: dict[str, Any] = {}
+        if usage_file.is_file():
+            try:
+                usage_json = json.loads(usage_file.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                usage_json = {}
+        text, meta = _parse_copilot_jsonl(proc.stdout)
+        if (
+            meta.get("status_code") == 402
+            or meta.get("error_code") == "quota_exceeded"
+            or (proc.returncode != 0 and "quota_exceeded" in proc.stderr)
+        ):
+            raise QuotaExhaustedError(
+                f"Copilot CLI quota exceeded (HTTP 402): {meta.get('error_message') or proc.stderr[:200]}",
+                {"status": 402, "request_bytes": meta.get("request_bytes")},
+            )
+        if proc.returncode != 0:
+            raise UpstreamCallError(
+                f"copilot CLI exited {proc.returncode}: {(proc.stderr or proc.stdout)[-400:]}",
+                status_code=meta.get("status_code"),
+                body=proc.stderr or proc.stdout,
+            )
+        nano_aiu = usage_json.get("totalNanoAiu")
+        usage = {
+            "input_tokens": usage_json.get("lastCallInputTokens"),
+            "output_tokens": usage_json.get("lastCallOutputTokens"),
+            "total_nano_aiu": nano_aiu,
+            "ai_credits": round(nano_aiu / 1e9, 6)
+            if isinstance(nano_aiu, (int, float))
+            else None,
+            "api_duration_ms": usage_json.get("totalApiDurationMs"),
+            "model_metrics": usage_json.get("modelMetrics"),
+        }
+        return {
+            "route": "direct-copilot-cli",
+            "model": model,
+            "effort": effort,
+            "tools": tools or [],
+            "isolated_home": isolated_home,
+            "elapsed_ms": elapsed_ms,
+            "request_bytes": meta.get("request_bytes"),
+            "text": text,
+            "usage": usage,
+        }
+
+
+def _load_schema(raw: str | None) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    stripped = raw.lstrip()
+    if stripped.startswith("{"):
+        text = raw
+    else:
+        try:
+            p = Path(raw)
+            is_file = p.is_file()
+        except OSError:
+            is_file = False
+        text = p.read_text(encoding="utf-8") if is_file else raw
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid --json-schema JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("JSON schema must be a JSON object")
+    return parsed
+
+
+def _read_stdin_non_tty(what: str) -> str:
+    if sys.stdin.isatty():
+        raise ValueError(f"No {what} provided and stdin is a TTY")
+    return sys.stdin.read()
+
+
+def _build_review_diff(args: argparse.Namespace) -> str:
+    if args.diff:
+        if args.paths:
+            raise ValueError("Positional pathspecs cannot be combined with --diff")
+        return Path(args.diff).read_text(encoding="utf-8")
+    cwd = args.cwd or os.getcwd()
+    if args.range:
+        if args.range.startswith("-"):
+            raise ValueError(
+                f"Invalid git range (cannot start with '-'): {args.range!r}"
+            )
+        cmd = ["git", "diff", args.range]
+    elif args.staged:
+        cmd = ["git", "diff", "--cached"]
+    else:
+        cmd = ["git", "diff", "HEAD"]
+    if args.paths:
+        cmd.extend(["--", *args.paths])
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(
+            f"git diff failed ({exc.returncode}): {exc.stderr.strip()}"
+        ) from exc
+    return proc.stdout
+
+
+class _ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def _run_mock_benchmark(
+    model: str, effort: str, include_claude_gateway: bool
+) -> dict[str, Any]:
+    """Spin up a local HTTP capture server and measure exact wire payload + client overhead."""
+    captures: list[dict[str, Any]] = []
+    cap_lock = threading.Lock()
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            with cap_lock:
+                captures.append(
+                    {
+                        "path": self.path,
+                        "bytes": len(body),
+                        "body": body.decode("utf-8", errors="replace"),
+                    }
+                )
+            if "/responses" in self.path:
+                resp: dict[str, Any] = {
+                    "id": "resp_mock",
+                    "object": "response",
+                    "status": "completed",
+                    "model": model,
+                    "output": [
+                        {
+                            "type": "message",
+                            "id": "msg_1",
+                            "status": "completed",
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": '{"verdict":"equivalent","reason":"mock"}',
+                                }
+                            ],
+                        }
+                    ],
+                    "usage": {
+                        "input_tokens": max(1, len(body) // 4),
+                        "output_tokens": 10,
+                        "total_tokens": max(1, len(body) // 4) + 10,
+                    },
+                }
+            elif "/messages" in self.path:
+                resp = {
+                    "id": "msg_mock",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": model,
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": '{"verdict":"equivalent","reason":"mock"}',
+                        }
+                    ],
+                    "stop_reason": "end_turn",
+                    "usage": {
+                        "input_tokens": max(1, len(body) // 4),
+                        "output_tokens": 10,
+                    },
+                }
+            else:
+                resp = {
+                    "id": "chatcmpl_mock",
+                    "object": "chat.completion",
+                    "model": model,
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": '{"verdict":"equivalent","reason":"mock"}',
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": max(1, len(body) // 4),
+                        "completion_tokens": 10,
+                        "total_tokens": max(1, len(body) // 4) + 10,
+                    },
+                }
+            encoded = json.dumps(resp).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def log_message(self, *_: Any) -> None:
+            pass
+
+    srv = _ThreadingTCPServer(("127.0.0.1", 0), _Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    rows: list[dict[str, Any]] = []
+    try:
+        # 1. Direct copilot-api HTTP — annotation (strict JSON schema)
+        captures.clear()
+        res = call_direct_api(
+            prompt=BENCH_ANNOTATE_PROMPT,
+            model=model,
+            effort=effort,
+            endpoint="responses",
+            json_schema=BENCH_ANNOTATE_SCHEMA,
+            base_url=base,
+            check_quota=False,
+        )
+        rows.append(
+            {
+                "task": "annotate",
+                "route": "direct-copilot-api",
+                "endpoint": captures[-1]["path"],
+                "elapsed_ms": res["elapsed_ms"],
+                "request_bytes": captures[-1]["bytes"],
+                "est_overhead_bytes": captures[-1]["bytes"]
+                - len(BENCH_ANNOTATE_PROMPT.encode("utf-8")),
+                "strict_schema_wire": '"strict": true' in captures[-1]["body"],
+            }
+        )
+
+        # 2. Direct copilot-api HTTP — single-shot diff review
+        captures.clear()
+        res = call_direct_api(
+            prompt=BENCH_REVIEW_PROMPT,
+            model=model,
+            effort=effort,
+            endpoint="responses",
+            base_url=base,
+            check_quota=False,
+        )
+        rows.append(
+            {
+                "task": "review",
+                "route": "direct-copilot-api",
+                "endpoint": captures[-1]["path"],
+                "elapsed_ms": res["elapsed_ms"],
+                "request_bytes": captures[-1]["bytes"],
+                "est_overhead_bytes": captures[-1]["bytes"]
+                - len(BENCH_REVIEW_PROMPT.encode("utf-8")),
+                "strict_schema_wire": False,
+            }
+        )
+
+        # 3 & 4. Direct copilot CLI — annotation (0 tools) + review (3 read-only tools)
+        if shutil.which("copilot"):
+            captures.clear()
+            res = call_direct_cli(
+                prompt=BENCH_ANNOTATE_PROMPT,
+                model=model,
+                effort=effort,
+                tools=[],
+                isolated_home=True,
+                provider_base_url=f"{base}/v1",
+            )
+            c = captures[-1] if captures else None
+            rows.append(
+                {
+                    "task": "annotate",
+                    "route": "direct-copilot-cli (isolated, 0 tools)",
+                    "endpoint": c["path"] if c else None,
+                    "elapsed_ms": res["elapsed_ms"],
+                    "request_bytes": c["bytes"] if c else None,
+                    "est_overhead_bytes": (
+                        c["bytes"] - len(BENCH_ANNOTATE_PROMPT.encode("utf-8"))
+                    )
+                    if c
+                    else None,
+                    "strict_schema_wire": False,
+                }
+            )
+
+            captures.clear()
+            res = call_direct_cli(
+                prompt=BENCH_REVIEW_PROMPT,
+                model=model,
+                effort=effort,
+                tools=READ_ONLY_REVIEW_TOOLS,
+                isolated_home=True,
+                provider_base_url=f"{base}/v1",
+            )
+            c = captures[-1] if captures else None
+            rows.append(
+                {
+                    "task": "review",
+                    "route": "direct-copilot-cli (3 read-only tools)",
+                    "endpoint": c["path"] if c else None,
+                    "elapsed_ms": res["elapsed_ms"],
+                    "request_bytes": c["bytes"] if c else None,
+                    "est_overhead_bytes": (
+                        c["bytes"] - len(BENCH_REVIEW_PROMPT.encode("utf-8"))
+                    )
+                    if c
+                    else None,
+                    "strict_schema_wire": False,
+                }
+            )
+
+        # 5. Optional Claude --bare gateway comparator
+        if include_claude_gateway and shutil.which("claude"):
+            env_cl = os.environ.copy()
+            env_cl.update(
+                {
+                    "ANTHROPIC_BASE_URL": base,
+                    "ANTHROPIC_AUTH_TOKEN": "dummy",
+                    "ANTHROPIC_MODEL": model,
+                    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                    "DISABLE_NON_ESSENTIAL_MODEL_CALLS": "1",
+                }
+            )
+            captures.clear()
+            t0 = time.monotonic()
+            proc = subprocess.run(
+                [
+                    "claude",
+                    "--bare",
+                    "--print",
+                    "--no-session-persistence",
+                    "--tools",
+                    "",
+                    "--system-prompt",
+                    "Follow instructions exactly.",
+                    "--model",
+                    model,
+                    "--effort",
+                    effort,
+                ],
+                input=BENCH_ANNOTATE_PROMPT,
+                env=env_cl,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            dt_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            c = captures[-1] if (proc.returncode == 0 and captures) else None
+            rows.append(
+                {
+                    "task": "annotate",
+                    "route": "claude-bare-gateway (comparator)",
+                    "endpoint": c["path"] if c else f"error(rc={proc.returncode})",
+                    "elapsed_ms": dt_ms,
+                    "request_bytes": c["bytes"] if c else None,
+                    "est_overhead_bytes": (
+                        c["bytes"] - len(BENCH_ANNOTATE_PROMPT.encode("utf-8"))
+                    )
+                    if c
+                    else None,
+                    "strict_schema_wire": False,
+                }
+            )
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    return {"mode": "mock", "model": model, "effort": effort, "rows": rows}
+
+
+def _run_live_benchmark(
+    model: str, effort: str, base_url: str, timeout_s: float
+) -> dict[str, Any]:
+    """Run paired live review + annotation calls on direct-copilot-api and direct-copilot-cli."""
+    if not shutil.which("copilot"):
+        raise UpstreamCallError(
+            "`copilot` binary not found on PATH; required before running live benchmark"
+        )
+    usage_before = _preflight_quota(base_url, strict=True)
+    assert usage_before is not None
+
+    rows: list[dict[str, Any]] = []
+    r_api_ann = call_direct_api(
+        prompt=BENCH_ANNOTATE_PROMPT,
+        model=model,
+        effort=effort,
+        json_schema=BENCH_ANNOTATE_SCHEMA,
+        base_url=base_url,
+        timeout_s=timeout_s,
+        check_quota=False,
+    )
+    schema_ok = False
+    try:
+        parsed = json.loads(r_api_ann["text"])
+        schema_ok = isinstance(parsed, dict) and parsed.get("verdict") in (
+            "equivalent",
+            "minor_diff",
+            "meaning_change",
+        )
+    except json.JSONDecodeError:
+        schema_ok = False
+    rows.append({**r_api_ann, "task": "annotate", "schema_ok": schema_ok})
+
+    r_api_rev = call_direct_api(
+        prompt=BENCH_REVIEW_PROMPT,
+        model=model,
+        effort=effort,
+        base_url=base_url,
+        timeout_s=timeout_s,
+        check_quota=False,
+    )
+    rows.append({**r_api_rev, "task": "review"})
+
+    r_cli_ann = call_direct_cli(
+        prompt=BENCH_ANNOTATE_PROMPT,
+        model=model,
+        effort=effort,
+        tools=[],
+        isolated_home=True,
+        timeout_s=timeout_s,
+    )
+    rows.append({**r_cli_ann, "task": "annotate"})
+
+    r_cli_rev = call_direct_cli(
+        prompt=BENCH_REVIEW_PROMPT,
+        model=model,
+        effort=effort,
+        tools=READ_ONLY_REVIEW_TOOLS,
+        isolated_home=True,
+        timeout_s=timeout_s,
+    )
+    rows.append({**r_cli_rev, "task": "review"})
+
+    usage_after = fetch_usage(base_url=base_url)
+    return {
+        "mode": "live",
+        "model": model,
+        "effort": effort,
+        "usage_before": usage_before,
+        "usage_after": usage_after,
+        "credits_delta": (
+            (usage_after["credits_used"] - usage_before["credits_used"])
+            if isinstance(usage_after.get("credits_used"), (int, float))
+            and isinstance(usage_before.get("credits_used"), (int, float))
+            else None
+        ),
+        "rows": rows,
+    }
+
+
+def _render_benchmark_text(result: dict[str, Any]) -> str:
+    lines = [
+        f"Benchmark ({result['mode']}) — model={result['model']} effort={result['effort']}",
+        "",
+        "| Task | Route | Endpoint | Elapsed (ms) | Req Bytes | Overhead Bytes | Schema Wire/OK |",
+        "|---|---|---|---:|---:|---:|---|",
+    ]
+    for r in result["rows"]:
+        schema_val = (
+            r.get("strict_schema_wire")
+            if "strict_schema_wire" in r
+            else r.get("schema_ok", "—")
+        )
+        req_b = r.get("request_bytes")
+        ov_b = r.get("est_overhead_bytes")
+        lines.append(
+            f"| {r['task']} | {r['route']} | {r.get('endpoint') or '—'} | "
+            f"{r['elapsed_ms']:.1f} | {req_b if req_b is not None else '—'} | "
+            f"{ov_b if ov_b is not None else '—'} | {schema_val} |"
+        )
+    if "credits_delta" in result:
+        lines.append(f"\nAIC credits delta: {result['credits_delta']}")
+    return "\n".join(lines)
+
+
+def _cmd_usage(args: argparse.Namespace, fmt: Format) -> int:
+    q = fetch_usage(base_url=args.base_url)
+    status = "OK" if q["has_quota"] else "EXHAUSTED"
+    text = (
+        f"Copilot AIC ({q['login']}, {q['plan']}): {status} — "
+        f"{q['credits_used']}/{q['entitlement']} used ({q['remaining']} remaining, "
+        f"{q['percent_remaining']}%), resets {q['quota_reset_date_utc']}"
+    )
+    emit(q, fmt, text=text)
+    if not q["has_quota"] and not args.allow_exhausted:
+        return QUOTA_EXHAUSTED_EXIT
+    return 0
+
+
+def _cmd_models(args: argparse.Namespace, fmt: Format) -> int:
+    models = fetch_models(base_url=args.base_url)
+    if models:
+        text = "\n".join(
+            f"{str(m['id']):34s} ep={m['endpoints']} eff={m['reasoning_effort']} struct={m['structured_outputs']}"
+            for m in models
+        )
+    else:
+        text = "(no models returned)"
+    emit(models, fmt, text=text)
+    return 0
+
+
+def _cmd_call(args: argparse.Namespace, fmt: Format) -> int:
+    system = (
+        Path(args.system_file).read_text(encoding="utf-8")
+        if args.system_file
+        else (args.system or "")
+    )
+    if args.prompt_file:
+        prompt = Path(args.prompt_file).read_text(encoding="utf-8")
+    elif args.prompt is not None:
+        prompt = args.prompt
+    else:
+        prompt = _read_stdin_non_tty("prompt")
+    if not prompt.strip():
+        raise ValueError("Empty prompt (pass --prompt, --prompt-file, or pipe stdin)")
+
+    schema = _load_schema(args.json_schema)
+    if args.route == "cli" and schema is not None:
+        raise ValueError(
+            "--json-schema is only supported on --route api (direct copilot-api HTTP)"
+        )
+
+    if args.route == "api":
+        res = call_direct_api(
+            prompt=prompt,
+            model=args.model,
+            effort=args.effort,
+            system=system,
+            endpoint=args.endpoint,
+            json_schema=schema,
+            max_output_tokens=args.max_output_tokens,
+            base_url=args.base_url,
+            timeout_s=args.timeout,
+            check_quota=not args.no_check_quota,
+        )
+    else:
+        tools = [t.strip() for t in (args.tools or "").split(",") if t.strip()]
+        res = call_direct_cli(
+            prompt=prompt,
+            model=args.model,
+            effort=args.effort,
+            system=system,
+            cwd=args.cwd,
+            tools=tools,
+            allow_all_tools=args.allow_all_tools,
+            isolated_home=args.isolated_home,
+            timeout_s=args.timeout,
+        )
+    emit(res, fmt, text=res["text"])
+    return 0
+
+
+def _cmd_annotate(args: argparse.Namespace, fmt: Format) -> int:
+    system = (
+        Path(args.system_file).read_text(encoding="utf-8")
+        if args.system_file
+        else (args.system or "")
+    )
+    schema = _load_schema(args.json_schema)
+    if args.route == "cli" and schema is not None:
+        raise ValueError(
+            "--json-schema is only supported on --route api (direct copilot-api HTTP)"
+        )
+
+    raw_text = (
+        Path(args.input).read_text(encoding="utf-8")
+        if args.input and args.input != "-"
+        else _read_stdin_non_tty("input JSONL")
+    )
+    items: list[dict[str, Any]] = []
+    for lineno, line in enumerate(raw_text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise DataError(f"Malformed input JSONL at line {lineno}: {exc}") from exc
+        if not isinstance(obj, dict):
+            raise DataError(f"Input JSONL line {lineno} must be a JSON object")
+        items.append(obj)
+
+    done_ids: set[str] = set()
+    out_path = Path(args.output) if args.output else None
+    if args.resume and out_path and out_path.is_file():
+        for lineno, line in enumerate(
+            out_path.read_text(encoding="utf-8").splitlines(), 1
+        ):
+            if not line.strip():
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise DataError(
+                    f"Malformed resume output JSONL at line {lineno}: {exc}"
+                ) from exc
+            if isinstance(rec, dict) and rec.get("ok") and rec.get("id") is not None:
+                done_ids.add(str(rec["id"]))
+
+    pending = [
+        it for it in items if it.get("id") is None or str(it["id"]) not in done_ids
+    ]
+    skipped_resumed = len(items) - len(pending)
+
+    resolved_ep = args.endpoint
+    supported_efforts: list[str] | None = None
+    if args.route == "api" and pending:
+        if not args.no_check_quota:
+            _preflight_quota(
+                args.base_url, strict=False, timeout_s=min(10.0, args.timeout)
+            )
+        resolved_ep, supported_efforts = _resolve_endpoint_and_efforts(
+            args.model, args.endpoint, args.base_url, args.timeout
+        )
+        # Validate schema/endpoint compatibility upfront before launching workers.
+        if schema is not None and resolved_ep == "messages":
+            raise ValueError(
+                "--json-schema is not supported on endpoint='messages'; use --endpoint chat or a /v1/responses model"
+            )
+
+    max_w = MAX_API_WORKERS if args.route == "api" else MAX_CLI_WORKERS
+    workers = max(1, min(args.workers, max_w))
+    stop_event = threading.Event()
+
+    def _run_one(item: dict[str, Any]) -> dict[str, Any] | None:
+        if stop_event.is_set():
+            return None
+        item_id = item.get("id")
+        prompt = str(item.get("prompt") or item.get("text") or "")
+        try:
+            if args.route == "api":
+                res = call_direct_api(
+                    prompt=prompt,
+                    model=args.model,
+                    effort=args.effort,
+                    system=system,
+                    endpoint=resolved_ep,
+                    json_schema=schema,
+                    max_output_tokens=args.max_output_tokens,
+                    base_url=args.base_url,
+                    timeout_s=args.timeout,
+                    check_quota=False,
+                    supported_efforts=supported_efforts,
+                )
+            else:
+                res = call_direct_cli(
+                    prompt=prompt,
+                    model=args.model,
+                    effort=args.effort,
+                    system=system,
+                    tools=[],
+                    isolated_home=True,
+                    timeout_s=args.timeout,
+                )
+        except QuotaExhaustedError:
+            stop_event.set()
+            raise
+        except UpstreamCallError as exc:
+            return {
+                "id": item_id,
+                "ok": False,
+                "error": str(exc),
+                "status_code": exc.status_code,
+            }
+
+        out_rec: dict[str, Any] = {"id": item_id, "ok": True, **res}
+        if schema is not None:
+            try:
+                out_rec["parsed"] = json.loads(res["text"])
+            except json.JSONDecodeError as exc:
+                out_rec["ok"] = False
+                out_rec["parse_error"] = str(exc)
+        return out_rec
+
+    results: list[dict[str, Any]] = []
+    quota_exc: QuotaExhaustedError | None = None
+    file_mode = "a" if args.resume else "w"
+    out_fh = out_path.open(file_mode, encoding="utf-8") if out_path else None
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
+    try:
+        futs = [pool.submit(_run_one, it) for it in pending]
+        for fut in concurrent.futures.as_completed(futs):
+            try:
+                rec = fut.result()
+            except QuotaExhaustedError as exc:
+                if quota_exc is None:
+                    quota_exc = exc
+                stop_event.set()
+                for other in futs:
+                    other.cancel()
+                continue
+            except concurrent.futures.CancelledError:
+                continue
+            if rec is None:
+                continue
+            results.append(rec)
+            if out_fh:
+                out_fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                out_fh.flush()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+        if out_fh:
+            out_fh.close()
+
+    if quota_exc is not None:
+        raise QuotaExhaustedError(
+            f"{quota_exc} (persisted {len(results)} completed items before stopping)",
+            {**quota_exc.detail, "persisted_before_stop": len(results)},
+        ) from quota_exc
+
+    summary: dict[str, Any] = {
+        "route": f"direct-copilot-{args.route}",
+        "model": args.model,
+        "effort": args.effort,
+        "total_items": len(items),
+        "skipped_resumed": skipped_resumed,
+        "processed": len(results),
+        "ok": sum(1 for r in results if r.get("ok")),
+        "failed": sum(1 for r in results if not r.get("ok")),
+        "output": str(out_path) if out_path else None,
+    }
+    if not out_path:
+        summary["results"] = results
+    text = (
+        f"Annotated {summary['ok']}/{summary['processed']} ok "
+        f"(failed={summary['failed']}, skipped_resumed={skipped_resumed}, route={summary['route']})"
+    )
+    emit(summary, fmt, text=text)
+    return 0
+
+
+def _cmd_review(args: argparse.Namespace, fmt: Format) -> int:
+    diff_text = _build_review_diff(args)
+    if not diff_text.strip():
+        raise ValueError("Empty diff to review")
+    if not args.no_check_quota and args.route == "api":
+        _preflight_quota(args.base_url, strict=False, timeout_s=min(10.0, args.timeout))
+
+    context_parts = [f"Repository: {args.cwd or os.getcwd()}"]
+    if args.brief:
+        context_parts.append(f"Brief: {args.brief}")
+    if args.test_cmd:
+        context_parts.append(f"Test command: {args.test_cmd}")
+    for cf in args.context_file or []:
+        p = Path(cf)
+        context_parts.append(
+            f"--- Context file: {cf} ---\n{p.read_text(encoding='utf-8')}"
+        )
+
+    review_prompt = (
+        "Perform an independent harsh code review of the diff below. "
+        "Focus on correctness bugs, contract/interface violations, silent failure modes, "
+        "concurrency/resource leaks, and missing edge-case tests. "
+        "Change no tracked file, commit nothing, and start no subagents. "
+        "Separate blockers from advisories, citing exact file:line locations.\n\n"
+        + "\n\n".join(context_parts)
+        + "\n\n```diff\n"
+        + diff_text
+        + "\n```\n"
+    )
+    if args.route == "api":
+        res = call_direct_api(
+            prompt=review_prompt,
+            model=args.model,
+            effort=args.effort,
+            endpoint=args.endpoint,
+            base_url=args.base_url,
+            timeout_s=args.timeout,
+            check_quota=False,
+        )
+    else:
+        if args.no_tools:
+            tools: list[str] = []
+        else:
+            tools = list(READ_ONLY_REVIEW_TOOLS)
+            if args.allow_bash:
+                tools.append("bash")
+        res = call_direct_cli(
+            prompt=review_prompt,
+            model=args.model,
+            effort=args.effort,
+            cwd=args.cwd or os.getcwd(),
+            tools=tools,
+            allow_all_tools=False,
+            isolated_home=args.isolated_home,
+            timeout_s=args.timeout,
+        )
+    emit(res, fmt, text=res["text"])
+    return 0
+
+
+def _cmd_benchmark(args: argparse.Namespace, fmt: Format) -> int:
+    if args.mode == "mock":
+        result = _run_mock_benchmark(
+            args.model, args.effort, include_claude_gateway=args.with_claude_gateway
+        )
+    else:
+        result = _run_live_benchmark(
+            args.model, args.effort, base_url=args.base_url, timeout_s=args.timeout
+        )
+    emit(result, fmt, text=_render_benchmark_text(result))
+    return 0
+
+
+def _add_base_url_arg(
+    p: argparse.ArgumentParser, *, suppress_default: bool = False
+) -> None:
+    kwargs: dict[str, Any] = {
+        "help": f"copilot-api base URL (default: {DEFAULT_API_URL})"
+    }
+    if suppress_default:
+        kwargs["default"] = argparse.SUPPRESS
+    else:
+        kwargs["default"] = DEFAULT_API_URL
+    p.add_argument("--base-url", **kwargs)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argument_parser(
+        prog="copilot-direct",
+        description=(
+            "Direct GitHub Copilot CLI and direct copilot-api HTTP runner & benchmark "
+            "(no Claude gateway). Typical duration: usage/models <1s; single call 2-30s; "
+            "review/annotate 10s-5m. Format flags (--json, --pretty, --text, --acli-quiet) "
+            "are accepted after the subcommand; `usage` emits its normal quota record on "
+            "stdout even when exiting 4 (exhausted predicate)."
+        ),
+        exit_codes={
+            0: "success",
+            2: "invalid arguments or missing input file",
+            3: "malformed input or resume JSONL data",
+            4: "Copilot monthly AIC quota exhausted (fall back to ya-v0)",
+            75: "upstream HTTP/CLI failure or timeout",
+        },
+    )
+    _add_base_url_arg(p, suppress_default=False)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    p_u = sub.add_parser(
+        "usage",
+        help="Check Copilot AIC remaining quota via copilot-api /usage (exit 4 if exhausted).",
+    )
+    _add_base_url_arg(p_u, suppress_default=True)
+    p_u.add_argument(
+        "--allow-exhausted",
+        action="store_true",
+        help="Exit 0 even when remaining AIC is 0.",
+    )
+    add_standard_args(p_u)
+
+    p_m = sub.add_parser(
+        "models", help="List available models and supported endpoints from copilot-api."
+    )
+    _add_base_url_arg(p_m, suppress_default=True)
+    add_standard_args(p_m)
+
+    p_c = sub.add_parser(
+        "call",
+        help="One-shot call via direct copilot-api HTTP (default) or direct copilot CLI.",
+    )
+    _add_base_url_arg(p_c, suppress_default=True)
+    p_c.add_argument("--route", choices=["api", "cli"], default="api")
+    p_c.add_argument("--model", default=DEFAULT_MODEL)
+    p_c.add_argument("--effort", default=DEFAULT_EFFORT)
+    p_c.add_argument(
+        "--endpoint", choices=["auto", "responses", "chat", "messages"], default="auto"
+    )
+    sys_grp = p_c.add_mutually_exclusive_group()
+    sys_grp.add_argument("--system", default="")
+    sys_grp.add_argument("--system-file")
+    prm_grp = p_c.add_mutually_exclusive_group()
+    prm_grp.add_argument("--prompt")
+    prm_grp.add_argument("--prompt-file")
+    p_c.add_argument(
+        "--json-schema",
+        help="JSON schema string or file path (strict mode on api route).",
+    )
+    p_c.add_argument("--max-output-tokens", type=int)
+    p_c.add_argument(
+        "--tools",
+        default="",
+        help="Comma-separated tools for --route cli (default: none).",
+    )
+    p_c.add_argument("--cwd", help="Working directory for --route cli.")
+    p_c.add_argument(
+        "--allow-all-tools",
+        action="store_true",
+        default=False,
+        help="Auto-approve all tool calls on --route cli (default: allow only listed --tools).",
+    )
+    p_c.add_argument("--isolated-home", action="store_true", default=True)
+    p_c.add_argument("--no-isolated-home", dest="isolated_home", action="store_false")
+    p_c.add_argument("--no-check-quota", action="store_true")
+    p_c.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
+    add_standard_args(p_c)
+
+    p_a = sub.add_parser(
+        "annotate",
+        help="Batch JSONL annotation/judging via direct copilot-api HTTP (default) or CLI.",
+    )
+    _add_base_url_arg(p_a, suppress_default=True)
+    p_a.add_argument("--route", choices=["api", "cli"], default="api")
+    p_a.add_argument("--model", default=DEFAULT_MODEL)
+    p_a.add_argument("--effort", default=DEFAULT_EFFORT)
+    p_a.add_argument(
+        "--endpoint", choices=["auto", "responses", "chat", "messages"], default="auto"
+    )
+    asys_grp = p_a.add_mutually_exclusive_group()
+    asys_grp.add_argument("--system", default="")
+    asys_grp.add_argument("--system-file")
+    p_a.add_argument("--json-schema")
+    p_a.add_argument("--input", default="-", help="Input JSONL path or '-' for stdin.")
+    p_a.add_argument(
+        "--output", help="Output JSONL path (overwritten unless --resume is set)."
+    )
+    p_a.add_argument("--resume", action="store_true")
+    p_a.add_argument("--workers", type=int, default=4)
+    p_a.add_argument("--max-output-tokens", type=int)
+    p_a.add_argument("--no-check-quota", action="store_true")
+    p_a.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
+    add_standard_args(p_a)
+
+    p_r = sub.add_parser(
+        "review",
+        help="Independent code review via direct copilot CLI (default) or direct copilot-api HTTP.",
+    )
+    _add_base_url_arg(p_r, suppress_default=True)
+    p_r.add_argument("--route", choices=["cli", "api"], default="cli")
+    p_r.add_argument("--model", default=DEFAULT_MODEL)
+    p_r.add_argument("--effort", default=DEFAULT_EFFORT)
+    p_r.add_argument(
+        "--endpoint", choices=["auto", "responses", "chat", "messages"], default="auto"
+    )
+    p_r.add_argument("--cwd", help="Repository directory.")
+    diff_grp = p_r.add_mutually_exclusive_group()
+    diff_grp.add_argument("--diff", help="Patch file to review.")
+    diff_grp.add_argument("--range", help="Git commit range (e.g., HEAD~1..HEAD).")
+    diff_grp.add_argument(
+        "--staged", action="store_true", help="Review staged git diff."
+    )
+    p_r.add_argument("--brief", default="", help="Short context/goal for the change.")
+    p_r.add_argument(
+        "--test-cmd",
+        default="",
+        help="Test command the reviewer may run (requires --allow-bash).",
+    )
+    p_r.add_argument(
+        "--context-file",
+        action="append",
+        help="Extra read-only context file (repeatable).",
+    )
+    p_r.add_argument(
+        "--no-tools", action="store_true", help="Disable tools on --route cli."
+    )
+    p_r.add_argument(
+        "--allow-bash",
+        action="store_true",
+        help="Opt-in: grant `bash` in addition to read-only view/rg/glob on --route cli.",
+    )
+    p_r.add_argument("--isolated-home", action="store_true", default=True)
+    p_r.add_argument("--no-isolated-home", dest="isolated_home", action="store_false")
+    p_r.add_argument("--no-check-quota", action="store_true")
+    p_r.add_argument("--timeout", type=float, default=600.0)
+    p_r.add_argument("paths", nargs="*", help="Optional pathspecs for git diff.")
+    add_standard_args(p_r)
+
+    p_b = sub.add_parser(
+        "benchmark",
+        help="Benchmark direct-copilot-api vs direct-copilot-cli on review + annotation.",
+    )
+    _add_base_url_arg(p_b, suppress_default=True)
+    p_b.add_argument("--mode", choices=["live", "mock"], default="live")
+    p_b.add_argument("--model", default=DEFAULT_MODEL)
+    p_b.add_argument("--effort", default=DEFAULT_EFFORT)
+    p_b.add_argument(
+        "--with-claude-gateway",
+        action="store_true",
+        help="Include claude --bare gateway comparator in mock mode.",
+    )
+    p_b.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
+    add_standard_args(p_b)
+    return p
+
+
+def _emit_err(
+    message: str,
+    code: ExitCode | int,
+    *,
+    code_name: str | None = None,
+    detail: dict[str, Any] | None = None,
+) -> int:
+    env = error_envelope(message, code, detail=detail)
+    if code_name:
+        env["error"]["code"] = code_name
+    print(json.dumps(env, separators=(",", ":"), allow_nan=False), file=sys.stderr)
+    return int(code)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    full_argv = [sys.argv[0], *(argv if argv is not None else sys.argv[1:])]
+    maybe_complete(parser, full_argv)
+    args = parser.parse_args(argv)
+    try:
+        fmt = resolve_format(args)
+        if args.cmd == "usage":
+            return _cmd_usage(args, fmt)
+        if args.cmd == "models":
+            return _cmd_models(args, fmt)
+        if args.cmd == "call":
+            return _cmd_call(args, fmt)
+        if args.cmd == "annotate":
+            return _cmd_annotate(args, fmt)
+        if args.cmd == "review":
+            return _cmd_review(args, fmt)
+        if args.cmd == "benchmark":
+            return _cmd_benchmark(args, fmt)
+        raise ValueError(f"Unknown command: {args.cmd}")
+    except QuotaExhaustedError as exc:
+        return _emit_err(
+            str(exc),
+            QUOTA_EXHAUSTED_EXIT,
+            code_name="quota_exceeded",
+            detail=exc.detail,
+        )
+    except DataError as exc:
+        return _emit_err(str(exc), ExitCode.DATA)
+    except (ValueError, OSError) as exc:
+        return _emit_err(str(exc), ExitCode.USAGE)
+    except UpstreamCallError as exc:
+        return _emit_err(str(exc), ExitCode.TEMPORARY)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
