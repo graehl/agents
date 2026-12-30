@@ -83,6 +83,51 @@ references relevant to the task.
   LRs (freeze or low-LR-anchor sparse/pretrained embeddings during initial
   shock absorption), and preserve optimizer state across continuations (see
   [ml-model-development.evidence.md](ml-model-development.evidence.md)).
+- **Outlier-free from-scratch pretraining default (graehl, 2026-12-30;
+  [survey](../surveys/quantization-outlier-suppression/survey.md)):** Try the
+  low-cost outlier-suppression stack on **all from-scratch trainings**
+  (MT students, ASR encoders/LMs, general Transformers), gated by a cheap
+  matched BF16 + target static-INT8 A/B check (never proxy on kurtosis/MMR
+  alone, which fails to predict PTQ across optimizers):
+  1. **Peri-LN** (\(y = x + \mathrm{Norm}(\mathrm{Module}(\mathrm{Norm}(x)))\))
+     with **Single-Scale or fixed-\(\gamma\) Output-RMSNorm** (`SSNorm` /
+     `Frz-γ`), plus **QK-Norm** (MHA/GQA; **QK-Clip** for MLA).
+  2. **Post-SDPA headwise sigmoid gate (`G1`)** (or explicit **key-only bias**
+     `k*, v* = 0` when a query-dependent gate is unwanted) to eliminate
+     attention sinks; do not expect post-hoc CPT grafting of `G1` to dislodge
+     already-pretrained sinks.
+  3. **HadaSmooth** (fixed Kronecker Hadamard \(H\) before the LM/output head,
+     plus \(H^\top\) on tied input embeddings for **Dual-Hadamard**, folded
+     offline into \(W_{\mathrm{deploy}} \leftarrow WH\) at 0% inference cost;
+     prefer over learnable `EmbProj`, which regresses 16-bit quality). Do not
+     apply EMA residual centering to Sigmoid MoE routers.
+  4. **Optimizer check:** Muon/SOAP improve training efficiency and Muon works
+     well under QAT, but Muon can suffer worse cross-layer error amplification
+     on RTN PTQ than AdamW/Shampoo — verify optimizer choice directly under the
+     target deployment quantizer.
+- **Pretrained static-INT8 PTQ/QAT for mobile NPUs & TPUs (2026-12-30;
+  [survey](../surveys/quantization-outlier-suppression/survey.md)):** Do
+  **not** blindly apply dynamic per-token GPU PTQ papers (`QuaRot`, `SpinQuant`,
+  `DuQuant`, `FlatQuant`, `OSTQuant`) verbatim to **static per-tensor** edge
+  compilers (LiteRT, Qualcomm QNN/ExecuTorch) — 1–4 outlier/sink tokens survive
+  intra-token rotations and blow up shared static scales. Instead:
+  1. **Diagnose offending layers (`down_proj`/`wo`, `o_proj`, residual) first:**
+     separate token-localized sink spikes from all-token channel outliers.
+  2. **Causal decoders with token-localized sinks:** try **PrefixQuant**
+     (offline 12s sink detection into a static FP16 KV prefix), ablating
+     with/without online Hadamards (`R_3, R_4`).
+  3. **Zero-online-WHT mobile NPUs / bidirectional encoders / heavy-tailed
+     `down_proj` (`wo`):** use **Quant.npu** (offline-folded `R_1, R_2` +
+     two-stage selective static-scale optimization keeping unrotated
+     heavy-tailed outputs/KV/SiLU out of Stage 1 backprop + promoting only the
+     top ~10% worst `down_proj` layers to 16-bit) **or** a selective
+     **SVDQuant** rank-16/32 BF16 branch on those worst `wo` layers (folding
+     \(\lambda^{-1}\) offline into `W_up` — zero custom kernels).
+  4. **When QAT is needed:** prefer ~90% FP pretrain + short **self-distillation
+     KD-QAT** (`~5k` steps, **KL-Top** `k=256–1000` against frozen BF16 logits
+     on a matched task mix, `wd=0`, LSQ or QuEST trust-masked STE gradients);
+     avoid hard CE on small calibration corpora (overfits PPL, hurts zero-shot
+     and autoregressive generation) and avoid raw activation-norm penalties.
 - **Provenance, adaptation, and RL guardrails:** Keep run/config provenance
   through [RUNS](../RUNS.md) and comparisons through
   [research evidence](../_RESEARCH/evidence.md). Read
@@ -157,3 +202,4 @@ projects depend on `~/draft` to run):
 | Direct SM120/SM89 bulk LLM inference engine | `~/draft/research/mt/gemma4_bulk_engine.py` |
 | ASR technique status & evidence | `~/draft/research/speech-recognition/topics/asr-techniques.md` |
 | Mixed-policy / async RL & post-training survey | `~/agents/topics/mixed-policy-rl.md`; `~/agents/surveys/rl-post-training/survey.md` |
+| Outlier-free pretraining & static-INT8 quantization survey | `~/agents/surveys/quantization-outlier-suppression/survey.md`; `~/agents/fields/quantization-and-activation-outliers.md` |
