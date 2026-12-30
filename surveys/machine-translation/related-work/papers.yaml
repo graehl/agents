@@ -1,0 +1,72 @@
+# Metadata manifest for surveys/machine-translation.
+#
+# Grounded field survey of open-weights multilingual machine translation
+# architectures, training pipelines, post-training/RL/robustness recipes,
+# and evaluation rubrics — anchored on Hy-MT3 and MADLAD-400 to guide
+# architecture changes, additions, and improvement attempts.
+
+meta:
+  field_slug: machine-translation
+  coverage_cutoff: 2026-12-30
+  grounding_mode: grounded
+
+papers:
+  - key: zheng2026-hymt3
+    title: "Hy-MT3: More Accurate, Robust and Practical Multilingual Translation Models in the Wild"
+    authors: ["Mao Zheng", "Zheng Li", "Fangxu Liu", "Tao Chen", "Bingxin Qu", "Bo Lv", "Mingrui Sun", "Hongyu Li", "et al."]
+    venue: arXiv
+    year: 2026
+    arxiv: "2611.27673"
+    url: "https://arxiv.org/abs/2611.27673"
+    code_repo: "https://github.com/Tencent-Hunyuan/Hy-MT3"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: hy-mt3
+    concept_page: concepts/multilingual-mt-architectures.md
+    cluster: multilingual-mt-families
+
+  - key: zheng2026-hymt2
+    title: "Hy-MT2: A Family of Fast, Efficient and Powerful Multilingual Translation Models in the Wild"
+    authors: ["Mao Zheng", "Zheng Li", "Tao Chen", "Bo Lv", "Mingrui Sun", "Mingyang Song", "Jinlong Song", "Hong Huang", "et al."]
+    venue: arXiv
+    year: 2026
+    arxiv: "2605.22064"
+    url: "https://arxiv.org/abs/2605.22064"
+    code_repo: "https://github.com/Tencent-Hunyuan/Hy-MT2"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: hy-mt2
+    concept_page: concepts/multilingual-mt-architectures.md
+    cluster: multilingual-mt-families
+
+  - key: zheng2025-hymt15
+    title: "HY-MT1.5 Technical Report"
+    authors: ["Mao Zheng", "Zheng Li", "Tao Chen", "Mingyang Song", "Di Wang"]
+    venue: arXiv
+    year: 2025
+    arxiv: "2512.24092"
+    url: "https://arxiv.org/abs/2512.24092"
+    code_repo: "https://github.com/Tencent-Hunyuan/HY-MT"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: hy-mt1.5
+    concept_page: concepts/multilingual-mt-architectures.md
+    cluster: multilingual-mt-families
+
+  - key: kudugunta2023-madlad400
+    title: "MADLAD-400: A Multilingual And Document-Level Large Audited Dataset"
+    authors: ["Sneha Kudugunta", "Isaac Caswell", "Biao Zhang", "Xavier Garcia", "Christopher A. Choquette-Choo", "Katherine Lee", "Derrick Xin", "Aditya Kusupati", "et al."]
+    venue: NeurIPS
+    year: 2023
+    arxiv: "2309.04662"
+    url: "https://arxiv.org/abs/2309.04662"
+    code_repo: "https://github.com/google-research/google-research/tree/master/madlad_400"
+    verified: true
+    grounded: true
+    fetched: 2026-12-30
+    short: madlad-400
+    concept_page: concepts/multilingual-mt-architectures.md
+    cluster: multilingual-mt-families
