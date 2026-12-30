@@ -27,7 +27,9 @@ implementation** using logged-in Codex (e.g. `gpt-6.2-astra`) or Claude (e.g.
 ephemeral headless drivers (`document-annotate`, bare CLI one-shots) that exit
 when the batch finishes. Whenever an unsupervised script must launch a YA
 session through `ya-v0 new` (for example, multimodal tool-using audio
-listening), it must pass `--api-client <name>` and **unconditionally call
+listening), it must pass `--cwd <owning-repo>` (never a `/tmp` scratch dir),
+`--api-client batch` (or a single pipeline tag for high-volume recurring
+campaigns), and **unconditionally call
 `ya-v0 stop <sessionId>` in a `finally` path** (even on parse/validation
 failure or retry) once its turn ends. Do not rely on YA's interactive idle
 reap timeout (which may be set to many hours), or parallel batches will leave

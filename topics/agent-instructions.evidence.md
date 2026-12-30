@@ -7872,3 +7872,24 @@ Contributing-model: opus-5.6
 - **Status** — `assumed` for the prose clause; hook output verified locally on
   `~/draft`, `~/ya`, `~/agents`, and `/tmp`.
   Contributing-model: 4-neon.
+
+## 2026-12-30 — standardize `ya-v0` `--api-client` tags and forbid `/tmp` `--cwd`
+
+Contributing-model: 4-neon
+
+- **Trigger (user-directed)** — graehl noticed dozens of `/tmp/*` project entries
+  and 37 distinct `apiClient` sidebar folders in YA (many with 1–2 sessions, and
+  28 separate `*-review*` folders), and asked to standardize instructions and
+  `~/ya` implementation so reviews fold into a single `review` tag and `/tmp`
+  sessions stop creating project entries.
+- **Evidence** — `discovery.sqlite` held 3,138 distinct `/tmp/*` project IDs (11
+  still visible in `ya-v0 projects` because their `mkdtemp` dirs had not been
+  deleted) and 37 `apiClient` values, 28 of which were review variants
+  (`claude-review`, `neon-review`, `codex-review`, `banner-review`, etc.) caused
+  by `topics/helper-scripts.md` recommending `neon-<topic>` and
+  `<author>-review`.
+- **Change** — updated `AGENTS.agy.md`, `topics/helper-scripts.md` § `ya-v0`,
+  and `topics/document-annotation.md` to require `--cwd <owning-repo>` (never
+  `/tmp`) and a small fixed `--api-client` taxonomy (`review`, `subagent`,
+  `batch`), putting task/author/topic details in `--title`.
+- **Status** — `endorsed`.

@@ -440,10 +440,19 @@ Use `ya-v0` for **supervised delegated implementation and independent review**
 across harnesses (in contrast to `document-annotate`, which is for tool-free
 fixed-prompt batch annotation). Requires `agentApiEnabled` and
 `agentApiManagementEnabled` on the target YA server (`ya-v0 status --text`
-reports `management=true`). Generally pass `--api-client <name>` named for
-the supervisor identity and/or topic (e.g. `neon-subagent`, `neon-<topic>`) so
-YA groups delegated sessions into their own collapsed sidebar section instead
-of mixing them with hand-started sessions. Claude sessions started this way
+reports `management=true`). Always pass `--cwd <owning-repo>` (never a `/tmp`
+scratch directory; pass scratch or patch paths in the prompt instead) and a
+standardized `--api-client <tag>` from this small set so YA groups automated
+sessions cleanly without spawning one-off sidebar folders or per-tag Codex boot
+homes (put author/topic detail in `--title`):
+
+- `review` — all independent / harsh / diff reviews (regardless of author,
+  reviewer model, or topic).
+- `subagent` — delegated implementation, research, or smoke-check workers.
+- `batch` — automated batch annotation or evaluation loops (use a dedicated
+  pipeline tag only for high-volume recurring campaigns).
+
+Claude sessions started this way
 have no MCP servers or claude.ai connectors; do connector work in the
 hand-started session.
 
@@ -505,7 +514,7 @@ ya-v0 models --provider claude --text
 # Supervised Claude Opus impl session (virgin boot, direct subscription)
 ya-v0 new --provider claude --cwd ~/agents --model opus --thinking high \
   --routing direct --permission-mode bypassPermissions \
-  --api-client neon-subagent --boot-none --wait-timeout 600 \
+  --api-client subagent --title "Implement X" --boot-none --wait-timeout 600 \
   --prompt "Implement X and run tests."
 
 # Supervised Codex 6.2-Astra impl session (direct subscription)
@@ -513,7 +522,7 @@ ya-v0 new --provider claude --cwd ~/agents --model opus --thinking high \
 # an older server can end in launch_uncertain, so omit it there.
 ya-v0 new --provider codex --cwd ~/agents --model gpt-6.2-astra --thinking high \
   --routing direct --permission-mode bypassPermissions \
-  --api-client neon-subagent --wait-timeout 600 \
+  --api-client subagent --title "Implement Y" --wait-timeout 600 \
   --prompt "Implement Y and run tests."
 
 # Follow-up turn and clean teardown
@@ -547,7 +556,8 @@ tends to miss in security, code taste, or tracing executions.
 ```bash
 ya-v0 new --provider codex --cwd <repo> --model gpt-6.2-sol --thinking high \
   --routing direct --permission-mode bypassPermissions --boot-none \
-  --api-client <author>-review --wait-timeout 1800 --prompt "$(cat brief.md)"
+  --api-client review --title "Review: <short topic>" --wait-timeout 1800 \
+  --prompt "$(cat brief.md)"
 ```
 
 The brief names the repository, the patch file or range, what the change is for, any
