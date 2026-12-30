@@ -458,6 +458,7 @@ GROUPS = (
             "fine-tuning",
             "mixed-policy-rl",
             "cloud-gpu",
+            "pixel11-deployment",
             "document-annotation",
             "on-deck",
             "almanac",

@@ -111,7 +111,7 @@ Read matching `topics/<name>.md` (repo first, else `~/agents/topics/`) before st
 
 - **Documents for readers** (not working records; answer as asked, reader's words; read `writing` + genre): `writing`, `technical-writing`, `research-writing`, `paper-drafting`, `paper-outline`, `paper-projects`, `paper-venues`, `paper-writing`, `paper-reviewer`, `paper-attractiveness`, `successful-paper-forms`, `handout-writing`, `progress-report`, `blog-post-writing`, `research-blog-writing`, `story-writing`, `story-project-layout`, `document-writing`, `document-writing-browser-interactive`, `document-writing-printable`, `arxiv-submission`, `document-writing-figures`, `markdown-math`, `pareto-figures`, `paper-talk`, `slide-visuals`, `result-visualization-templates`, `editing-long-docs`, `explanation-style`.
 
-- **Research data and evidence.** `research-survey`, `people`, `claim-provenance`, `provenance-tracking`, `runs-ledger`, `verified-provenance`, `fine-tuning`, `mixed-policy-rl`, `cloud-gpu`, `document-annotation`, `on-deck`, `almanac`, `pdf`.
+- **Research data and evidence.** `research-survey`, `people`, `claim-provenance`, `provenance-tracking`, `runs-ledger`, `verified-provenance`, `fine-tuning`, `mixed-policy-rl`, `cloud-gpu`, `pixel11-deployment`, `document-annotation`, `on-deck`, `almanac`, `pdf`.
 
 - **Code and tools.** `design-thinking`, `software-aesthetic`, `debugging`, `handling-bug-reports`, `testing`, `verify`, `testing-rider`, `soft-checks`, `prototyping`, `perf`, `degradation-injection`, `backward-compat`, `vendoring`, `cpp`, `python`, `shell`, `typescript`, `web-platform-guidance`, `helper-scripts`, `confluence`, `acli`, `acli-implementer`, `acli-spec`, `workflow-tags`, `tool-surprises`, `intervention-needles`.
 

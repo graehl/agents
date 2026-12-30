@@ -89,6 +89,7 @@ topic doc's `Governs:` line; sense rows are curated. Procedure:
 | `pdf` | Governs: reading or extracting a PDF | [pdf](topics/pdf.md) |
 | `people` | Governs: evaluating sources by participant track record, maintaining people/ dossiers or fields/ nodes, or resolving people/field relationships | [people](topics/people.md) |
 | `perf` | Governs: benchmarking, profiling, or load simulation on a shared host | [perf](topics/perf.md) |
+| `pixel11-deployment` | Governs: building, exporting, quantizing, fine-tuning, or optimizing CPU or TPU inference models and runtimes deployed on Pixel 11+ (ARMv9.3-A / SME2 / LiteRT NPU) | [pixel11-deployment](topics/pixel11-deployment.md) |
 | `plan-grilling` | Governs: the user says "grill" about a plan or design | [plan-grilling](topics/plan-grilling.md) |
 | program instructions, program scope, self-rooted program | Binding rules under a `PROGRAM.md` heading `Program instructions`, the subproject it declares, and the `Program root: self` marker that stops parent inheritance there. | [TOPICS](TOPICS.md) |
 | `progress-report` | Governs: writing a dated research progress report | [progress-report](topics/progress-report.md) |
