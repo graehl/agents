@@ -928,6 +928,36 @@ def untracked_github(cfg: Config) -> list[dict[str, Any]]:
     )
 
 
+def untracked_gerrit(cfg: Config) -> list[dict[str, Any]]:
+    """Changes matching a `discover` query of the config without a file."""
+    queries = " OR ".join(f"({q})" for q in cfg.backend["discover"])
+    tracked = {
+        cid
+        for cf in tracked_files(cfg, ("open", "merged", "abandoned"))
+        for cid in cf.ids
+    }
+    rows = [
+        {
+            "number": int(d["number"]),
+            "title": d["subject"],
+            "url": d["url"],
+            "by": d["owner"].get("username"),
+            "updatedAt": iso(d.get("lastUpdated")),
+        }
+        for d in gerrit_query(cfg, [queries])
+        if d["id"] not in tracked and str(d["number"]) not in tracked
+    ]
+    return sorted(rows, key=lambda h: h["number"])
+
+
+def discovers(cfg: Config) -> bool:
+    return cfg.kind == "github" or bool(cfg.backend.get("discover"))
+
+
+def untracked(cfg: Config) -> list[dict[str, Any]]:
+    return untracked_github(cfg) if cfg.kind == "github" else untracked_gerrit(cfg)
+
+
 def new_events(reviews: list[Review], seen: str | None) -> list[dict[str, Any]]:
     floor = epoch(seen)
     evs = [
@@ -1212,9 +1242,11 @@ def split_quiet(evs: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str]:
 def render_untracked(rows: list[dict[str, Any]]) -> str:
     if not rows:
         return ""
-    out = ["untracked open threads involving you (reviews new <N> --write):"]
+    out = ["untracked open reviews and threads (reviews new <N> --write):"]
     for h in rows:
         what = "PR" if h.get("isPullRequest") else "issue"
+        if "isPullRequest" not in h:
+            what = "change"
         out.append(
             f"  {what} #{h['number']} updated {h.get('updatedAt')}  {h['title']}  {h['url']}"
         )
@@ -1343,7 +1375,7 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
     files = [
         locate(cfg, t, ("open", "merged", "abandoned")) for t in args.change
     ] or tracked_files(cfg, buckets)
-    discover = cfg.kind == "github" and not args.change and not args.no_discover
+    discover = discovers(cfg) and not args.change and not args.no_discover
     if not files and not discover:
         raise Refused(
             f"nothing tracked under {cfg.reviews_dir}", acli.ExitCode.NOT_FOUND
@@ -1416,19 +1448,19 @@ def cmd_sync(cfg: Config, args) -> tuple[Any, str]:
         # Runs after files were written: a search failure (rate limit, auth)
         # must not discard the catch-up already recorded above.
         try:
-            untracked = untracked_github(cfg)
+            unknown = untracked(cfg)
         except Refused as exc:
-            untracked = []
+            unknown = []
             results.append({"untracked_error": str(exc)})
             text += f"\nuntracked-thread search unavailable: {exc}"
-        if untracked:
+        if unknown:
             results.append(
                 acli.commentary(
-                    f"{len(untracked)} open thread(s) involving you have no tracking file.",
-                    value={"untracked": untracked},
+                    f"{len(unknown)} open review(s) or thread(s) have no tracking file.",
+                    value={"untracked": unknown},
                 )
             )
-            text += "\n" + render_untracked(untracked)
+            text += "\n" + render_untracked(unknown)
     return results, text
 
 
@@ -1463,6 +1495,18 @@ def watch_snapshot(cfg: Config, me: str | None) -> dict[str, Any]:
                 "seen": cf.seen,
                 "events": shown,
             }
+    if discovers(cfg):
+        for h in untracked(cfg):
+            snap.setdefault(
+                h["url"],
+                {
+                    "number": str(h["number"]),
+                    "status": "UNTRACKED",
+                    "subject": h["title"],
+                    "seen": None,
+                    "events": [],
+                },
+            )
     return snap
 
 
@@ -1475,7 +1519,14 @@ def watch_news(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     ci: dict[tuple[str, str], list[str]] = {}
     for url, now in new.items():
         was = old.get(url)
-        if was is None:
+        if now["status"] == "UNTRACKED":
+            if was is None:
+                lines.append(
+                    f"{url} has no tracking file "
+                    f"(reviews new --write {now['number']}): {now['subject']}"
+                )
+            continue
+        if was is None or was["status"] == "UNTRACKED":
             seen = epoch(now["seen"])
             past = [e for e in now["events"] if epoch(e.get("at")) <= seen]
             was = {"status": now["status"], "events": past}

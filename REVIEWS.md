@@ -210,8 +210,12 @@ acts only on files whose `Change:` backend matches the project config (or
 `issue` under github) and reports the rest as skipped. `sync` names the
 people other than you and bots who acted since `Seen:` (you are the gh user,
 or Gerrit's `backend.user`), folds bot
-comments and passing checks into a one-line count, and lists open issues and
-PRs involving you that have no file yet (`--no-discover` skips the search).
+comments and passing checks into a one-line count, and lists what has no file
+yet (`--no-discover` skips the search): under GitHub, open issues and PRs
+involving you; under Gerrit, changes matching a query in the config's
+`[backend]` list `discover`, such as
+`["status:open owner:self project:xmt"]`. A running watch reports each of
+these once.
 
 ## Watching for activity
 

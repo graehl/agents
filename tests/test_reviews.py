@@ -366,6 +366,39 @@ def test_watch_reports_only_what_changed():
     assert reviews.watch_news(new, new) == []
 
 
+def test_watch_reports_an_untracked_review_once():
+    ev = {"at": "2026-12-24T03:40:32Z", "kind": "message", "by": "bob", "text": "hi"}
+    found = {"number": "7", "status": "UNTRACKED", "subject": "S", "events": []}
+    found["seen"] = None
+    line = "u/7 has no tracking file (reviews new --write 7): S"
+    assert reviews.watch_news({}, {"u/7": found}) == [line]
+    assert reviews.watch_news({"u/7": found}, {"u/7": found}) == []
+    now = found | {"status": "NEW", "seen": "2026-12-24T03:50:00Z", "events": [ev]}
+    assert reviews.watch_news({"u/7": found}, {"u/7": now}) == []
+    now["seen"] = "2026-12-24T03:00:00Z"
+    assert reviews.watch_news({"u/7": found}, {"u/7": now}) == ["u/7 bob message: hi"]
+
+
+def test_untracked_gerrit_skips_changes_with_a_file():
+    rows = [
+        {"number": n, "id": i, "subject": "S", "url": f"u/{n}", "owner": {}}
+        for n, i in ((2, "Ib"), (1, "Ia"), (3, "Ic"))
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = _config("gerrit", Path(tmp))
+        cfg.backend["discover"] = ["status:open", "owner:x"]
+        cfg.reviews_dir.mkdir(parents=True, exist_ok=True)
+        (cfg.reviews_dir / "a.md").write_text("# a\n\nChange: gerrit Ib\n")
+        was, asked = reviews.gerrit_query, []
+        reviews.gerrit_query = lambda _, terms: asked.append(terms) or rows
+        try:
+            found = reviews.untracked(cfg)
+        finally:
+            reviews.gerrit_query = was
+    assert [h["number"] for h in found] == [1, 3]
+    assert asked == [["(status:open) OR (owner:x)"]]
+
+
 def test_watch_puts_people_before_grouped_ci():
     checks = [{"kind": "ci", "by": f"job {i}", "text": "CANCELLED"} for i in range(46)]
     comment = {"kind": "message", "by": "maintainer", "text": "what is it for?"}
