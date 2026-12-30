@@ -561,8 +561,13 @@ and conclusions, which would anchor the reviewer.
 5. The command may end before the review does: exit 11 or 13 is only the
    watching that stopped. `ya-v0 read <sessionId>` shows `activity`; while it is
    `working`, go on with `ya-v0 follow <sessionId>`.
-6. Confirm each finding against the code before acting on it. Then
+6. Confirm each finding against the code before acting on it, then
    `ya-v0 stop <sessionId>`.
+7. Mark the review session's disposition so inspecting it in YA later shows
+   that the caller received and handled it (since `--boot-none` reviewers emit
+   no `[YA-DONE]` block or file): run `ya-v0 label <sessionId> acted` (or
+   `clean` / `gap-filed`) and optionally prefix its title with the short
+   outcome or commit SHA (`ya-v0 title <sessionId> "[fixed <sha>] ..."`).
 
 If the launch fails, or the turn ends on a login, usage limit or refusal, stop
 that session and give the same brief to a subagent of your own model. Where
