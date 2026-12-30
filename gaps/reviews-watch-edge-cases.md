@@ -19,3 +19,15 @@ Logged from `review-due` periodic harsh review over `1da1c9e2..dace125c`:
   `time.sleep`; `0` busy-polls APIs).
 - **Missing tests:** `tests/test_reviews.py` lacks tests for empty/errored open
   files in `watch_loop`, JSON parsing in `wake_session`, and invalid `--interval`.
+
+## Replies on an old patch set are dated too early (2026-12-30)
+
+Contributing-model: opus-5.6
+
+From the Codex review of `21fc981d`. Gerrit's query does not date inline
+comments. `reviews inbox --gerrit` uses the author's latest publishing time;
+`watch` and `sync` use the notice of the same patch set, else its upload. When
+a reviewer comments on patch set 1 while 2 is current, they report only the
+"(1 comment)" notice, and the reply's text looks old. The later date would
+repeat every old comment on each new one. Gerrit's REST API dates comments and
+also reports added reviewers, but needs an HTTP password.

@@ -60,14 +60,16 @@ other four. Name every source you did not check in step 4.
   is news for step 4.
 - **Documents:** search SharePoint and OneDrive for files changed after
   `after` that the user created, edited or was sent, and read the comments of
-  those someone else changed when the tools can. An edit is never an ask. A
+  those someone else changed. If the tools cannot read comments, do not run
+  `asks synced documents`, and say so in step 4. An edit is never an ask. A
   comment or an assigned task that addresses the user may be.
 - **Jira:** `jira activity --after <after>` lists others' comments and changes
   on every issue the user is or was assigned, reported, watches, edited or is
   mentioned in. `mentions_you` marks an @mention or an assignment to them. A
   comment on an issue assigned to the user is usually for them even without
   one, and may use only a first name ("Ann to create ..."). A new assignment
-  is an ask only when it says what is wanted now. Other changes are news.
+  is an ask only when it says what is wanted now. An `edited comment` is one
+  only when the edit asks for something its first version did not. Other changes are news.
 - **GitHub:** `reviews --json inbox --after <after>` lists new threads, review
   requests, assignments and replies in every repository, with their full text. Its own `state` prevents double handling:
   judge only `new` events. `seen` ones were already handled in the project that
@@ -83,7 +85,7 @@ other four. Name every source you did not check in step 4.
   with the same `state`. `reason` is `owner` for the user's own outgoing
   changes. An old comment may be listed again under a new date: its `key` stays
   the same, so ingest skips it. Being added as reviewer to an older change is
-  told only by mail.
+  told only by mail; if mail was not checked, say so in step 4.
 - If a search reaches its paging limit (offset 1000), split the date range.
 - The user's own messages are not asks. Use them in step 3 as evidence of
   what is already answered.
@@ -96,7 +98,7 @@ batch to `asks ingest <source>`. Include messages that ask nothing, with
 
 - **Key:** mail uses `internetMessageId` (Outlook's `id` changes when a message
   is moved). Teams uses `<chatId>/<id>`. Calendar uses the event's id
-  and last-modified time; documents the comment's id, or the file's id and
+  alone, so a moved meeting is not raised again; documents the comment's id, or the file's id and
   last-modified time. Rows from `jira`, `confluence` and `reviews` carry their
   `key`.
 - **An ask** wants this user to do, answer, decide or review something. Leave
@@ -106,6 +108,9 @@ batch to `asks ingest <source>`. Include messages that ask nothing, with
   comment, came directly or as a mail notice, set `link` to the comment's own URL, the one
   with `focusedCommentId=`: by it the ledger joins the two copies, even when
   the ask is already closed.
+- **Gerrit** mail notices open no ask when `gerrit` was fetched in this run,
+  since the same comment is there under another key. The exception is being
+  added as a reviewer.
 - **GitHub:** a public thread with many participants asks the user only when it
   addresses them or replies to them.
 - **Notices sent for a person** (Gerrit, Jira, Confluence) come from a no-reply

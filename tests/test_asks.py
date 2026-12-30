@@ -108,6 +108,22 @@ class AsksTest(unittest.TestCase):
         mail = [message("m2", copy("p?focusedCommentId=421"))]
         self.assertEqual(self.run_asks("ingest", "mail", stdin=mail)["new_asks"], [3])
 
+    def test_an_edited_jira_comment_and_a_confluence_one_ask_anew(self) -> None:
+        def ask(path: str) -> dict[str, Any]:
+            return {**REVIEW, "link": f"https://x/{path}?focusedCommentId=42"}
+
+        jira = ask("browse/P-1")
+        self.run_asks("ingest", "jira", stdin=[message("comment/42", jira)])
+        self.run_asks("resolve", "1", "done")
+        copy = self.run_asks("ingest", "mail", stdin=[message("m", jira)])
+        self.assertEqual(copy["new_asks"], [])
+        page = [message("comment/42", ask("wiki/p"))]
+        self.assertEqual(
+            self.run_asks("ingest", "confluence", stdin=page)["new_asks"], [2]
+        )
+        edit = [message("comment/42@2026-12-20", jira)]
+        self.assertEqual(self.run_asks("ingest", "jira", stdin=edit)["new_asks"], [3])
+
     def test_same_as_must_be_an_ask_number(self) -> None:
         self.run_asks("ingest", "mail", stdin=[message("m", REVIEW)])
         for bad in ([1], "1", True, 1.0):

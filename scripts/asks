@@ -293,14 +293,14 @@ CONFLUENCE_COMMENT = re.compile(r"focused(?:Comment)?Id=(\d+)")
 def ask_from_same_comment(
     db: sqlite3.Connection, link: str | None, source: str, key: str
 ) -> dict[str, Any] | None:
-    """The ask, open or closed, that another copy of a Confluence comment made.
+    """The ask, open or closed, that another copy of a Confluence or Jira comment made.
 
     A comment arrives both directly and as a mail notice, in either order, and
     the second copy must not reopen what was answered through the first.
     """
     comment = CONFLUENCE_COMMENT.search(link or "")
-    if not comment:
-        return None
+    if not comment or "@" in key.removeprefix("comment/") and source == "jira":
+        return None  # an edited Jira comment may ask something new
     rows = db.execute(
         "SELECT a.id, a.link, e.note FROM asks a LEFT JOIN events e"
         " ON e.ask_id = a.id AND e.action = 'repeated'"
@@ -311,7 +311,9 @@ def ask_from_same_comment(
     )
     for row in rows:
         for text in (row["link"], row["note"]):
-            if comment[1] in CONFLUENCE_COMMENT.findall(text or ""):
+            # Jira and Confluence number their comments separately.
+            same_service = ("/browse/" in (text or "")) == ("/browse/" in link)
+            if same_service and comment[1] in CONFLUENCE_COMMENT.findall(text or ""):
                 return get_ask(db, row["id"])
     return None
 

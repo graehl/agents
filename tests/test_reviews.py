@@ -8,6 +8,7 @@ failing step's output, so truncation must never cut one in half.
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 import tempfile
@@ -390,7 +391,7 @@ def test_untracked_gerrit_skips_changes_with_a_file():
         cfg.reviews_dir.mkdir(parents=True, exist_ok=True)
         (cfg.reviews_dir / "a.md").write_text("# a\n\nChange: gerrit Ib\n")
         was, asked = reviews.gerrit_query, []
-        reviews.gerrit_query = lambda _, terms: asked.append(terms) or rows
+        reviews.gerrit_query = lambda _, terms, **kw: asked.append(terms) or rows
         try:
             found = reviews.untracked(cfg)
         finally:
@@ -611,7 +612,7 @@ def test_gerrit_inbox_lists_what_others_said_on_the_users_changes():
     ]
     asked = []
     was = reviews.gerrit_query
-    reviews.gerrit_query = lambda _, terms: asked.append(terms) or rows
+    reviews.gerrit_query = lambda _, terms, **kw: asked.append(terms) or rows
     try:
         cf = reviews.ChangeFile(Path("/p/reviews/x.md"), "gerrit", ["I1"], None)
         found = reviews.gerrit_inbox_rows(
@@ -632,6 +633,36 @@ def test_gerrit_inbox_lists_what_others_said_on_the_users_changes():
     ], found
     assert found[0]["text"] == long
     assert len({r["key"] for r in found}) == len(found)
+
+
+def test_gerrit_query_reads_every_page_only_when_asked():
+    was, commands = reviews.run, []
+
+    def run(cmd):
+        commands.append(cmd)
+        num = 2 if "--start" in cmd else 1
+        stats = {"type": "stats", "moreChanges": num == 1}
+        return "\n".join(json.dumps(d) for d in ({"number": num}, stats))
+
+    reviews.run = run
+    try:
+        cfg = _config("gerrit", Path("."))
+        cfg.backend["host"] = "h"
+        every = reviews.gerrit_query(cfg, ["q"], every=True)
+        first = reviews.gerrit_query(cfg, ["q"])
+    finally:
+        reviews.run = was
+    assert [[d["number"] for d in rows] for rows in (every, first)] == [[1, 2], [1]]
+    assert len(commands) == 3
+
+
+def test_gerrit_messages_in_one_second_have_their_own_keys():
+    said = {"kind": "message", "at": "t", "by": "ann"}
+    keys = {
+        reviews.gerrit_inbox_key("u", {**said, "text": text})
+        for text in ("Retest Windows", "Retest Linux")
+    }
+    assert len(keys) == 2
 
 
 def test_a_comment_on_an_old_patch_set_takes_the_later_publishing_time():

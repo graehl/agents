@@ -411,6 +411,29 @@ def test_activity_lists_what_others_said_and_changed_since() -> None:
     assert rows[0]["link"] == "https://s/browse/P-1?focusedCommentId=5"
 
 
+def test_listings_are_read_to_their_last_page() -> None:
+    items = list(range(230))
+
+    def reply(args, method, path, payload=None, **_):
+        start = int(path.rpartition("startAt=")[2])
+        return {"comments": items[start : start + 100], "total": len(items)}
+
+    jira._request = reply
+    assert list(jira._values(None, "/c", "comments")) == items
+
+
+def test_a_long_changelog_is_fetched_whole() -> None:
+    item = {"field": "assignee", "toString": "Me", "to": "me"}
+    save = {"id": "9", "created": "2026-12-20T00:00:00Z", "items": [item]}
+    jira._request = lambda *_: {"values": [save], "total": 1}
+    issue = {"key": "P-1", "changelog": {"histories": [], "total": 1}}
+    after = jira._when("2026-12-01")
+    args = argparse.Namespace(site="https://s")
+    assert [r["key"] for r in jira._new_changes(args, issue, after, "me")] == [
+        "change/9"
+    ]
+
+
 def main() -> int:
     tests = [
         (name, function)

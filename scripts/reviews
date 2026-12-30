@@ -364,7 +364,10 @@ def _short(text: str, n: int = 160) -> str:
 # gerrit ----------------------------------------------------------------------
 
 
-def gerrit_query(cfg: Config, terms: list[str]) -> list[dict[str, Any]]:
+def gerrit_query(
+    cfg: Config, terms: list[str], *, every: bool = False
+) -> list[dict[str, Any]]:
+    """Changes matching the terms: the server's first page, or `every` page."""
     b = cfg.backend
     cmd = [
         "ssh",
@@ -383,17 +386,21 @@ def gerrit_query(cfg: Config, terms: list[str]) -> list[dict[str, Any]]:
     ]
     if b.get("project"):
         cmd.append(f"project:{b['project']}")
-    cmd.extend(terms)
-    rows = []
-    for line in run(cmd).splitlines():
-        if not line.startswith("{"):
-            continue
-        d = json.loads(line)
-        if d.get("type") == "error":
-            raise Refused(f"gerrit: {d.get('message')}", acli.ExitCode.UNAVAILABLE)
-        if "type" not in d:
-            rows.append(d)
-    return rows
+    rows: list[dict[str, Any]] = []
+    while True:
+        more, had = False, len(rows)
+        start = ["--start", str(had)] if had else []
+        for line in run([*cmd, *start, *terms]).splitlines():
+            if not line.startswith("{"):
+                continue
+            d = json.loads(line)
+            if d.get("type") == "error":
+                raise Refused(f"gerrit: {d.get('message')}", acli.ExitCode.UNAVAILABLE)
+            if "type" not in d:
+                rows.append(d)
+            more = more or bool(d.get("moreChanges"))
+        if not (every and more and len(rows) > had):
+            return rows
 
 
 def gerrit_reviews(cfg: Config, ids: list[str]) -> list[Review]:
@@ -972,7 +979,7 @@ def untracked_gerrit(cfg: Config) -> list[dict[str, Any]]:
             "by": d["owner"].get("username"),
             "updatedAt": iso(d.get("lastUpdated")),
         }
-        for d in gerrit_query(cfg, [queries])
+        for d in gerrit_query(cfg, [queries], every=True)
         if d["id"] not in tracked and str(d["number"]) not in tracked
     ]
     return sorted(rows, key=lambda h: h["number"])
@@ -1854,13 +1861,13 @@ def inbox_rows(
 
 
 def gerrit_inbox_key(url: str, event: dict[str, Any]) -> str:
-    """Gerrit's query gives an inline comment no id and no reliable date, so its
-    place and text are its key."""
-    if event["kind"] != "inline":
-        return f"{url}#{event['kind']}@{event['at']}/{event['by']}"
-    said = "{file}:{line}:{revision}:{text}".format(**event)
+    """Gerrit's query gives comments no ids, and inline ones no reliable date:
+    an inline comment's place and text are its key, a message's time and text."""
+    inline = event["kind"] == "inline"
+    form = "{file}:{line}:{revision}:{text}" if inline else "{at}:{text}"
+    said = form.format(**event)
     digest = hashlib.sha256(said.encode()).hexdigest()[:12]
-    return f"{url}#inline/{event['by']}/{digest}"
+    return f"{url}#{event['kind']}/{event['by']}/{digest}"
 
 
 def gerrit_inbox_rows(
@@ -1875,7 +1882,7 @@ def gerrit_inbox_rows(
     # Gerrit reads the date in its own zone; ask a day early, compare below.
     day = (parse_iso(after) - timedelta(days=1)).strftime("%Y-%m-%d")
     query = f"(owner:self OR reviewer:self OR cc:self) after:{day}"
-    found = {str(d["number"]): d for d in gerrit_query(cfg, [query])}
+    found = {str(d["number"]): d for d in gerrit_query(cfg, [query], every=True)}
     rows = []
     for review in parse_gerrit(cfg, list(found.values()), full=True):
         change = found[review.number]
@@ -1924,13 +1931,16 @@ def gerrit_inbox(after: str) -> list[dict[str, Any]]:
     rows = []
     for backend in servers.values():
         cfg = Config(Path(), "gerrit", backend, None, None)
-        own = gerrit_query(cfg, ["owner:self", "limit:1"])
-        if not own:
-            raise Refused(
-                f"cannot tell who the user of {backend['host']} is",
-                acli.ExitCode.UNAVAILABLE,
-            )
-        me = own[0]["owner"]["username"]
+        me = backend.get("user")
+        if not me:
+            own = gerrit_query(cfg, ["owner:self", "limit:1"])
+            if not own:
+                raise Refused(
+                    f"cannot tell who the user of {backend['host']} is: set `user`"
+                    " under [backend] in a reviews/config.toml",
+                    acli.ExitCode.UNAVAILABLE,
+                )
+            me = own[0]["owner"]["username"]
         rows += gerrit_inbox_rows(cfg, after, me, tracked, watching)
     return rows
 
